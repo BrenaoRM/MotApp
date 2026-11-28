@@ -86,7 +86,13 @@ fun ImportarExtratoScreen(
         }
     }
 
-    val subtitulo = (atual as? EstadoImportacao.Revisao)?.let { "${it.itens.size} linhas · ${it.selecionadas} selecionadas" }
+    val subtitulo = (atual as? EstadoImportacao.Revisao)?.let {
+        "${it.itens.size} linhas · ${it.selecionadas} selecionadas" + when (it.linhasIgnoradas) {
+            0 -> ""
+            1 -> " · 1 linha ignorada"
+            else -> " · ${it.linhasIgnoradas} linhas ignoradas"
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -126,6 +132,14 @@ private fun Revisao(revisao: EstadoImportacao.Revisao, viewModel: ImportarExtrat
     val faltaCategoria = revisao.itens.any { it.marcado && it.categoriaId == null }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        if (revisao.linhasIgnoradas > 0) {
+            Text(
+                "Linhas ignoradas: formato inválido ou repetida",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.cores.alerta,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = 8.dp)

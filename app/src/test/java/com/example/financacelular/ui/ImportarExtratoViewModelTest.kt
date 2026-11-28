@@ -163,4 +163,26 @@ class ImportarExtratoViewModelTest {
         }
         assertTrue(r2.itens[1].marcado)
     }
+
+    @Test fun identificadorRepetidoNaoQuebraEContaIgnorada() = runBlocking {
+        val vm = viewModel(arquivo(csv + "\n09/11/2026,-5.00,id-1,Compra no débito - PADARIA X"))
+        val r = vm.revisao()
+        assertEquals(3, r.itens.size)
+        assertEquals(1, r.linhasIgnoradas)
+    }
+
+    @Test fun arquivoGrandeDemaisMostraErro() = runBlocking {
+        val f = File.createTempFile("grande", ".csv", app.cacheDir)
+        f.outputStream().use { o -> val b = ByteArray(1024 * 1024); repeat(6) { o.write(b) } }
+        val vm = viewModel(Uri.fromFile(f))
+        val e = withTimeout(20_000) { vm.estado.first { it is EstadoImportacao.Erro } } as EstadoImportacao.Erro
+        assertEquals("Não foi possível ler o arquivo", e.mensagem)
+    }
+
+    @Test fun linhasInvalidasSaoContadas() = runBlocking {
+        val vm = viewModel(arquivo(csv + "\n99/99/2026,-5.00,id-9,Compra no débito - LOJA"))
+        val r = vm.revisao()
+        assertEquals(3, r.itens.size)
+        assertEquals(1, r.linhasIgnoradas)
+    }
 }

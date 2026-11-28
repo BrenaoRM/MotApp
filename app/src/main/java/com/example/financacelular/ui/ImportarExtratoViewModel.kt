@@ -41,6 +41,8 @@ sealed interface EstadoImportacao {
         val salvando: Boolean,
         /** Falha ao gravar (a revisão continua aberta para tentar de novo). */
         val mensagemDeErro: String? = null,
+        /** Linhas do arquivo que não entraram: formato inválido ou identificador repetido. */
+        val linhasIgnoradas: Int = 0,
     ) : EstadoImportacao {
         val selecionadas: Int get() = itens.count { it.marcado }
 
@@ -71,6 +73,7 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
     private var importador: ImportadorDeExtrato? = null
     private var linhas: List<LinhaDoExtrato> = emptyList()
     private var contexto: ContextoDeImportacao? = null
+    private var ignoradas = 0
 
     // Edições da pessoa, por identificador, reaplicadas quando as sugestões são recalculadas.
     private val marcacoes = HashMap<String, Boolean>()
@@ -86,7 +89,7 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
             try {
                 val uri = Uri.parse(requireNotNull(salvo.get<String>(CHAVE_URI)))
                 val bytes = withContext(Dispatchers.IO) {
-                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { lerComLimite(it) }
                         ?: throw IllegalStateException("Arquivo ilegível")
                 }
                 val itens = withContext(Dispatchers.Default) {
@@ -94,12 +97,16 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
                     val modelo = modeloFornecido?.invoke() ?: ModeloDeExtrato.doAsset(getApplication())
                     val novoImportador = ImportadorDeExtrato(modelo)
                     val novoContexto = repo.contextoDeImportacao()
+                    // Identificador repetido: fica a primeira linha, as outras contam como ignoradas.
+                    val vistos = HashSet<String>()
+                    val unicas = leitura.linhas.filter { vistos.add(it.identificador) }
+                    ignoradas = leitura.linhasInvalidas.size + (leitura.linhas.size - unicas.size)
                     importador = novoImportador
-                    linhas = leitura.linhas
+                    linhas = unicas
                     contexto = novoContexto
-                    montar(novoImportador.sugerir(leitura.linhas, novoContexto))
+                    montar(novoImportador.sugerir(unicas, novoContexto))
                 }
-                _estado.value = EstadoImportacao.Revisao(itens, contexto!!.categorias, salvando = false)
+                _estado.value = EstadoImportacao.Revisao(itens, contexto!!.categorias, salvando = false, linhasIgnoradas = ignoradas)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: FormatoInvalido) {
@@ -190,5 +197,19 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
 
     companion object {
         const val CHAVE_URI = "uri"
+        internal const val LIMITE_DO_ARQUIVO = 5 * 1024 * 1024
+
+        /** Lê no máximo [LIMITE_DO_ARQUIVO] bytes; um byte a mais já basta para recusar o arquivo. */
+        internal fun lerComLimite(entrada: java.io.InputStream): ByteArray {
+            val saida = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = entrada.read(buffer)
+                if (n < 0) break
+                saida.write(buffer, 0, n)
+                if (saida.size() > LIMITE_DO_ARQUIVO) throw IllegalStateException("Arquivo grande demais")
+            }
+            return saida.toByteArray()
+        }
     }
 }
