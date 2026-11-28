@@ -2,6 +2,11 @@ package com.example.financacelular.data
 
 import androidx.room.withTransaction
 import com.example.financacelular.ia.IaFinanceira
+import com.example.financacelular.importacao.Aviso
+import com.example.financacelular.importacao.ContextoDeImportacao
+import com.example.financacelular.importacao.EscolhaDeImportacao
+import com.example.financacelular.importacao.OrigemDaSugestao
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
@@ -49,6 +54,7 @@ class FinancaRepository(private val database: AppDatabase) {
     private val afazerDao = database.afazerDao()
     private val cartaoDao = database.cartaoDao()
     private val estabelecimentoDao = database.estabelecimentoCategoriaDao()
+    private val contaPropriaDao = database.contaPropriaDao()
     val vetorIaDao = database.vetorIaDao()
     val alertaDispensadoDao = database.alertaDispensadoDao()
 
@@ -450,6 +456,67 @@ class FinancaRepository(private val database: AppDatabase) {
             .associateBy { it.grupoParcelamentoId ?: it.recorrenteId?.let { r -> "r$r" } ?: "t${it.id}" }
             .values.sortedBy { it.id }
             .map { it.descricao!! to it.categoriaId }
+    }
+
+    // ------------------------------------------------------------------
+    // Importação de extrato
+    // ------------------------------------------------------------------
+    suspend fun contextoDeImportacao(): ContextoDeImportacao {
+        val existentes = dao.listarTransacoes().first()
+        return ContextoDeImportacao(
+            categorias = categoriaDao.listarTodasSync(),
+            memoria = estabelecimentoDao.listarTodas().associate { (it.chave to it.tipo) to it.categoriaId },
+            contasProprias = contaPropriaDao.listar().toSet(),
+            identificadoresJaImportados = dao.identificadoresExternos().toSet(),
+            existentes = existentes,
+            usoPorCategoria = existentes.groupingBy { it.categoriaId }.eachCount(),
+        )
+    }
+
+    suspend fun marcarContaPropria(chave: String, propria: Boolean) {
+        if (propria) contaPropriaDao.definir(ContaPropria(chave)) else contaPropriaDao.remover(chave)
+    }
+
+    /** Grava os lançamentos escolhidos numa transação só; devolve quantos entraram (repetidos são ignorados). */
+    suspend fun importarLancamentos(escolhas: List<EscolhaDeImportacao>): Int {
+        val inseridos = database.withTransaction {
+            val ids = dao.identificadoresExternos().toMutableSet()
+            var n = 0
+            for (e in escolhas) {
+                val s = e.sugestao
+                val linha = s.linha
+                if (s.bloqueada || linha.identificador in ids) continue
+                dao.inserirTransacao(
+                    Transacao(
+                        valorCentavos = kotlin.math.abs(linha.valorCentavos),
+                        data = linha.data,
+                        categoriaId = e.categoriaId,
+                        tipo = s.tipo,
+                        descricao = s.descricaoParaSalvar,
+                        formaPagamento = FormaPagamento.DEBITO,
+                        anoMes = YearMonth.from(linha.data).toString(),
+                        identificadorExterno = linha.identificador
+                    )
+                )
+                ids.add(linha.identificador)
+                n++
+                lembrarImportacao(e)
+            }
+            n
+        }
+        IaFinanceira.invalidar()
+        return inseridos
+    }
+
+    private suspend fun lembrarImportacao(e: EscolhaDeImportacao) {
+        val s = e.sugestao
+        val chave = s.estabelecimento?.let(::chaveDoEstabelecimento)?.takeIf { it.isNotEmpty() } ?: return
+        if (s.origem == OrigemDaSugestao.PESSOA || s.aviso == Aviso.MINHA_CONTA) return
+        val confiante = s.origem == OrigemDaSugestao.MODELO && !s.incerta && !s.categoriaPorFallback &&
+            estabelecimentoDao.buscarCategoria(chave, s.tipo) == null
+        if (e.categoriaAlterada || confiante) {
+            estabelecimentoDao.definir(EstabelecimentoCategoria(chave, s.tipo, e.categoriaId))
+        }
     }
 
     /** Guarda, sem mostrar a ninguém, a categoria escolhida para o estabelecimento detectado. */
