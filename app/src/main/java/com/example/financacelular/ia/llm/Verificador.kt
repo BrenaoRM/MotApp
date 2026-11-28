@@ -8,6 +8,8 @@ import java.text.Normalizer
  */
 object Verificador {
     private val FIM_DE_FRASE = Regex("""(?<=[.!?])[ \t\r\n]+|[\r\n]+""")
+    /** Fala interna ("nos fatos") ou "o dia foi" sem número depois: o modelo inventou o dia. */
+    private val PROIBIDA = Regex("""\bfatos?\b|\bdia (foi|é|era)\b(?! *[0-9])""")
     private val ESPACOS = Regex("""[ \t\r\n\x0B\f]+""")
     // "R$ 1.200,00" = reais, "65%" = porcento, outro número = numero. O ponto só vale como milhar (".200").
     private val NUMERO = Regex("""(r\$ ?)?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)( ?%)?""")
@@ -19,7 +21,7 @@ object Verificador {
     /** periodoVigente: rótulo de mês em vigor antes desta frase. Devolve (aprovada, novo periodoVigente). */
     fun verificarFrase(frase: String, fatos: List<Fato>, periodoVigente: String?): Pair<Boolean, String?> {
         val (periodo, casamentos) = casamentos(frase, fatos, periodoVigente)
-        return casamentos.all { it.isNotEmpty() } to periodo
+        return (casamentos.all { it.isNotEmpty() } && !PROIBIDA.containsMatchIn(frase.lowercase())) to periodo
     }
 
     /** Índices (base 0) dos fatos com algum item citado nas frases, seguindo o período vigente. */

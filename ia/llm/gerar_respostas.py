@@ -38,7 +38,7 @@ _EXTENSO = re.compile(
 EXTRA_PROFESSOR = " Não repita a pergunta. Escreva só a resposta, sem listas e sem markdown."
 EXTRA_SEM_ECONOMIA = " Escreva uma frase por fato, só dizendo o que o fato diz."
 _CONSELHO = re.compile(r"conselho|considere|recomend|(revise|reduza|evite|mantenha|controle|tente|procure|aproveite)", re.IGNORECASE)
-_META = re.compile(r"fato de economia|n[aã]o h[aá] (outros|mais|fatos|categorias|gastos)|n[aã]o foram? (mencionad|citad)|mencionad[oa]s? nos fatos",
+_META = re.compile(r"\bfatos?\b|fato de economia|n[aã]o h[aá] (outros|mais|fatos|categorias|gastos)|n[aã]o foram? (mencionad|citad)|mencionad[oa]s? nos fatos",
                    re.IGNORECASE)
 
 

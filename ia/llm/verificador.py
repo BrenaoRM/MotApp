@@ -18,10 +18,14 @@ def frases(texto):
     return [f.strip(" \t\r\n") for f in _FIM_DE_FRASE.split(texto) if f.strip(" \t\r\n")]
 
 
+# Fala interna ("nos fatos") ou "o dia foi" sem número depois: o modelo inventou o dia
+_PROIBIDA = re.compile(r"\bfatos?\b|\bdia (foi|é|era)\b(?! *[0-9])")
+
+
 def verificar_frase(frase, fatos, periodo_vigente):
     """Devolve (aprovada, novo período vigente)."""
     periodo, casamentos = _casamentos(frase, fatos, periodo_vigente)
-    return all(casamentos), periodo
+    return all(casamentos) and not _PROIBIDA.search(frase.lower()), periodo
 
 
 def fatos_citados(frases_aprovadas, fatos):
