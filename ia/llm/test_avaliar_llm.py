@@ -27,8 +27,8 @@ def test_resumo_e_recusa():
 
 
 def test_normaliza_mes_atual():
-    esperado = av._normalizar_chamadas([{"f": "ranking", "mes": "atual"}], "2026-11", [])
-    assert esperado == av.plano_do_modelo('{"chamadas":[{"f":"ranking","mes":"2026-11"}]}', "2026-11", [])
+    esperado = av._normalizar_chamadas([{"f": "poupanca", "mes": "atual"}], "2026-11", [])
+    assert esperado == av.plano_do_modelo('{"chamadas":[{"f":"poupanca","mes":"2026-11"}]}', "2026-11", [])
 
 
 POUPANCA = {"ferramenta": "POUPANCA", "periodo": "outubro",
@@ -125,7 +125,7 @@ def test_plano_invalido_e_erro_e_nao_recusa(monkeypatch, tmp_path):
         r = av.avaliar_modelo("x.gguf", "t", log=lambda *_: None)
     finally:
         _Falso.saida_plano = '{"chamadas":[]}'
-    assert r["n_planos_invalidos"] == 60 and r["plano_exato"] == 0 and r["recusa_correta"] == 0
+    assert r["n_planos_invalidos"] == r["n_perguntas"] and r["plano_exato"] == 0 and r["recusa_correta"] == 0
     assert av.plano_do_modelo('{"chamadas":[{"f":"ran', "2026-11", []) is None
     assert av.plano_f1(None, []) == 0.0 and not av.plano_exato(None, [])
 
@@ -143,3 +143,15 @@ def test_atipicos_primeiro_sem_referencia():
     assert av.troca_de_papel("O valor típico era R$ 900.", [ATIPICOS])
     assert not av.fato_ambiguo(ATIPICOS)
     assert av.fato_ambiguo(dict(ATIPICOS, frase="Fora do padrão em outubro: Outros, R$ 300."))
+
+
+def test_padroes_e_texto_sem_acento_na_comparacao():
+    e = av._normalizar_chamadas([{"f": "consultar", "texto": "Ração"}], "2026-11", [])
+    p = av.plano_do_modelo('{"chamadas":[{"f":"consultar","periodo":"atual","texto":"racao","medida":"total"}]}', "2026-11", [])
+    assert av.plano_exato(p, e)
+
+
+def test_limite_da_rapida_difere_dos_outros():
+    r = {"plano_exato": 0.87, "recusa_correta": 1.0, "fidelidade": 0.99}
+    assert av.aprovado("rapida", r) and not av.aprovado("media", r) and not av.aprovado("inteligente-c2", r)
+    assert not av.aprovado("rapida", dict(r, recusa_correta=0.9))

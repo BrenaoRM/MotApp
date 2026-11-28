@@ -182,7 +182,7 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
         }
     }
 
-    private fun executar(c: Chamada, dados: DadosDaConversa): Fato = when (c.ferramenta) {
+    internal fun executar(c: Chamada, dados: DadosDaConversa): Fato = when (c.ferramenta) {
         "consultar" -> Consultas.consultar(c.consulta ?: Consulta(), dados)
         "explicar_mudanca" -> Analises.explicarMudanca(c.mes ?: dados.mesAtual, c.categoriaId, dados)
         "posso_gastar" -> Analises.possoGastar(c.valorCentavos ?: 0L, c.categoriaId, dados)

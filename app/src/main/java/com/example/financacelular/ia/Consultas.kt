@@ -133,7 +133,8 @@ object Consultas {
             Medida.QUANTIDADE -> {
                 itens += numero(rotulo, lista.size.toLong())
                 itens += reais(rotulo, total)
-                fato("${intervalo.abertura} foram ${lista.size} $oQue$filtro, somando ${formatarReaisInteiros(total)}.")
+                val quantos = if (lista.size == 1) "foi 1 ${oQue.dropLast(1)}" else "foram ${lista.size} $oQue"
+                fato("${intervalo.abertura} $quantos$filtro, somando ${formatarReaisInteiros(total)}.")
             }
             Medida.MEDIA -> {
                 val meses = lista.map(::mesDe).distinct().size

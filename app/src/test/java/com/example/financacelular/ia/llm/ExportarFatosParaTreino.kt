@@ -2,70 +2,88 @@ package com.example.financacelular.ia.llm
 
 import com.example.financacelular.data.Categoria
 import com.example.financacelular.data.DespesaRecorrente
+import com.example.financacelular.data.FormaPagamento
 import com.example.financacelular.data.Orcamento
 import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.data.Transacao
 import com.example.financacelular.ia.Atipico
 import com.example.financacelular.ia.CodigoRecomendacao
-import com.example.financacelular.ia.Intencao
+import com.example.financacelular.ia.GoldenIa
 import com.example.financacelular.ia.MotivoAtipico
-import com.example.financacelular.ia.Pergunta
 import com.example.financacelular.ia.Recomendacao
-import com.example.financacelular.ia.RespondedorDePerguntas
 import com.example.financacelular.ia.Severidade
+import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
-import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.random.Random
 
 /**
  * Gera os fatos que treinam o LLM (ia/llm). Só roda com `-Dexportar.fatos=<saida.jsonl>` (caminho relativo a `app/`);
- * sem a propriedade fica de fora (Assume), para a suíte normal não pagar o custo.
+ * sem a propriedade fica de fora (Assume), para a suíte normal não pagar o custo. Cada linha leva a `chamada` do plano,
+ * lida e executada pelo mesmo código do app.
  */
 class ExportarFatosParaTreino {
     private val padrao = listOf("Alimentação", "Transporte", "Lazer", "Contas", "Outros")
     private val inventadas = listOf(
         "Mercado", "Saúde", "Pet \"Rex\"", "🍔 Lanche", "Educação", "Academia", "Viagem", "Casa", "Farmácia", "Café & Cia",
-        "Streaming", "Presentes", "Carro 2", "Roupas",
+        "Streaming", "Presentes", "Carro 2", "Roupas", "Comida", "Compras",
     )
-    private val lugares = listOf("Padaria", "Posto Shell", "Cinema", "Uber", "Farmácia Pague Menos", "Amazon", "iFood", "Show 2026")
+    private val lugares = listOf(
+        "Padaria", "Posto Shell", "Cinema", "Uber", "UBER *Trip", "Farmácia Pague Menos", "Amazon", "iFood", "Show 2026",
+        "Robô Aspirador", "Starbucks", "Netflix", "Spotify", "Shopee", "Mercado Livre", "Pizza do Zé", "Açaí", "Pão",
+        "Gasolina", "Aluguel", "Barbearia", "Ração", "Tênis", "Cabo USB", "Sorvete", "Conta de luz",
+    )
+    private val nomesDeGasto = listOf(
+        "uber", "ifood", "netflix", "spotify", "amazon", "padaria", "posto", "gasolina", "farmácia", "pizza", "cinema",
+        "shopee", "starbucks", "mercado livre", "açaí", "aluguel", "barbearia", "ração", "sorvete",
+    )
     private val assinaturasNomes = listOf("Netflix", "Spotify", "Academia", "Google One", "Disney+", "Internet")
     private val titulos = listOf(
         "Você está guardando %d%% da renda", "Você gasta %d%% a mais do que ganha", "Reduza gastos com delivery",
         "Revise suas assinaturas",
     )
 
+    private object SemMotor : MotorDeTexto {
+        override suspend fun gerar(prompt: String, gramatica: String?, maxTokens: Int, prefixo: String, aoPedaco: (String) -> Unit) = ""
+        override fun liberar() = Unit
+    }
+
     @Test
     fun exportar() {
         val saida = System.getProperty("exportar.fatos").orEmpty()
         assumeTrue("sem -Dexportar.fatos", saida.isNotBlank())
+        val contrato = ContratoLlm(GoldenIa.asset("llm/contrato.json").readText(Charsets.UTF_8))
+        val assistente = AssistenteLlm(SemMotor, contrato, 1_000)
         val rnd = Random(300)
-        val hoje = LocalDate.of(2026, 11, 26)
-        val atual = YearMonth.from(hoje)
+        val atual = YearMonth.of(2026, 11)
         val arquivo = File(saida).also { it.absoluteFile.parentFile.mkdirs() }
         arquivo.bufferedWriter(Charsets.UTF_8).use { w ->
-            repeat(300) { _ ->
+            repeat(400) { _ ->
+                val hoje = atual.atDay(rnd.nextInt(2, 29))
                 var proximoId = 1L
                 val nomes = (padrao + inventadas.shuffled(rnd).take(4)).shuffled(rnd).take(rnd.nextInt(3, 9))
                 val despesas = nomes.mapIndexed { i, n -> Categoria(i + 1L, n, TipoTransacao.DESPESA) }
                 val categorias = despesas + Categoria(100, "Salário", TipoTransacao.RECEITA)
                 val pesos = despesas.associate { it.id to rnd.nextInt(20, 1500) }
-                val transacoes = (0..5).flatMap { atras ->
+                val transacoes = (0..13).flatMap { atras ->
                     val mes = atual.minusMonths(atras.toLong())
-                    val dias = if (mes == atual) 25 else mes.lengthOfMonth()
-                    val gastos = List(rnd.nextInt(4, 25)) {
+                    val dias = if (mes == atual) hoje.dayOfMonth else mes.lengthOfMonth()
+                    val gastos = List(rnd.nextInt(2, 25)) {
                         val c = despesas.random(rnd)
+                        val credito = rnd.nextInt(4) == 0
                         Transacao(
-                            id = proximoId++, valorCentavos = rnd.nextLong(500, pesos.getValue(c.id) * 100L), data = mes.atDay(rnd.nextInt(1, dias + 1)),
-                            categoriaId = c.id, tipo = TipoTransacao.DESPESA,
-                            descricao = if (rnd.nextInt(3) == 0) lugares.random(rnd) else null,
+                            id = proximoId++, valorCentavos = rnd.nextLong(500, pesos.getValue(c.id) * 100L),
+                            data = mes.atDay(rnd.nextInt(1, dias + 1)), categoriaId = c.id, tipo = TipoTransacao.DESPESA,
+                            descricao = if (rnd.nextInt(10) < 7) lugares.random(rnd) else null,
+                            formaPagamento = if (credito) FormaPagamento.CARTAO_CREDITO else FormaPagamento.entries.take(2).random(rnd),
+                            cartaoId = if (credito) 1L else null,
                         )
                     }
                     val entradas = List(rnd.nextInt(0, 3)) {
                         Transacao(
-                            id = proximoId++, valorCentavos = rnd.nextLong(100_000, 800_000), data = mes.atDay(5),
+                            id = proximoId++, valorCentavos = rnd.nextLong(100_000, 800_000), data = mes.atDay(1),
                             categoriaId = 100, tipo = TipoTransacao.RECEITA, descricao = if (rnd.nextBoolean()) "Salário" else null,
                         )
                     }
@@ -76,30 +94,118 @@ class ExportarFatosParaTreino {
                 }
                 val recorrentes = List(rnd.nextInt(0, 6)) {
                     DespesaRecorrente(
-                        nome = assinaturasNomes.random(rnd), valorCentavos = rnd.nextLong(1_500, 15_000),
+                        id = it + 1L, nome = assinaturasNomes.random(rnd), valorCentavos = rnd.nextLong(1_500, 15_000),
                         categoriaId = despesas.random(rnd).id, diaDoMes = rnd.nextInt(1, 29),
                     )
                 }
-                val motivos = MotivoAtipico.entries
                 val atipicos = transacoes.filter { it.tipo == TipoTransacao.DESPESA }.shuffled(rnd).take(rnd.nextInt(0, 5)).map {
-                    Atipico(it.id, rnd.nextDouble(1.0, 5.0), motivos.random(rnd), it.valorCentavos, if (rnd.nextBoolean()) it.valorCentavos / 3 else null)
+                    Atipico(
+                        it.id, rnd.nextDouble(1.0, 5.0), MotivoAtipico.entries.random(rnd), it.valorCentavos,
+                        if (rnd.nextBoolean()) it.valorCentavos / 3 else null,
+                    )
                 }
                 val recomendacoes = titulos.shuffled(rnd).take(rnd.nextInt(0, 4)).map {
                     Recomendacao(
-                        CodigoRecomendacao.POUPANCA_BAIXA, Severidade.MEDIA, if ('%' in it) it.format(rnd.nextInt(1, 60)) else it, "", "", 0, null,
+                        CodigoRecomendacao.POUPANCA_BAIXA, Severidade.MEDIA, if ('%' in it) it.format(rnd.nextInt(1, 60)) else it,
+                        "", "", 0, null,
                     )
                 }
-                Intencao.entries.filter { it != Intencao.DESCONHECIDA }.forEach { intencao ->
-                    for (atras in 0..5) {
-                        if (rnd.nextInt(2) == 0) continue
-                        val cat = if (rnd.nextBoolean()) despesas.random(rnd).id else null
-                        val p = Pergunta(intencao, 0.9f, atual.minusMonths(atras.toLong()), cat)
-                        val fato = RespondedorDePerguntas.fato(p, transacoes, categorias, recorrentes, orcamentos, recomendacoes, atipicos, hoje)
-                        w.write(fato.paraJson().toString())
-                        w.newLine()
+                val dados = DadosDaConversa(transacoes, categorias, recorrentes, orcamentos, recomendacoes, atipicos, atual, hoje)
+                val porNome = despesas.associate { it.id to it.nome }
+                val chamadas = List(18) { consultar(rnd, nomes) } + List(3) { mudanca(rnd, nomes) } +
+                    List(3) { possoGastar(rnd, nomes) } + chamada("projecao_mes") + chamada("resumo_do_mes") +
+                    listOf("orcamento_restante", "assinaturas", "poupanca", "atipicos", "como_economizar").flatMap { f ->
+                        List(2) { simples(rnd, f, nomes) }
                     }
+                chamadas.forEach { c ->
+                    val lida = contrato.lerPlano("{\"chamadas\":[$c]}", atual, porNome)!!.single()
+                    val fato = assistente.executar(lida, dados)
+                    w.write(fato.paraJson().put("chamada", JSONObject(c.toString())).toString())
+                    w.newLine()
                 }
             }
         }
+    }
+
+    // ---------------------------------------------------------------- chamadas sorteadas (as variantes de gerar_planos)
+
+    private fun chamada(f: String) = JSONObject().put("f", f)
+
+    private fun mes(rnd: Random): String? = when (rnd.nextInt(10)) {
+        in 0..5 -> null
+        in 6..7 -> "anterior"
+        else -> YearMonth.of(2026, 11).minusMonths(rnd.nextInt(1, 6).toLong()).toString()
+    }
+
+    private fun periodo(rnd: Random): String? = when (rnd.nextInt(10)) {
+        in 0..3 -> null
+        4 -> "anterior"
+        5 -> listOf("hoje", "ontem", "semana", "semana_anterior").random(rnd)
+        6 -> listOf("ultimos_3", "ultimos_6", "ultimos_12").random(rnd)
+        7 -> listOf("ano", "ano_anterior").random(rnd)
+        else -> YearMonth.of(2026, 11).minusMonths(rnd.nextInt(1, 11).toLong()).toString()
+    }
+
+    private fun consultar(rnd: Random, categorias: List<String>): JSONObject {
+        val v = listOf(
+            "total", "cat", "categorias", "maior", "maior_cat", "nomes", "nomes_cat", "texto", "texto_vezes", "quantidade",
+            "quantidade_cat", "media", "media_cat", "menor", "dia", "mes", "pagamento", "receita", "comparar_texto",
+            "comparar_ano", "comparar_receita",
+        ).random(rnd)
+        var quando = periodo(rnd)
+        var comparar: String? = null
+        val c = chamada("consultar")
+        val agrupar = when (v) {
+            "categorias" -> "categoria"
+            "nomes", "nomes_cat" -> "nome"
+            "dia", "mes", "pagamento" -> v
+            else -> null
+        }
+        val medida = when {
+            v.startsWith("maior") -> "maior"
+            v == "menor" -> "menor"
+            v.startsWith("media") -> "media"
+            v.startsWith("quantidade") || v == "texto_vezes" -> "quantidade"
+            else -> null
+        }
+        if (v == "mes") quando = listOf("ano", "ultimos_3", "ultimos_6", "ultimos_12").random(rnd)
+        if (v.startsWith("media")) quando = "ultimos_6"
+        if (v == "comparar_texto" || v == "comparar_receita") {
+            quando = null
+            comparar = "anterior"
+        }
+        if (v == "comparar_ano") {
+            quando = "ano"
+            comparar = "ano_anterior"
+        }
+        // a ordem das chaves é a do contrato
+        if (v == "receita" || v == "comparar_receita") c.put("tipo", "receita")
+        quando?.let { c.put("periodo", it) }
+        if (v == "cat" || v.endsWith("_cat")) c.put("categoria", categorias.random(rnd))
+        if (v.startsWith("texto") || v == "comparar_texto") c.put("texto", nomesDeGasto.random(rnd))
+        agrupar?.let { c.put("agrupar", it) }
+        medida?.let { c.put("medida", it) }
+        comparar?.let { c.put("comparar_com", it) }
+        return c
+    }
+
+    private fun mudanca(rnd: Random, categorias: List<String>): JSONObject {
+        val c = chamada("explicar_mudanca")
+        mes(rnd)?.let { c.put("mes", it) }
+        if (rnd.nextInt(3) == 0) c.put("categoria", categorias.random(rnd))
+        return c
+    }
+
+    private fun possoGastar(rnd: Random, categorias: List<String>): JSONObject {
+        val c = chamada("posso_gastar").put("valor", if (rnd.nextInt(3) == 0) rnd.nextInt(15, 300) * 10 else rnd.nextInt(5, 150))
+        if (rnd.nextInt(3) == 0) c.put("categoria", categorias.random(rnd))
+        return c
+    }
+
+    private fun simples(rnd: Random, f: String, categorias: List<String>): JSONObject {
+        val c = chamada(f)
+        if (f == "orcamento_restante" || f == "poupanca" || f == "atipicos") mes(rnd)?.let { c.put("mes", it) }
+        if (f == "orcamento_restante" && rnd.nextBoolean()) c.put("categoria", categorias.random(rnd))
+        return c
     }
 }
