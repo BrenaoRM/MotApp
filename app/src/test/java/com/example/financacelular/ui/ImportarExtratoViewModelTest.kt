@@ -1,0 +1,166 @@
+package com.example.financacelular.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.financacelular.data.AppDatabase
+import com.example.financacelular.data.Categoria
+import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.TipoTransacao
+import com.example.financacelular.importacao.Aviso
+import com.example.financacelular.importacao.ModeloFalso
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class ImportarExtratoViewModelTest {
+    private lateinit var app: Application
+    private lateinit var banco: AppDatabase
+    private lateinit var repo: FinancaRepository
+    private var alimentacao = 0L
+    private var outros = 0L
+
+    private val pessoa = "Transferência enviada pelo Pix - FULANO DE TAL - •••.123.456-•• - BANCO X (0001) Agência: 1 Conta: 1-2"
+
+    @Before
+    fun abrir() = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        app = ApplicationProvider.getApplicationContext()
+        banco = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).allowMainThreadQueries().build()
+        repo = FinancaRepository(banco)
+        alimentacao = repo.salvarCategoria(Categoria(nome = "Alimentação", tipo = TipoTransacao.DESPESA))
+        outros = repo.salvarCategoria(Categoria(nome = "Outros", tipo = TipoTransacao.DESPESA))
+        Unit
+    }
+
+    @After
+    fun fechar() {
+        banco.close()
+        Dispatchers.resetMain()
+    }
+
+    private fun arquivo(conteudo: String): Uri {
+        val f = File.createTempFile("extrato", ".csv", app.cacheDir)
+        f.writeText(conteudo, Charsets.UTF_8)
+        return Uri.fromFile(f)
+    }
+
+    private val csv = """
+        Data,Valor,Identificador,Descrição
+        06/11/2026,-4.00,id-1,Compra no débito - PADARIA X
+        07/11/2026,-40.00,id-2,$pessoa
+        08/11/2026,-800.00,id-3,Aplicação RDB
+    """.trimIndent()
+
+    private fun viewModel(uri: Uri) = ImportarExtratoViewModel(
+        app,
+        SavedStateHandle(mapOf("uri" to uri.toString())),
+        repo,
+    ) { ModeloFalso.modelo }
+
+    private suspend fun ImportarExtratoViewModel.revisao(): EstadoImportacao.Revisao = withTimeout(20_000) {
+        estado.first { it is EstadoImportacao.Revisao && !it.salvando } as EstadoImportacao.Revisao
+    }
+
+    @Test fun carregaEMostraRevisao() = runBlocking {
+        val vm = viewModel(arquivo(csv))
+        val r = vm.revisao()
+        assertEquals(3, r.itens.size)
+        assertEquals(alimentacao, r.itens[0].categoriaId)
+        assertTrue(r.itens[0].marcado)
+        assertTrue(r.itens[2].sugestao.bloqueada)
+        assertFalse(r.itens[2].marcado)
+        assertEquals(2, r.categorias.size)
+        assertEquals(2, r.selecionadas)
+    }
+
+    @Test fun arquivoInvalidoMostraMensagem() = runBlocking {
+        val vm = viewModel(arquivo("isto,nao,e,extrato\n1,2,3,4"))
+        val e = withTimeout(20_000) { vm.estado.first { it is EstadoImportacao.Erro } } as EstadoImportacao.Erro
+        assertEquals("Este arquivo não parece um extrato do Nubank (CSV)", e.mensagem)
+        val vm2 = viewModel(Uri.fromFile(File(app.cacheDir, "nao-existe.csv")))
+        val e2 = withTimeout(20_000) { vm2.estado.first { it is EstadoImportacao.Erro } } as EstadoImportacao.Erro
+        assertEquals("Não foi possível ler o arquivo", e2.mensagem)
+    }
+
+    @Test fun alterarCategoriaMarcaAlterada() = runBlocking {
+        val vm = viewModel(arquivo(csv))
+        vm.revisao()
+        vm.escolherCategoria(0, outros)
+        val item = vm.revisao().itens[0]
+        assertEquals(outros, item.categoriaId)
+        assertTrue(item.categoriaAlterada)
+    }
+
+    @Test fun botaoDesabilitadoSeLinhaSemCategoria() = runBlocking {
+        val vm = viewModel(arquivo(csv))
+        val r = vm.revisao()
+        assertTrue(r.podeSalvar)
+        // desmarcando tudo (M = 0) o botão fica desabilitado
+        vm.alternar(0)
+        vm.alternar(1)
+        val vazio = vm.revisao()
+        assertEquals(0, vazio.selecionadas)
+        assertFalse(vazio.podeSalvar)
+    }
+
+    @Test fun semCategoriaDesabilitaSalvar() = runBlocking {
+        val sem = banco.categoriaDao().listarTodasSync()
+        sem.forEach { banco.categoriaDao().excluir(it) }
+        val vm = viewModel(arquivo(csv))
+        val r = vm.revisao()
+        assertTrue(r.itens[0].marcado)
+        assertEquals(null, r.itens[0].categoriaId)
+        assertFalse(r.podeSalvar)
+    }
+
+    @Test fun salvarDuasVezesInsereUmaVez() = runBlocking {
+        val vm = viewModel(arquivo(csv))
+        vm.revisao()
+        vm.salvar()
+        vm.salvar()
+        val c = withTimeout(20_000) { vm.estado.first { it is EstadoImportacao.Concluido } } as EstadoImportacao.Concluido
+        vm.salvar()
+        assertEquals(2, c.quantidade)
+        assertEquals(2, repo.listarTransacoes().first().size)
+    }
+
+    @Test fun minhaContaRecalculaSugestoes() = runBlocking {
+        val vm = viewModel(arquivo(csv))
+        vm.revisao()
+        vm.alternar(0) // edição do usuário preservada
+        vm.escolherCategoria(0, outros)
+        vm.marcarMinhaConta(1, true)
+        val r = withTimeout(20_000) {
+            vm.estado.first { it is EstadoImportacao.Revisao && it.itens[1].sugestao.aviso == Aviso.MINHA_CONTA } as EstadoImportacao.Revisao
+        }
+        assertFalse(r.itens[1].marcado)
+        assertFalse(r.itens[0].marcado)
+        assertEquals(outros, r.itens[0].categoriaId)
+        assertTrue(r.itens[0].categoriaAlterada)
+        vm.marcarMinhaConta(1, false)
+        val r2 = withTimeout(20_000) {
+            vm.estado.first { it is EstadoImportacao.Revisao && it.itens[1].sugestao.aviso != Aviso.MINHA_CONTA } as EstadoImportacao.Revisao
+        }
+        assertTrue(r2.itens[1].marcado)
+    }
+}

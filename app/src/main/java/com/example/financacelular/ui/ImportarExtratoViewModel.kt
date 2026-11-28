@@ -1,0 +1,194 @@
+package com.example.financacelular.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.example.financacelular.data.AppDatabase
+import com.example.financacelular.data.Categoria
+import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.chaveDoEstabelecimento
+import com.example.financacelular.importacao.ContextoDeImportacao
+import com.example.financacelular.importacao.EscolhaDeImportacao
+import com.example.financacelular.importacao.FormatoInvalido
+import com.example.financacelular.importacao.ImportadorDeExtrato
+import com.example.financacelular.importacao.LeitorDeExtrato
+import com.example.financacelular.importacao.LinhaDoExtrato
+import com.example.financacelular.importacao.ModeloDeExtrato
+import com.example.financacelular.importacao.SugestaoDeImportacao
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class ItemDeRevisao(
+    val sugestao: SugestaoDeImportacao,
+    val marcado: Boolean,
+    val categoriaId: Long?,
+    val categoriaAlterada: Boolean,
+)
+
+sealed interface EstadoImportacao {
+    data object Carregando : EstadoImportacao
+    data class Erro(val mensagem: String) : EstadoImportacao
+    data class Revisao(
+        val itens: List<ItemDeRevisao>,
+        val categorias: List<Categoria>,
+        val salvando: Boolean,
+        /** Falha ao gravar (a revisão continua aberta para tentar de novo). */
+        val mensagemDeErro: String? = null,
+    ) : EstadoImportacao {
+        val selecionadas: Int get() = itens.count { it.marcado }
+
+        /** Há algo marcado, não está gravando e toda linha marcada tem categoria. */
+        val podeSalvar: Boolean
+            get() = selecionadas > 0 && !salvando && itens.all { !it.marcado || it.categoriaId != null }
+    }
+    data class Concluido(val quantidade: Int) : EstadoImportacao
+}
+
+/**
+ * Lê o extrato escolhido (a Uri fica no [SavedStateHandle] para a tela se refazer após recriação),
+ * sugere categorias e grava os lançamentos marcados. [repositorioFornecido] e [modeloFornecido] existem para os testes.
+ */
+class ImportarExtratoViewModel @JvmOverloads constructor(
+    app: Application,
+    private val salvo: SavedStateHandle,
+    private val repositorioFornecido: FinancaRepository? = null,
+    private val modeloFornecido: (suspend () -> ModeloDeExtrato)? = null,
+) : AndroidViewModel(app) {
+
+    private val _estado = MutableStateFlow<EstadoImportacao>(EstadoImportacao.Carregando)
+    val estado: StateFlow<EstadoImportacao> = _estado.asStateFlow()
+
+    private val repo: FinancaRepository by lazy {
+        repositorioFornecido ?: FinancaRepository.getInstance(AppDatabase.getInstance(app))
+    }
+    private var importador: ImportadorDeExtrato? = null
+    private var linhas: List<LinhaDoExtrato> = emptyList()
+    private var contexto: ContextoDeImportacao? = null
+
+    // Edições da pessoa, por identificador, reaplicadas quando as sugestões são recalculadas.
+    private val marcacoes = HashMap<String, Boolean>()
+    private val categoriasEscolhidas = HashMap<String, Long>()
+
+    init {
+        carregar()
+    }
+
+    private fun carregar() {
+        _estado.value = EstadoImportacao.Carregando
+        viewModelScope.launch {
+            try {
+                val uri = Uri.parse(requireNotNull(salvo.get<String>(CHAVE_URI)))
+                val bytes = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Arquivo ilegível")
+                }
+                val itens = withContext(Dispatchers.Default) {
+                    val leitura = LeitorDeExtrato.ler(bytes)
+                    val modelo = modeloFornecido?.invoke() ?: ModeloDeExtrato.doAsset(getApplication())
+                    val novoImportador = ImportadorDeExtrato(modelo)
+                    val novoContexto = repo.contextoDeImportacao()
+                    importador = novoImportador
+                    linhas = leitura.linhas
+                    contexto = novoContexto
+                    montar(novoImportador.sugerir(leitura.linhas, novoContexto))
+                }
+                _estado.value = EstadoImportacao.Revisao(itens, contexto!!.categorias, salvando = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: FormatoInvalido) {
+                _estado.value = EstadoImportacao.Erro("Este arquivo não parece um extrato do Nubank (CSV)")
+            } catch (e: Exception) {
+                _estado.value = EstadoImportacao.Erro("Não foi possível ler o arquivo")
+            }
+        }
+    }
+
+    private fun montar(sugestoes: List<SugestaoDeImportacao>): List<ItemDeRevisao> = sugestoes.map { s ->
+        val id = s.linha.identificador
+        ItemDeRevisao(
+            sugestao = s,
+            marcado = !s.bloqueada && (marcacoes[id] ?: s.marcada),
+            categoriaId = categoriasEscolhidas[id] ?: s.categoriaId,
+            categoriaAlterada = id in categoriasEscolhidas,
+        )
+    }
+
+    private fun revisao(): EstadoImportacao.Revisao? = _estado.value as? EstadoImportacao.Revisao
+
+    private fun atualizarItem(indice: Int, f: (ItemDeRevisao) -> ItemDeRevisao) {
+        val r = revisao() ?: return
+        if (r.salvando || indice !in r.itens.indices) return
+        _estado.value = r.copy(itens = r.itens.mapIndexed { i, it -> if (i == indice) f(it) else it })
+    }
+
+    fun alternar(indice: Int) {
+        val item = revisao()?.itens?.getOrNull(indice) ?: return
+        if (item.sugestao.bloqueada) return
+        val novo = !item.marcado
+        marcacoes[item.sugestao.linha.identificador] = novo
+        atualizarItem(indice) { it.copy(marcado = novo) }
+    }
+
+    fun escolherCategoria(indice: Int, categoriaId: Long) {
+        val item = revisao()?.itens?.getOrNull(indice) ?: return
+        categoriasEscolhidas[item.sugestao.linha.identificador] = categoriaId
+        atualizarItem(indice) { it.copy(categoriaId = categoriaId, categoriaAlterada = true) }
+    }
+
+    /** Grava (ou desfaz) "é minha conta" para a contraparte da linha e recalcula as sugestões mantendo as edições. */
+    fun marcarMinhaConta(indice: Int, propria: Boolean) {
+        val r = revisao() ?: return
+        if (r.salvando) return
+        val nome = r.itens.getOrNull(indice)?.sugestao?.estabelecimento ?: return
+        val chave = chaveDoEstabelecimento(nome)
+        viewModelScope.launch {
+            try {
+                // A regra nova vale para todas as linhas da contraparte: some a marcação manual delas.
+                r.itens.filter { it.sugestao.estabelecimento?.let(::chaveDoEstabelecimento) == chave }
+                    .forEach { marcacoes.remove(it.sugestao.linha.identificador) }
+                val itens = withContext(Dispatchers.Default) {
+                    repo.marcarContaPropria(chave, propria)
+                    val novoContexto = repo.contextoDeImportacao()
+                    contexto = novoContexto
+                    montar(importador!!.sugerir(linhas, novoContexto))
+                }
+                val atual = revisao() ?: return@launch
+                _estado.value = atual.copy(itens = itens, categorias = contexto!!.categorias)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                revisao()?.let { _estado.value = it.copy(mensagemDeErro = "Não foi possível salvar a escolha") }
+            }
+        }
+    }
+
+    fun salvar() {
+        val r = revisao() ?: return
+        if (!r.podeSalvar) return
+        _estado.value = r.copy(salvando = true, mensagemDeErro = null)
+        val escolhas = r.itens.filter { it.marcado }.map {
+            EscolhaDeImportacao(it.sugestao, it.categoriaId!!, it.categoriaAlterada)
+        }
+        viewModelScope.launch {
+            try {
+                val n = withContext(Dispatchers.IO) { repo.importarLancamentos(escolhas) }
+                _estado.value = EstadoImportacao.Concluido(n)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _estado.value = r.copy(salvando = false, mensagemDeErro = "Não foi possível importar os lançamentos")
+            }
+        }
+    }
+
+    companion object {
+        const val CHAVE_URI = "uri"
+    }
+}

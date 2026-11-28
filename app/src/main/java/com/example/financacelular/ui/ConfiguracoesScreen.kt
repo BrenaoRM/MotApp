@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -115,6 +116,7 @@ fun ConfiguracoesScreen(
     viewModel: ConfiguracoesViewModel = viewModel(),
     aoAbrirCategorias: () -> Unit = {},
     aoAbrirPermissoes: () -> Unit = {},
+    aoImportarExtrato: (Uri) -> Unit = {},
     aoVoltar: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -147,6 +149,9 @@ fun ConfiguracoesScreen(
     val estadoIa by GerenciadorDeModelo.estado.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { GerenciadorDeModelo.restaurar(context) }
     var mostrarExportar by remember { mutableStateOf(false) }
+    val seletorDeExtrato = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) aoImportarExtrato(uri)
+    }
     var bloquearApp by remember { mutableStateOf(BloqueioApp.ativo(context)) }
     if (mostrarExportar) FolhaExportar { mostrarExportar = false }
     if (confirmarDesconexao) {
@@ -455,6 +460,32 @@ fun ConfiguracoesScreen(
                         )
                     },
                     onClick = { mostrarExportar = true }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            CartaoUnicoDeLinhas {
+                LinhaDePagina(
+                    inicio = { IconeDeLinha(Icons.Outlined.FileUpload) },
+                    titulo = "Importar lançamentos",
+                    valor = "",
+                    subtitulo = "Importar seus extratos bancários em formato .CSV",
+                    fim = {
+                        Icon(
+                            Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(Tamanho.iconeGrande)
+                        )
+                    },
+                    onClick = {
+                        seletorDeExtrato.launch(
+                            arrayOf(
+                                "text/csv", "text/comma-separated-values", "text/plain",
+                                "application/vnd.ms-excel", "application/octet-stream"
+                            )
+                        )
+                    }
                 )
             }
         }
