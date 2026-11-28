@@ -38,6 +38,8 @@ _EXTENSO = re.compile(
 EXTRA_PROFESSOR = " Não repita a pergunta. Escreva só a resposta, sem listas e sem markdown."
 EXTRA_SEM_ECONOMIA = " Escreva uma frase por fato, só dizendo o que o fato diz."
 _CONSELHO = re.compile(r"conselho|considere|recomend|(revise|reduza|evite|mantenha|controle|tente|procure|aproveite)", re.IGNORECASE)
+# A resposta fala com a pessoa ("você gastou"), nunca como se fosse ela
+_PRIMEIRA_PESSOA = re.compile(r"\b(gastei|recebi|paguei|comprei|economizei|meus?|minhas?)\b", re.IGNORECASE)
 _META = re.compile(r"\bfatos?\b|fato de economia|n[aã]o h[aá] (outros|mais|fatos|categorias|gastos)|n[aã]o foram? (mencionad|citad)|mencionad[oa]s? nos fatos",
                    re.IGNORECASE)
 
@@ -99,6 +101,8 @@ def avaliar_resposta(resposta, fatos):
         return "formato"
     if tem_valor_por_extenso(resposta):
         return "extenso"
+    if _PRIMEIRA_PESSOA.search(resposta):
+        return "pessoa"
     if _META.search(resposta) or (_CONSELHO.search(resposta) and not _tem_economia(fatos)):
         return "meta"
     lista = verificador.frases(resposta)
