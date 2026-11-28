@@ -47,6 +47,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
+import com.example.financacelular.ia.llm.ModeloDisponivel
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.financacelular.ia.llm.ModoIa
 import com.example.financacelular.ui.theme.RoxoHero
 import com.example.financacelular.ui.theme.cores
@@ -61,6 +65,7 @@ internal fun textoDoEstadoIa(estado: EstadoModelo): String = when (estado) {
     EstadoModelo.Desativado -> "Desligada"
     is EstadoModelo.Baixando -> if (estado.semConexao) TEXTO_SEM_CONEXAO else "Baixando… ${(estado.progresso * 100).toInt()}%"
     is EstadoModelo.Pronto -> "${estado.modo.titulo} · pronta"
+    is EstadoModelo.Antigo -> "Atualização necessária"
     is EstadoModelo.Falhou -> "Falhou · toque para tentar de novo"
 }
 
@@ -82,7 +87,7 @@ private enum class Etiqueta(val texto: String) { EM_USO("Em uso"), PRONTA("Pront
 @Composable
 internal fun PilulaIaAvancada(estado: EstadoModelo, onClick: () -> Unit) {
     val pronta = estado is EstadoModelo.Pronto
-    val falhou = estado is EstadoModelo.Falhou
+    val falhou = estado is EstadoModelo.Falhou || estado is EstadoModelo.Antigo
     val texto = if (estado is EstadoModelo.Baixando) (if (estado.semConexao) TEXTO_SEM_CONEXAO else "Baixando ${(estado.progresso * 100).toInt()}%") else "IA avançada"
     Box(
         modifier = Modifier
@@ -129,6 +134,14 @@ internal fun FolhaIaAvancada(aoFechar: () -> Unit) {
     var alvo by rememberSaveable { mutableStateOf(if (ModoIa.MEDIA in suportados) ModoIa.MEDIA else suportados.firstOrNull() ?: ModoIa.RAPIDA) }
     var baixou by remember { mutableStateOf(estado is EstadoModelo.Baixando) }
 
+    // Consulta o catálogo ao abrir a folha; "novo" é recalculado quando ele chega ou o estado muda
+    var consultado by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { GerenciadorDeModelo.consultarCatalogo(context) }
+        consultado = true
+    }
+    val novo = remember(estado, consultado) { GerenciadorDeModelo.atualizacaoDisponivel(context) }
+
     LaunchedEffect(estado) {
         when (estado) {
             is EstadoModelo.Baixando -> {
@@ -138,7 +151,7 @@ internal fun FolhaIaAvancada(aoFechar: () -> Unit) {
             is EstadoModelo.Pronto -> if (baixou) {
                 baixou = false
                 vista = Vista.PRINCIPAL
-                mensagem("IA avançada pronta", false)
+                if (!(estado as EstadoModelo.Pronto).falhou) mensagem("IA avançada pronta", false)
             }
             else -> baixou = false
         }
@@ -214,9 +227,34 @@ internal fun FolhaIaAvancada(aoFechar: () -> Unit) {
                     BotaoSecundario("Cancelar", { GerenciadorDeModelo.cancelar(context) }, Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
                 }
+                is EstadoModelo.Antigo -> {
+                    CabecalhoDeFolha("IA avançada", aoFechar, subtitulo = "Roda no seu celular")
+                    LinhaDeModo(ModosNaLista.first { it.modo == atual.modo }, selecionado = true, etiqueta = null, radio = false)
+                    if (atual.falhou) AvisoDeFalha()
+                    if (novo != null) {
+                        BotaoDeAtualizar(novo) { GerenciadorDeModelo.ativar(context, novo) }
+                    } else {
+                        Text(
+                            "O modelo novo ainda não está disponível.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 2.dp, top = 16.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    BotaoSecundario(
+                        "Desativar",
+                        { GerenciadorDeModelo.desativar(context); aoFechar() },
+                        Modifier.fillMaxWidth(),
+                        cor = MaterialTheme.cores.textoGasto,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
                 is EstadoModelo.Pronto -> {
                     CabecalhoDeFolha("IA avançada", aoFechar, subtitulo = "Roda no seu celular")
                     LinhaDeModo(ModosNaLista.first { it.modo == atual.modo }, selecionado = true, etiqueta = Etiqueta.PRONTA, radio = false)
+                    if (atual.falhou) AvisoDeFalha()
+                    if (novo != null) BotaoDeAtualizar(novo) { GerenciadorDeModelo.ativar(context, novo) }
                     Spacer(Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         BotaoSecundario("Trocar de modo", { alvo = atual.modo; vista = Vista.TROCAR }, Modifier.weight(1f))
@@ -230,6 +268,27 @@ internal fun FolhaIaAvancada(aoFechar: () -> Unit) {
 }
 
 private fun tamanhoDe(modo: ModoIa) = ModosNaLista.first { it.modo == modo }.tamanho
+
+@Composable
+private fun AvisoDeFalha() = Text(
+    "O download falhou. Confira a conexão.",
+    style = MaterialTheme.typography.bodyMedium,
+    color = MaterialTheme.cores.textoGasto,
+    modifier = Modifier.padding(start = 2.dp, top = 16.dp)
+)
+
+@Composable
+private fun BotaoDeAtualizar(novo: ModeloDisponivel, onClick: () -> Unit) {
+    val mb = novo.arquivos.sumOf { it.bytes } / 1_000_000
+    val tamanho = if (mb >= 1000) "%.1f GB".format(Locale("pt", "BR"), mb / 1000.0) else "$mb MB"
+    Text(
+        "Nova versão ($tamanho)",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 2.dp, top = 16.dp, bottom = 8.dp)
+    )
+    BotaoPrincipal("Atualizar", onClick, Modifier.fillMaxWidth())
+}
 
 @Composable
 private fun ListaDeModos(suportados: List<ModoIa>, selecionado: ModoIa, emUso: ModoIa?, aoEscolher: (ModoIa) -> Unit) {

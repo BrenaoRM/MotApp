@@ -31,7 +31,8 @@ class BaixarModeloWorker(contexto: Context, params: WorkerParameters) : Coroutin
         val modo = modoPedido ?: return@withContext Result.failure()
         val job = inputData.getLong(GerenciadorDeModelo.CHAVE_JOB, 0L)
         if (!GerenciadorDeModelo.jobVigente(job)) return@withContext Result.failure()
-        val modelo = ModelosIa.disponiveis.firstOrNull { it.modo == modo }
+        val modelo = inputData.getString(GerenciadorDeModelo.CHAVE_MODELO)
+            ?.let { runCatching { modeloDeJson(org.json.JSONObject(it)) }.getOrNull() }
         if (modelo == null) {
             GerenciadorDeModelo.falhar(applicationContext, job, modo)
             return@withContext Result.failure()

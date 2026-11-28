@@ -10,6 +10,7 @@ datasets
 huggingface_hub
 requests
 pytest
+cryptography
 # Fallback se o Unsloth nao instalar no Windows: remover a linha unsloth e usar
 # bitsandbytes (+ accelerate) com o mesmo script de treino.
 # bitsandbytes

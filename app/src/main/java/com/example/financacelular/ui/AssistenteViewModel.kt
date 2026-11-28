@@ -29,7 +29,6 @@ import com.example.financacelular.ia.llm.ContratoLlm
 import com.example.financacelular.ia.llm.DadosDaConversa
 import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
-import com.example.financacelular.ia.llm.ModelosIa
 import com.example.financacelular.ia.llm.MotorLlm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -194,6 +193,10 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             GerenciadorDeModelo.estado.collect { if (it !is EstadoModelo.Pronto) travaDoMotor.withLock { caminhoQueFalhou = null } }
         }
+        // Com a IA avançada em uso, vê se há modelo novo (só baixa o catálogo, no máximo uma vez por dia)
+        viewModelScope.launch(Dispatchers.IO) {
+            if (GerenciadorDeModelo.modeloInstalado(application) != null) GerenciadorDeModelo.consultarCatalogo(application)
+        }
     }
 
     private fun liberarMotor() {
@@ -231,7 +234,7 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
                 motor = atual
                 caminhoDoMotor = caminho
             }
-            val modelo = ModelosIa.disponiveis.firstOrNull { GerenciadorDeModelo.caminhoPronto(GerenciadorDeModelo.pasta(app), it) == caminho }
+            val modelo = GerenciadorDeModelo.modeloInstalado(app)
             AssistenteLlm(atual, contratoLlm, modelo?.tempoLimiteMs ?: TEMPO_LIMITE_PADRAO_MS)
         }
     }

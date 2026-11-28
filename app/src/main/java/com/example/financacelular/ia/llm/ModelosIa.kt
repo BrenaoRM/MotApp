@@ -5,9 +5,22 @@ enum class ModoIa(val titulo: String) { RAPIDA("Rápida"), MEDIA("Média"), INTE
 data class ArquivoDeModelo(val nome: String, val url: String, val sha256: String, val bytes: Long)
 
 /** [arquivos] são os shards em ordem; todos precisam existir e o primeiro é o que o llama.cpp carrega. */
-data class ModeloDisponivel(val modo: ModoIa, val arquivos: List<ArquivoDeModelo>, val ramMinimaBytes: Long, val tempoLimiteMs: Long)
+/** [contrato] = versão do contrato.json para a qual o modelo foi treinado. */
+data class ModeloDisponivel(
+    val modo: ModoIa,
+    val arquivos: List<ArquivoDeModelo>,
+    val ramMinimaBytes: Long,
+    val tempoLimiteMs: Long,
+    val contrato: Int = 1,
+)
 
 object ModelosIa {
+    /** Igual ao "contrato" de assets/ia/llm/contrato.json: só modelo deste contrato é carregado. */
+    const val CONTRATO_DO_APP = 2
+
+    /** Verifica a assinatura do catálogo; a chave privada fica só no PC do dono (ver publicar_catalogo.py). */
+    const val CHAVE_DO_CATALOGO = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEs8rnOYB/et2YRiu0V0OdYQhNuCpG1ON9nPnPMLEJ4vnYAAYXrRAHXFLkx74DAZodqsVoriXKJuT3HGvWh84Z4Q=="
+
     // Medido num S20 FE de 6 GB (o sistema enxerga 5,76 GB)
     const val RAM_MINIMA_RAPIDA = 3_500_000_000L
     const val RAM_MINIMA_MEDIA = 5_000_000_000L
@@ -18,7 +31,8 @@ object ModelosIa {
 
     // tempoLimiteMs: ~5x (Rápida) e ~3x (Média) o tempo por pergunta medido no S20 FE (5,6-6,2 s e 13,7-13,9 s).
     // O da Inteligente (Qwen3.5 2B) ainda não foi medido no aparelho: limite provisório e folgado.
-    val disponiveis: List<ModeloDisponivel> = listOf(
+    /** Os modelos das versões 1.22 e 1.23, para reconhecer quem já os tem instalados. */
+    val contrato1: List<ModeloDisponivel> = listOf(
         ModeloDisponivel(
             ModoIa.RAPIDA,
             listOf(
@@ -50,4 +64,7 @@ object ModelosIa {
             RAM_MINIMA_INTELIGENTE, 90_000L,
         ),
     )
+
+    /** Lista embutida, usada sem catálogo guardado. Preencher com os modelos do contrato atual ao publicá-los. */
+    val disponiveis: List<ModeloDisponivel> = emptyList()
 }
