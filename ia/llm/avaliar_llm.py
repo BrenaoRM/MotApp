@@ -217,16 +217,18 @@ def cita_papeis(fatos):
 # ---------------------------------------------------------------- llama-server
 
 class Servidor:
-    def __init__(self, modelo, porta=PORTA):
+    def __init__(self, modelo, porta=PORTA, adaptador=None):
         assert porta != 8081, "8081 é do professor"
         self.url = "http://127.0.0.1:%d" % porta
         self.modelo, self.porta, self.proc = Path(modelo), porta, None
+        self.adaptador = adaptador
 
     def __enter__(self):
         GERADOS.mkdir(parents=True, exist_ok=True)
         log = open(GERADOS / ("avaliacao-servidor-%d.log" % self.porta), "w", encoding="utf-8")
         self.proc = subprocess.Popen(
-            [str(SERVIDOR), "-m", str(self.modelo), "-ngl", "99", "-c", "2048", "-np", "1", "--port", str(self.porta)],
+            [str(SERVIDOR), "-m", str(self.modelo), "-ngl", "99", "-c", "2048", "-np", "1", "--port", str(self.porta)]
+            + (["--lora", str(self.adaptador)] if self.adaptador else []),
             stdout=log, stderr=subprocess.STDOUT)
         limite = time.time() + 180
         while time.time() < limite:
@@ -293,12 +295,12 @@ def outros_processos_na_gpu():
     return [l.strip() for l in saida.splitlines() if l.strip().isdigit()]
 
 
-def avaliar_modelo(modelo, nome, com_think=False, limite_validacao=None, log=print):
+def avaliar_modelo(modelo, nome, com_think=False, limite_validacao=None, log=print, adaptador=None):
     sufixo = THINK_VAZIO if com_think else ""
     na_gpu = outros_processos_na_gpu()
     perguntas = _ler_jsonl(PERGUNTAS)
     tokens, ms = 0, 0.0
-    with Servidor(modelo) as s:
+    with Servidor(modelo, adaptador=adaptador) as s:
         casos, detalhes = [], []
         for q in perguntas:
             prompt = contrato.montar_prompt_plano(q["pergunta"], q["mes_atual"], q["categorias"], q["historico"]) + sufixo
@@ -337,7 +339,7 @@ def avaliar_modelo(modelo, nome, com_think=False, limite_validacao=None, log=pri
         "n_respostas": usados, "n_respostas_puladas": puladas, "n_respostas_com_papeis": com_papeis,
         "n_fatos_ambiguos_na_troca": ambiguos,
         "tokens_por_s_pc": (1000 * tokens / ms) if ms else None,
-        "modelo": Path(modelo).name, "nome": nome, "seed": SEED, "com_think": com_think,
+        "modelo": Path(modelo).name + (" + " + Path(adaptador).name if adaptador else ""), "nome": nome, "seed": SEED, "com_think": com_think,
         "gpu_compartilhada": bool(na_gpu), "processos_na_gpu": len(na_gpu),
     })
     resultado["falhas_plano"] = [d for d in detalhes if not d["exato"]][:10]
@@ -431,6 +433,7 @@ def tabela():
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--modelo")
+    ap.add_argument("--adaptador", help="adaptador LoRA em GGUF aplicado sobre o --modelo (base)")
     ap.add_argument("--nome")
     ap.add_argument("--sistema-atual", action="store_true")
     ap.add_argument("--tabela", action="store_true")
@@ -443,7 +446,8 @@ def main(argv=None):
     if a.modelo:
         if not a.nome:
             ap.error("--modelo exige --nome")
-        r = avaliar_modelo(a.modelo, a.nome, a.com_think, a.limite_validacao, log=lambda s: print(s, flush=True))
+        r = avaliar_modelo(a.modelo, a.nome, a.com_think, a.limite_validacao, log=lambda s: print(s, flush=True),
+                           adaptador=a.adaptador)
         (SAIDA_JSON / (a.nome + ".json")).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
         if r["n_respostas_puladas"]:
             print("ERRO: %d respostas da validação puladas (fatos fora de fatos.jsonl)" % r["n_respostas_puladas"], file=sys.stderr)

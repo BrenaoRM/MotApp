@@ -63,7 +63,7 @@ class _Falso:
     prompts = []
     saida_plano = '{"chamadas":[]}'
 
-    def __init__(self, *_):
+    def __init__(self, *_, **__):
         pass
 
     def __enter__(self):

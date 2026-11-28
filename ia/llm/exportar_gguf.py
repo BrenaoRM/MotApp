@@ -2,6 +2,11 @@
 
     python exportar_gguf.py --lora modelos/lora/rapida/final --saida modelos/gguf/motapp-rapida-q4km.gguf [--base DIR]
 
+Para publicar em base + adaptador (a base não muda entre versões; só o adaptador é baixado de novo):
+
+    python exportar_gguf.py --lora modelos/lora/inteligente/final --adaptador modelos/gguf/motapp-inteligente-adaptador.gguf
+        --base-gguf modelos/gguf/qwen35-2b-base-q4km.gguf
+
 O arquivo inteiro fica em --saida (usado na avaliação no PC). Se passar de 1900 MiB, as partes de até 1900M (limite de
 download do app) vão para `<pasta de --saida>/partes/<nome>/`. Imprime o SHA-256 e o tamanho de cada arquivo.
 """
@@ -16,6 +21,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 BIN = AQUI / "bin"
 CONVERSOR = BIN / "llama.cpp" / "convert_hf_to_gguf.py"
+CONVERSOR_LORA = BIN / "llama.cpp" / "convert_lora_to_gguf.py"
 LIMITE_PARTE = 1900 * 1024 * 1024  # 1900 MiB, a mesma unidade do --split-max-size 1900M do llama-gguf-split
 
 
@@ -91,15 +97,43 @@ def exportar(lora, saida, base=None):
     return arquivos
 
 
+def exportar_adaptador(lora, saida, base_gguf, base=None):
+    """[base GGUF Q4_K_M, adaptador GGUF]. A base só é gerada se não existir: o arquivo publicado precisa ser sempre o mesmo."""
+    saida, base_gguf = Path(saida), Path(base_gguf)
+    base = base or base_do_adaptador(lora)
+    saida.parent.mkdir(parents=True, exist_ok=True)
+    base_gguf.parent.mkdir(parents=True, exist_ok=True)
+    if not base_gguf.exists():
+        f16 = base_gguf.with_suffix(".f16")
+        parcial = base_gguf.with_suffix(".tmp")
+        _rodar([sys.executable, CONVERSOR, base, "--outtype", "f16", "--outfile", f16])
+        _rodar([BIN / "llama-quantize.exe", f16, parcial, "Q4_K_M"])
+        parcial.replace(base_gguf)
+        f16.unlink(missing_ok=True)
+    _rodar([sys.executable, CONVERSOR_LORA, "--base", base, "--outtype", "f16", "--outfile", saida, lora])
+    arquivos = [base_gguf, saida]
+    for l in relatorio(arquivos):
+        print(l, flush=True)
+    return arquivos
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--lora", required=True)
-    ap.add_argument("--saida", required=True)
+    alvo = ap.add_mutually_exclusive_group(required=True)
+    alvo.add_argument("--saida", help="modelo fundido")
+    alvo.add_argument("--adaptador", help="adaptador GGUF (publicação em base + adaptador; exige --base-gguf)")
+    ap.add_argument("--base-gguf", help="base Q4_K_M (criada se não existir)")
     ap.add_argument("--base", help="pasta HF do modelo base (padrão: a registrada no adaptador)")
     a = ap.parse_args(argv)
     if sys.stdout.encoding != "utf-8":
         sys.stdout.reconfigure(encoding="utf-8")
-    exportar(a.lora, a.saida, a.base)
+    if a.adaptador:
+        if not a.base_gguf:
+            ap.error("--adaptador exige --base-gguf")
+        exportar_adaptador(a.lora, a.adaptador, a.base_gguf, a.base)
+    else:
+        exportar(a.lora, a.saida, a.base)
 
 
 if __name__ == "__main__":

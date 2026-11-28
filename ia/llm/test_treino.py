@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -137,3 +138,24 @@ def test_modos_padrao_sem_o_4b():
     assert tl.dir_base("0.6B").name == "Qwen3-0.6B" and tl.dir_base("Qwen3.5-2B").name == "Qwen3.5-2B"
     with pytest.raises(SystemExit):
         rt.escolher_modos("xyz")
+
+
+def test_exportar_adaptador_gera_base_uma_vez_e_o_adaptador(tmp_path, monkeypatch):
+    comandos = []
+
+    def falso(cmd):
+        cmd = [str(c) for c in cmd]
+        comandos.append(cmd)
+        saida = cmd[cmd.index("--outfile") + 1] if "--outfile" in cmd else cmd[-2]
+        Path(saida).write_bytes(b"x")
+
+    monkeypatch.setattr(ex, "_rodar", falso)
+    lora = tmp_path / "lora"
+    lora.mkdir()
+    (lora / "adapter_config.json").write_text('{"base_model_name_or_path": "B"}', encoding="utf-8")
+    base, adaptador = tmp_path / "base.gguf", tmp_path / "ajuste.gguf"
+    assert ex.exportar_adaptador(lora, adaptador, base) == [base, adaptador]
+    assert len(comandos) == 3 and "convert_lora_to_gguf.py" in comandos[2][1] and comandos[1][-1] == "Q4_K_M"
+    comandos.clear()
+    ex.exportar_adaptador(lora, adaptador, base)  # a base não é refeita; o adaptador sim
+    assert len(comandos) == 1 and "convert_lora_to_gguf.py" in comandos[0][1]

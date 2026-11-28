@@ -45,3 +45,42 @@ def test_golden_do_app(request):
     chave_publica = pc.serialization.load_der_public_key(base64.b64decode((GOLDEN / "chave.pub").read_text()))
     chave_publica.verify(base64.b64decode((GOLDEN / "catalogo-c2.sig.b64").read_text()),
                          (GOLDEN / "catalogo-c2.json").read_bytes(), ec.ECDSA(hashes.SHA256()))
+
+
+def _arquivos_da_inteligente(tmp_path):
+    g = tmp_path / "g"
+    g.mkdir()
+    (g / "qwen35-2b-base-q4km.gguf").write_bytes(b"base")
+    (g / "motapp-inteligente-adaptador.gguf").write_bytes(b"ajuste")
+    pc.main(["--criar-chave"], chave_em=tmp_path / "k.pem")
+    return {"chave_em": tmp_path / "k.pem", "saida": tmp_path / "s", "gguf": g}
+
+
+def test_inteligente_sai_como_base_mais_adaptador(tmp_path, monkeypatch):
+    def proibido(*a, **k):
+        raise AssertionError("não pode chamar o gh")
+
+    monkeypatch.setattr(pc.subprocess, "run", proibido)
+    pc.main([], **_arquivos_da_inteligente(tmp_path))
+    modelos = json.loads((tmp_path / "s" / "catalogo-c2.json").read_bytes())["modelos"]
+    assert [m["modo"] for m in modelos] == ["INTELIGENTE"]
+    base, ajuste = modelos[0]["arquivos"]
+    assert "/modelo-ia-base/" in base["url"] and not base.get("adaptador")
+    assert "/modelo-ia-v3/" in ajuste["url"] and ajuste["adaptador"] is True
+
+
+def test_publicar_nao_reenvia_o_que_ja_esta_na_release(tmp_path, monkeypatch):
+    kw = _arquivos_da_inteligente(tmp_path)
+    ja_la = pc.descrever(kw["gguf"] / "qwen35-2b-base-q4km.gguf", "modelo-ia-base")[1]
+    comandos = []
+
+    def falso(cmd, **k):
+        comandos.append(cmd)
+        nomes = ja_la if "modelo-ia-base" in cmd else ""
+        return pc.subprocess.CompletedProcess(cmd, 0, stdout=nomes + "\n", stderr="")
+
+    monkeypatch.setattr(pc.subprocess, "run", falso)
+    pc.main(["--publicar"], **kw)
+    envios = [c for c in comandos if c[1:3] == ["release", "upload"]]
+    assert [c[3] for c in envios] == ["modelo-ia-v3", "modelo-ia-catalogo"]
+    assert envios[0][4].endswith(".gguf") and "adaptador" in envios[0][4]
