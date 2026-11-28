@@ -44,6 +44,11 @@ object RespondedorDePerguntas {
         Intencao.MEDIA_MENSAL to listOf("Gastei mais que no mês passado?", "Quanto gastei esse mês?"),
         Intencao.ATIPICOS to listOf("Como posso economizar?", "Qual foi meu maior gasto?"),
         Intencao.COMO_ECONOMIZAR to listOf("Tem algum gasto fora do padrão?", "Quais são minhas assinaturas?"),
+        Intencao.CONSULTAR to listOf("Onde estou gastando mais?", "Por que gastei mais este mês?"),
+        Intencao.EXPLICAR_MUDANCA to listOf("Como posso economizar?", "Como vou terminar o mês?"),
+        Intencao.POSSO_GASTAR to listOf("Como vou terminar o mês?", "Quanto ainda posso gastar?"),
+        Intencao.PROJECAO_MES to listOf("Como posso economizar?", "Onde estou gastando mais?"),
+        Intencao.RESUMO_DO_MES to listOf("Por que gastei mais este mês?", "Como posso economizar?"),
     )
 
     /** A resposta como texto. Pura: roda em qualquer thread. */

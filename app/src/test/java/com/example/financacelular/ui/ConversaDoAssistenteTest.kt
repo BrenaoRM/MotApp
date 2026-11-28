@@ -39,7 +39,7 @@ class ConversaDoAssistenteTest {
         transacoes, categorias, emptyList(), emptyList(), emptyList(), emptyList(), novembro, LocalDate.of(2026, 11, 26),
     )
 
-    private val plano = """{"chamadas":[{"f":"total_mes","mes":"atual"},{"f":"gasto_categoria","mes":"atual","categoria":"Alimentação"}]}"""
+    private val plano = """{"chamadas":[{"f":"consultar"},{"f":"consultar","categoria":"Alimentação"}]}"""
     private val fraseTotal = "Em novembro você gastou R$ 1.100 no total."
     private val fraseAlimentacao = "Com Alimentação foram R$ 800."
 

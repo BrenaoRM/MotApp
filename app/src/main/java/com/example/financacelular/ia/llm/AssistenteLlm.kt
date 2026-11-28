@@ -6,7 +6,10 @@ import com.example.financacelular.data.Orcamento
 import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.data.Transacao
 import com.example.financacelular.data.idDaCategoriaFatura
+import com.example.financacelular.ia.Analises
 import com.example.financacelular.ia.Atipico
+import com.example.financacelular.ia.Consulta
+import com.example.financacelular.ia.Consultas
 import com.example.financacelular.ia.Intencao
 import com.example.financacelular.ia.Pergunta
 import com.example.financacelular.ia.Perguntas
@@ -164,13 +167,7 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
             val chamadas = lido ?: return
             // lista vazia porque todas as chamadas foram descartadas não é recusa: sistema atual
             if (chamadas.isEmpty() && JSONObject(json).getJSONArray("chamadas").length() > 0) return
-            val fatos = chamadas.distinct().map { c ->
-                RespondedorDePerguntas.fato(
-                    Pergunta(contrato.intencao(c.ferramenta), 1f, c.mes ?: dados.mesAtual, c.categoriaId),
-                    dados.transacoes, dados.categorias, dados.recorrentes, dados.orcamentos, dados.recomendacoes,
-                    dados.atipicos, dados.hoje,
-                )
-            }
+            val fatos = chamadas.distinct().map { executar(it, dados) }
             canal.send(Interno.Plano(json, chamadas, fatos))
             if (chamadas.isEmpty()) return
             // aoPedaco roda na thread do motor: trySend no canal sem limite nunca bloqueia
@@ -185,8 +182,21 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
         }
     }
 
+    private fun executar(c: Chamada, dados: DadosDaConversa): Fato = when (c.ferramenta) {
+        "consultar" -> Consultas.consultar(c.consulta ?: Consulta(), dados)
+        "explicar_mudanca" -> Analises.explicarMudanca(c.mes ?: dados.mesAtual, c.categoriaId, dados)
+        "posso_gastar" -> Analises.possoGastar(c.valorCentavos ?: 0L, c.categoriaId, dados)
+        "projecao_mes" -> Analises.projecaoDoMes(dados)
+        "resumo_do_mes" -> Analises.resumoDoMes(dados)
+        else -> RespondedorDePerguntas.fato(
+            Pergunta(contrato.intencao(c.ferramenta), 1f, c.mes ?: dados.mesAtual, c.categoriaId),
+            dados.transacoes, dados.categorias, dados.recorrentes, dados.orcamentos, dados.recomendacoes,
+            dados.atipicos, dados.hoje,
+        )
+    }
+
     companion object {
-        private const val MAX_TOKENS_PLANO = 160
+        private const val MAX_TOKENS_PLANO = 256
         private const val MAX_TOKENS_RESPOSTA = 256
 
         /** "No máximo 4 frases curtas e 1 conselho se houver fato de economia" (sistema_resposta; igual ao gerar_respostas.py). */

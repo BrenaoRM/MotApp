@@ -54,7 +54,7 @@ def test_gramatica_golden(request):
 
 def test_gramatica_sem_categorias_golden(request):
     g = contrato.gramatica_plano("2026-11", [])
-    assert "categoria ::=" not in g and "gasto-categoria" not in g and "categoria" not in g.replace("gasto_categoria", "")
+    assert "categoria ::=" not in g and 'categoria\\":' not in g
     confere("gramatica_plano_sem_categorias.gbnf", g, request)
 
 
@@ -67,7 +67,7 @@ def test_gramatica_nomes_especiais():
 def test_gramatica_estrutura():
     g = contrato.gramatica_plano("2026-11", CATEGORIAS)
     assert '"\\"Pet \\\\\\"Rex\\\\\\"\\""' in g
-    assert "2024-12" in g and "2024-11" not in g
+    assert "2024-12" in g and "2024-11" not in g and "texto ::=" in g
 
 
 @pytest.mark.llama
@@ -141,7 +141,7 @@ def test_gramatica_nomes_especiais_e_sem_categorias_no_llama():
             print(cats, "->", corpo["content"])
         # força uma chamada com o nome exato: gramática só com a ferramenta de categoria
         # root exige exatamente 1 chamada gasto_categoria (substitui a 1a linha da gramática)
-        raiz = 'root ::= "{\\"chamadas\\":[" c-gasto-categoria "]}"'
+        raiz = 'root ::= "{\\"chamadas\\":[" c-orcamento-restante "]}"'
         for nome in ("Bar\\Café", "🍔 Lanche", "A\nB"):
             linhas = contrato.gramatica_plano("2026-11", [nome]).split("\n")
             assert linhas[0].startswith("root ::= ")
@@ -151,7 +151,7 @@ def test_gramatica_nomes_especiais_e_sem_categorias_no_llama():
             assert r.status_code == 200, r.text
             plano = json.loads(r.json()["content"])
             assert len(plano["chamadas"]) == 1
-            assert plano["chamadas"][0]["f"] == "gasto_categoria"
+            assert plano["chamadas"][0]["f"] == "orcamento_restante"
             assert plano["chamadas"][0]["categoria"] == nome
     finally:
         proc.terminate()

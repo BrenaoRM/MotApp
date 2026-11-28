@@ -1,35 +1,46 @@
 package com.example.financacelular.ia.llm
 
 import android.content.Context
+import com.example.financacelular.data.TipoTransacao
+import com.example.financacelular.ia.Agrupamento
+import com.example.financacelular.ia.Consulta
 import com.example.financacelular.ia.Intencao
+import com.example.financacelular.ia.Medida
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.YearMonth
+import java.util.Locale
 
-data class Chamada(val ferramenta: String, val mes: YearMonth?, val categoriaId: Long?)
+data class Chamada(
+    val ferramenta: String,
+    val mes: YearMonth?,
+    val categoriaId: Long?,
+    val consulta: Consulta? = null,
+    val valorCentavos: Long? = null,
+)
 
 /** Contrato com o LLM local: prompts e gramática idênticos byte a byte aos de `ia/llm/contrato.py`. */
 class ContratoLlm(json: String) {
-    private class Ferramenta(
-        val nome: String,
-        val intencao: Intencao,
-        val usaMes: Boolean,
-        val usaCategoria: Boolean,
-        val categoriaObrigatoria: Boolean,
-    )
+    private class Ferramenta(val nome: String, val intencao: Intencao, val campos: List<String>, val obrigatorios: List<String>)
 
     private val raiz = JSONObject(json)
     private val sistemaPlano = raiz.getString("sistema_plano")
     private val sistemaResposta = raiz.getString("sistema_resposta")
+    private val valores: Map<String, List<String>> = raiz.getJSONObject("valores").let { v ->
+        v.keys().asSequence().associateWith { v.getJSONArray(it).textos() }
+    }
     private val ferramentas: List<Ferramenta> = raiz.getJSONArray("ferramentas").let { a ->
         (0 until a.length()).map {
             val f = a.getJSONObject(it)
             Ferramenta(
                 f.getString("nome"), Intencao.valueOf(f.getString("intencao")),
-                f.getBoolean("usa_mes"), f.getBoolean("usa_categoria"), f.getBoolean("categoria_obrigatoria"),
+                f.getJSONArray("campos").textos(), f.getJSONArray("obrigatorios").textos(),
             )
         }
     }
+
+    /** Versão do contrato: o modelo precisa ter sido treinado para ela. */
+    val versao: Int = raiz.getInt("contrato")
 
     val textoRecusa: String = raiz.getString("texto_recusa")
 
@@ -55,13 +66,12 @@ class ContratoLlm(json: String) {
     }
 
     fun gramaticaPlano(mesAtual: YearMonth, categorias: List<String>): String {
-        val fs = if (categorias.isEmpty()) {
-            // sem categorias: some quem exige categoria e a cláusula opcional de categoria
-            ferramentas.filter { !it.categoriaObrigatoria }.map { Ferramenta(it.nome, it.intencao, it.usaMes, false, false) }
-        } else {
-            ferramentas
+        // sem categorias: some o campo "categoria"
+        val fs = if (categorias.isNotEmpty()) ferramentas else {
+            ferramentas.map { Ferramenta(it.nome, it.intencao, it.campos - "categoria", it.obrigatorios) }
         }
-        val meses = listOf("atual", "anterior") + (0 until MESES_NA_GRAMATICA).map { mesAtual.minusMonths(it.toLong()).toString() }
+        val meses = (0 until MESES_NA_GRAMATICA).map { mesAtual.minusMonths(it.toLong()).toString() }
+        fun opcoes(lista: List<String>) = lista.joinToString(" | ") { gbnf("\"" + it + "\"") }
         val regras = ArrayList<String>()
         regras.add(
             "root ::= " + gbnf("{\"chamadas\":[") + " (chamada (" + gbnf(",") + " chamada){0," + (MAX_CHAMADAS - 1) + "})? " + gbnf("]}"),
@@ -69,22 +79,27 @@ class ContratoLlm(json: String) {
         regras.add("chamada ::= " + fs.joinToString(" | ") { "c-" + it.nome.replace("_", "-") })
         for (f in fs) {
             var corpo = gbnf("{\"f\":\"" + f.nome + "\"")
-            if (f.usaMes) corpo += " " + gbnf(",\"mes\":") + " mes"
-            if (f.usaCategoria) {
-                val parte = gbnf(",\"categoria\":") + " categoria"
-                corpo += " " + (if (f.categoriaObrigatoria) parte else "($parte)?")
+            for (campo in f.campos) {
+                val parte = gbnf(",\"" + campo + "\":") + " " + if (campo == "comparar_com") "periodo" else campo
+                corpo += " " + if (campo in f.obrigatorios) parte else "($parte)?"
             }
             corpo += " " + gbnf("}")
             regras.add("c-" + f.nome.replace("_", "-") + " ::= " + corpo)
         }
-        regras.add("mes ::= " + meses.joinToString(" | ") { gbnf("\"" + it + "\"") })
+        regras.add("mes ::= " + opcoes(listOf("atual", "anterior") + meses))
+        regras.add("tipo ::= " + opcoes(valores.getValue("tipo")))
+        regras.add("periodo ::= " + opcoes(valores.getValue("periodo") + meses))
+        regras.add("agrupar ::= " + opcoes(valores.getValue("agrupar")))
+        regras.add("medida ::= " + opcoes(valores.getValue("medida")))
+        regras.add(REGRA_TEXTO)
+        regras.add(REGRA_VALOR)
         if (categorias.isNotEmpty()) {
             regras.add("categoria ::= " + categorias.joinToString(" | ") { gbnf(jsonString(it)) })
         }
         return regras.joinToString("\n") + "\n"
     }
 
-    /** null = JSON inválido; lista vazia = fora do escopo. Descarta chamada com categoria desconhecida ou obrigatória ausente. */
+    /** null = JSON inválido; lista vazia = fora do escopo. Descarta chamada com campo inválido ou obrigatório ausente. */
     fun lerPlano(json: String, mesAtual: YearMonth, categorias: Map<Long, String>): List<Chamada>? {
         val chamadas: JSONArray = try {
             JSONObject(json).getJSONArray("chamadas")
@@ -92,26 +107,49 @@ class ContratoLlm(json: String) {
             return null
         }
         val porNome = categorias.entries.associate { it.value to it.key }
-        val saida = ArrayList<Chamada>()
-        for (i in 0 until minOf(chamadas.length(), MAX_CHAMADAS)) {
-            val c = chamadas.optJSONObject(i) ?: continue
-            val f = ferramentas.firstOrNull { it.nome == c.optString("f") } ?: continue
-            val mes = if (f.usaMes) lerMes(c.optString("mes", "atual"), mesAtual) ?: continue else null
-            var categoriaId: Long? = null
-            if (f.usaCategoria) {
-                val nome = if (c.has("categoria") && !c.isNull("categoria")) c.optString("categoria") else null
-                if (nome != null) {
-                    categoriaId = porNome[nome] ?: continue
-                } else if (f.categoriaObrigatoria) {
-                    continue
-                }
-            }
-            saida.add(Chamada(f.nome, mes, categoriaId))
+        return (0 until minOf(chamadas.length(), MAX_CHAMADAS)).mapNotNull { i ->
+            chamadas.optJSONObject(i)?.let { lerChamada(it, mesAtual, porNome) }
         }
-        return saida
+    }
+
+    private fun lerChamada(c: JSONObject, mesAtual: YearMonth, porNome: Map<String, Long>): Chamada? {
+        val f = ferramentas.firstOrNull { it.nome == c.optString("f") } ?: return null
+        fun campo(n: String): String? = if (n in f.campos && c.has(n) && !c.isNull(n)) c.get(n).toString() else null
+        if (f.obrigatorios.any { campo(it) == null }) return null
+        val mes = if ("mes" in f.campos) lerMes(campo("mes") ?: "atual", mesAtual) ?: return null else null
+        val categoriaId = campo("categoria")?.let { porNome[it] ?: return null }
+        val centavos = campo("valor")?.let { v ->
+            v.toBigDecimalOrNull()?.movePointRight(2)?.toLong()?.takeIf { it > 0 } ?: return null
+        }
+        if (f.nome != "consultar") return Chamada(f.nome, mes, categoriaId, valorCentavos = centavos)
+        fun opcao(n: String, padrao: String?): Pair<Boolean, String?> {
+            val v = campo(n) ?: padrao
+            return (v == null || v in valores.getValue(n)) to v
+        }
+        fun periodo(v: String) = v.takeIf { it in valores.getValue("periodo") || runCatching { YearMonth.parse(it) }.isSuccess }
+        val (tipoOk, tipo) = opcao("tipo", "despesa")
+        val (grupoOk, grupo) = opcao("agrupar", null)
+        val (medidaOk, medida) = opcao("medida", "total")
+        if (!tipoOk || !grupoOk || !medidaOk) return null
+        val quando = periodo(campo("periodo") ?: "atual") ?: return null
+        val comparar = campo("comparar_com")?.let { periodo(it) ?: return null }
+        val texto = campo("texto")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 30 }
+        if (campo("texto") != null && texto == null) return null
+        val consulta = Consulta(
+            tipo = if (tipo == "receita") TipoTransacao.RECEITA else TipoTransacao.DESPESA,
+            periodo = quando,
+            categoriaId = categoriaId,
+            texto = texto,
+            agrupar = grupo?.let { Agrupamento.valueOf(it.uppercase(Locale.ROOT)) },
+            medida = Medida.valueOf(medida!!.uppercase(Locale.ROOT)),
+            compararCom = comparar,
+        )
+        return Chamada(f.nome, null, categoriaId, consulta)
     }
 
     fun intencao(ferramenta: String): Intencao = ferramentas.firstOrNull { it.nome == ferramenta }?.intencao ?: Intencao.DESCONHECIDA
+
+    private fun JSONArray.textos(): List<String> = (0 until length()).map { getString(it) }
 
     private fun lerMes(texto: String, mesAtual: YearMonth): YearMonth? = when (texto) {
         "atual" -> mesAtual
@@ -126,6 +164,8 @@ class ContratoLlm(json: String) {
     companion object {
         private const val MAX_CHAMADAS = 4
         private const val MESES_NA_GRAMATICA = 24
+        private const val REGRA_TEXTO = "texto ::= \"\\\"\" [^\"\\\\\\x00-\\x1F]{1,30} \"\\\"\""
+        private const val REGRA_VALOR = "valor ::= [1-9] [0-9]{0,8} (\".\" [0-9] [0-9])?"
         private val NOMES_DOS_MESES = listOf(
             "janeiro", "fevereiro", "março", "abril", "maio", "junho",
             "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",

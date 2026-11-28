@@ -45,7 +45,7 @@ class AssistenteLlmTest {
     private val dados = DadosDaConversa(transacoes, categorias, emptyList(), emptyList(), emptyList(), emptyList(), novembro, hoje)
 
     private val planoComposto =
-        """{"chamadas":[{"f":"total_mes","mes":"atual"},{"f":"gasto_categoria","mes":"atual","categoria":"Alimentação"},{"f":"receitas","mes":"atual"}]}"""
+        """{"chamadas":[{"f":"consultar"},{"f":"consultar","categoria":"Alimentação"},{"f":"consultar","tipo":"receita"}]}"""
     private val pergunta = "Quanto gastei esse mês, quanto foi com Alimentação e quanto recebi?"
 
     private val fraseTotal = "Em novembro você gastou R$ 1.100 no total."
@@ -55,7 +55,7 @@ class AssistenteLlmTest {
     /** Frases prontas dos 3 fatos do plano composto, calculadas pelo app. */
     private val prontas = listOf(
         "Em novembro você gastou R$ 1.100.",
-        "Em novembro você gastou R$ 800 com Alimentação (73% do total).",
+        "Em novembro você gastou R$ 800 em Alimentação.",
         "Em novembro você recebeu R$ 3.000.",
     )
 
@@ -105,7 +105,7 @@ class AssistenteLlmTest {
         return eventos
     }
 
-    private val sugestoesTotal = RespondedorDePerguntas.SUGESTOES_DEPOIS.getValue(contrato.intencao("total_mes"))
+    private val sugestoesTotal = RespondedorDePerguntas.SUGESTOES_DEPOIS.getValue(contrato.intencao("consultar"))
 
     @Test
     fun `pergunta composta vira 3 chamadas e as frases aprovadas saem na ordem`() = runTest {
@@ -133,6 +133,13 @@ class AssistenteLlmTest {
         val eventos = coletar(motor)
         assertEquals(listOf(Frase(fraseTotal), Frase(prontas[1]), Frase(prontas[2]), Fim(planoComposto, sugestoesTotal)), eventos)
         assertEquals(1, motor.cancelados)
+    }
+
+    @Test
+    fun `plano de analise executa a analise`() = runTest {
+        val motor = MotorFalso("""{"chamadas":[{"f":"posso_gastar","valor":80}]}""", "")
+        coletar(motor)
+        assertTrue(motor.prompts[1], "cabe" in motor.prompts[1])
     }
 
     @Test
@@ -176,8 +183,8 @@ class AssistenteLlmTest {
 
     @Test
     fun `mes futuro sem lancamentos passa a frase sem numero inventado`() = runTest {
-        val plano = """{"chamadas":[{"f":"total_mes","mes":"2027-12"}]}"""
-        val nada = "Não encontrei gastos em dezembro de 2027."
+        val plano = """{"chamadas":[{"f":"consultar","periodo":"2027-12"}]}"""
+        val nada = "Em dezembro de 2027 não encontrei gastos."
         val sugestoes = sugestoesTotal
 
         assertEquals(listOf(Frase(nada), Fim(plano, sugestoes)), coletar(MotorFalso(plano, nada), p = "Quanto gastei em dezembro de 2027?"))
@@ -251,8 +258,8 @@ class AssistenteLlmTest {
 
     @Test
     fun `limite de 4 frases corta a geracao`() = runTest {
-        val plano = """{"chamadas":[{"f":"total_mes","mes":"atual"},{"f":"gasto_categoria","mes":"atual","categoria":"Alimentação"},""" +
-            """{"f":"gasto_categoria","mes":"atual","categoria":"Lazer"},{"f":"receitas","mes":"atual"}]}"""
+        val plano = """{"chamadas":[{"f":"consultar"},{"f":"consultar","categoria":"Alimentação"},""" +
+            """{"f":"consultar","categoria":"Lazer"},{"f":"consultar","tipo":"receita"}]}"""
         val lazer = "Com Lazer foram R$ 300."
         val motor = MotorFalso(plano, "$fraseTotal $fraseAlimentacao $lazer $fraseReceita $fraseTotal ", travaNoFim = true)
         val eventos = coletar(motor)
@@ -280,13 +287,13 @@ class AssistenteLlmTest {
 
     @Test
     fun `plano com todas as chamadas descartadas usa o sistema atual e nao a recusa`() = runTest {
-        val plano = """{"chamadas":[{"f":"gasto_categoria","mes":"atual","categoria":"Viagem"}]}"""
+        val plano = """{"chamadas":[{"f":"consultar","categoria":"Viagem"}]}"""
         assertEquals(listOf(UsarSistemaAtual), coletar(MotorFalso(plano)))
     }
 
     @Test
     fun `historico entra no prompt do plano`() = runTest {
-        val anterior = """{"chamadas":[{"f":"total_mes","mes":"atual"}]}"""
+        val anterior = """{"chamadas":[{"f":"consultar"}]}"""
         val motor = MotorFalso(planoComposto, fraseTotal)
         coletar(motor, p = "E no mês passado?", historico = listOf("Quanto gastei?" to anterior))
         val esperado = "<|im_start|>user\nPergunta: Quanto gastei?<|im_end|>\n<|im_start|>assistant\n$anterior<|im_end|>\n"
@@ -325,7 +332,7 @@ class AssistenteLlmTest {
         assertEquals(AssistenteLlm.normalizada("Não encontrei gastos em outubro."), AssistenteLlm.normalizada("  não encontrei gastos em outubro!  "))
     }
 
-    private val historicoDeTotal = listOf("Quanto gastei?" to """{"chamadas":[{"f":"total_mes","mes":"atual"}]}""")
+    private val historicoDeTotal = listOf("Quanto gastei?" to """{"chamadas":[{"f":"consultar"}]}""")
 
     @Test
     fun `pergunta fora do escopo nao leva o historico ao plano e vira recusa`() = runTest {
