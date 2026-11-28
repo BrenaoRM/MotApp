@@ -81,6 +81,17 @@ class LeitorDeExtratoTest {
     }
 
     @Test
+    fun valorComMaisDeDuasCasasViraInvalido() {
+        val csv = "Data,Valor,Identificador,Descrição\n" +
+            "01/10/2026,1.234,a,um\n" +
+            "02/10/2026,10.005,b,dois\n" +
+            "03/10/2026,1355.62,c,tres\n"
+        val r = LeitorDeExtrato.ler(csv.toByteArray())
+        assertEquals(listOf(2, 3), r.linhasInvalidas)
+        assertEquals(listOf(135562L), r.linhas.map { it.valorCentavos })
+    }
+
+    @Test
     fun aceitaCrlf() {
         val crlf = String(bytes("extrato_virgula.csv"), Charsets.UTF_8).replace("\n", "\r\n")
         val r = LeitorDeExtrato.ler(crlf.toByteArray(Charsets.UTF_8))

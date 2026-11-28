@@ -86,7 +86,10 @@ object LeitorDeExtrato {
             s.contains(',') -> s.replace(',', '.')
             else -> s
         }
-        return BigDecimal(limpo).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
+        val valor = BigDecimal(limpo)
+        // Mais de duas casas é ambíguo (ex.: "1.234" pode ser milhar): rejeita em vez de arredondar.
+        require(valor.scale() <= 2) { s }
+        return valor.movePointRight(2).setScale(0, RoundingMode.UNNECESSARY).longValueExact()
     }
 
     /** Divide em registros RFC 4180 (aspas, `""`, quebras dentro de aspas; LF ou CRLF). */
