@@ -1,4 +1,4 @@
-"""Do zero aos modelos avaliados, sem supervisão: professor -> dados -> treino dos três modos -> tabela.
+"""Do zero aos modelos avaliados, sem supervisão: professor -> dados -> treino da Inteligente -> tabela.
 
     .venv/Scripts/python rodar_tudo.py        (retomável: relance e os geradores e o treino continuam de onde pararam)
 
@@ -42,7 +42,7 @@ def main():
         for script in ("gerar_planos.py", "gerar_respostas.py"):
             subprocess.run([PY, "-u", script], cwd=str(AQUI), stdout=log, stderr=subprocess.STDOUT, env=ENV, check=True)
     # o rodar_treinos encerra o professor antes de usar a GPU
-    subprocess.run([PY, "-u", "rodar_treinos.py", "--modos", "rapida,media,inteligente"], cwd=str(AQUI), env=ENV, check=True)
+    subprocess.run([PY, "-u", "rodar_treinos.py", "--modos", "inteligente"], cwd=str(AQUI), env=ENV, check=True)
 
 
 if __name__ == "__main__":
