@@ -27,3 +27,4 @@ ia/llm/bin/
 ia/llm/dados/gerados/
 ia/llm/.venv/
 ia/llm/unsloth_compiled_cache/
+ia/llm/catalogo/

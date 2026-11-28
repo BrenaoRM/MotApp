@@ -69,6 +69,29 @@ object ModelosIa {
         ),
     )
 
-    /** Lista embutida, usada sem catálogo guardado. Preencher com os modelos do contrato atual ao publicá-los. */
-    val disponiveis: List<ModeloDisponivel> = emptyList()
+    private const val DOWNLOADS = "https://github.com/BrenaoRM/MotApp/releases/download"
+
+    private fun arquivo(release: String, nome: String, sha256: String, bytes: Long, adaptador: Boolean = false) =
+        ArquivoDeModelo(nome, "$DOWNLOADS/$release/$nome", sha256, bytes, adaptador)
+
+    /**
+     * Lista embutida, usada sem catálogo guardado: a base (Qwen3.5 2B, não muda) e o adaptador do contrato do app.
+     * Nomes, hashes e tamanhos são os de `publicar_catalogo.py`.
+     */
+    val disponiveis: List<ModeloDisponivel> = listOf(
+        ModeloDisponivel(
+            ModoIa.INTELIGENTE,
+            listOf(
+                arquivo(
+                    "modelo-ia-base", "qwen35-2b-base-q4km-bbff619e.gguf",
+                    "bbff619ea4624be233dbeb5837bb45bfdfcf2024accd63ad2ef25fb115b0bd11", 1_322_975_808L,
+                ),
+                arquivo(
+                    "modelo-ia-v3", "motapp-inteligente-adaptador-79a13558.gguf",
+                    "79a13558640b60421ae3a91efc49f46d9db50b6875c927a3e24045b888fdb536", 21_837_152L, adaptador = true,
+                ),
+            ),
+            RAM_MINIMA_INTELIGENTE, 90_000L, CONTRATO_DO_APP,
+        ),
+    )
 }

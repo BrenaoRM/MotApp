@@ -121,6 +121,17 @@ class ModeloInstaladoTest {
         assertEquals(true, disco(velho.arquivos[0]).exists())
     }
 
+    /** O nome de cada arquivo é o publicado (leva o hash): o catálogo e a lista embutida dão o mesmo nome no disco. */
+    @Test fun listaEmbutidaEBaseMaisAdaptadorDoContratoDoApp() {
+        val m = ModelosIa.disponiveis.single()
+        assertEquals(ModoIa.INTELIGENTE to ModelosIa.CONTRATO_DO_APP, m.modo to m.contrato)
+        assertEquals(listOf(false, true), m.arquivos.map { it.adaptador })
+        m.arquivos.forEach {
+            assertEquals(true, it.url.startsWith(BASE_DOS_MODELOS) && it.url.endsWith("/" + it.nome))
+            assertEquals(true, it.nome.endsWith("-" + it.sha256.take(8) + ".gguf"))
+        }
+    }
+
     @Test fun concluirApagaOAntigo() {
         val a = modelo("um")
         val b = modelo("dois")
