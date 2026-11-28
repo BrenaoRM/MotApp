@@ -26,7 +26,7 @@ object RegrasDeNatureza {
         val esperaEntrada: Boolean,
     )
 
-    private fun r(p: String) = Regex("(?iU)$p")
+    private fun r(p: String) = ClassesPython.regex(p, true)
 
     private val REGRAS = listOf(
         Regra(r("\\baplica[cç][aã]o\\s+rdb\\b"), NaturezaContabil.INVESTIMENTO_APLICACAO, Tratamento.INVESTIMENTO, false),
@@ -41,11 +41,12 @@ object RegrasDeNatureza {
         Regra(r("\\b(compra\\s+(no\\s+)?d[eé]bito|d[eé]bito\\s+autom[aá]tico)\\b"), NaturezaContabil.DESPESA, Tratamento.DESPESA, false),
     )
 
-    private val ESPACOS = Regex("(?U)\\s+")
-    private val MARCAS = Regex("\\p{M}")
+    private val ESPACOS = ClassesPython.regex("\\s+")
+
+    internal val padroes get() = REGRAS.map { it.padrao } + ESPACOS
 
     private fun normalizarTexto(v: String): String {
-        val semAcento = Normalizer.normalize(v.trim(), Normalizer.Form.NFKD).replace(MARCAS, "")
+        val semAcento = ClassesPython.removerCombinantes(Normalizer.normalize(v.trim(), Normalizer.Form.NFKD))
         return ESPACOS.replace(semAcento, " ").lowercase(Locale.ROOT)
     }
 

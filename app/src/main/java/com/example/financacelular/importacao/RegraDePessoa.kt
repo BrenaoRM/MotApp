@@ -6,11 +6,14 @@ import java.util.Locale
 /** Porte de `csv_classifier/person_transfer.py`. */
 object RegraDePessoa {
     private const val MASCARA = "[\\d•*]"
-    private val CPF = Regex("(?U)(?<![\\d•*])$MASCARA{3}\\.$MASCARA{3}\\.$MASCARA{3}-$MASCARA{2}(?![\\d•*])")
-    private val CNPJ = Regex("(?U)$MASCARA{2}\\.$MASCARA{3}\\.$MASCARA{3}/$MASCARA{4}-$MASCARA{2}")
-    private val SUFIXO_ENVIADA = Regex("(?iU)\\(\\s*transferencia enviada\\s*\\)\\s*$")
+    private val CPF = ClassesPython.regex("(?<![\\d•*])$MASCARA{3}\\.$MASCARA{3}\\.$MASCARA{3}-$MASCARA{2}(?![\\d•*])")
+    private val CNPJ = ClassesPython.regex("$MASCARA{2}\\.$MASCARA{3}\\.$MASCARA{3}/$MASCARA{4}-$MASCARA{2}")
+    private val SUFIXO_ENVIADA = ClassesPython.regex("\\(\\s*transferencia enviada\\s*\\)\\s*$", true)
     private val PREFIXOS_SAIDA = listOf("transferencia enviada", "pix enviado")
-    private val EMPRESA = Regex("(?U)(?<!\\w)(?:LTDA|ME|EIRELI|MEI|S\\.A|S/A|EPP)(?!\\w)")
+    private val EMPRESA = ClassesPython.regex("(?<!\\w)(?:LTDA|ME|EIRELI|MEI|S\\.A|S/A|EPP)(?!\\w)")
+
+    internal val padroes get() = listOf(CPF, CNPJ, SUFIXO_ENVIADA, EMPRESA)
+
     private val MARCAS = Regex("\\p{Mn}")
 
     private fun semAcentos(t: String) = Normalizer.normalize(t, Normalizer.Form.NFD).replace(MARCAS, "")

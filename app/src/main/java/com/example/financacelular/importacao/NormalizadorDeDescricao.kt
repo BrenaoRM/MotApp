@@ -5,16 +5,18 @@ import java.util.Locale
 
 /** Porte de `csv_classifier/description_normalizer.py`; deve ser idêntico byte a byte ao Python. */
 object NormalizadorDeDescricao {
-    private val UUID = Regex("(?iU)\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b")
-    private val CNPJ = Regex("(?U)[•*\\d]{2}\\.[•*\\d]{3}\\.[•*\\d]{3}/[•*\\d]{4}-[•*\\d]{2}")
-    private val CPF = Regex("(?U)(?:[•*\\d]{3}\\.){2}[•*\\d]{3}-[•*\\d]{2}")
-    private val CODIGO_BANCO = Regex("(?U)\\(\\s*\\d{3,5}\\s*\\)")
-    private val AGENCIA_CONTA = Regex("(?iU)ag[eê]ncia:?\\s*[\\w\\d]+\\s+conta:?\\s*[\\w\\d-]+")
-    private val TRACOS = Regex("(?U)(?:\\s*-\\s*){2,}")
-    private val ESPACOS = Regex("(?U)\\s+")
-    private val SUFIXO_PIX = Regex("(?iU)\\s*\\((?:transfer[eê]ncia\\s+(?:enviada|recebida))\\)\\s*$")
-    private val ALFANUMERICO = Regex("(?U)[\\w\\d]")
-    private val MARCAS = Regex("\\p{M}")
+    private val UUID = ClassesPython.regex("\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b", true)
+    private val CNPJ = ClassesPython.regex("[•*\\d]{2}\\.[•*\\d]{3}\\.[•*\\d]{3}/[•*\\d]{4}-[•*\\d]{2}")
+    private val CPF = ClassesPython.regex("(?:[•*\\d]{3}\\.){2}[•*\\d]{3}-[•*\\d]{2}")
+    private val CODIGO_BANCO = ClassesPython.regex("\\(\\s*\\d{3,5}\\s*\\)")
+    private val AGENCIA_CONTA = ClassesPython.regex("ag[eê]ncia:?\\s*[\\w\\d]+\\s+conta:?\\s*[\\w\\d-]+", true)
+    private val TRACOS = ClassesPython.regex("(?:\\s*-\\s*){2,}")
+    private val ESPACOS = ClassesPython.regex("\\s+")
+    private val SUFIXO_PIX = ClassesPython.regex("\\s*\\((?:transfer[eê]ncia\\s+(?:enviada|recebida))\\)\\s*$", true)
+    private val ALFANUMERICO = ClassesPython.regex("[\\w\\d]")
+
+    internal val padroes
+        get() = listOf(UUID, CNPJ, CPF, CODIGO_BANCO, AGENCIA_CONTA, TRACOS, ESPACOS, SUFIXO_PIX, ALFANUMERICO)
 
     private val PREFIXOS_SEM_ESTABELECIMENTO = listOf(
         "debito em conta", "pagamento de fatura", "fatura", "aplicacao rdb", "aplicacao em rdb",
@@ -27,7 +29,7 @@ object NormalizadorDeDescricao {
     private val TERMOS_GENERICOS = setOf("RDB", "FATURA", "CONTA", "SALDO")
 
     internal fun tirarAcentos(texto: String): String =
-        Normalizer.normalize(texto, Normalizer.Form.NFKD).replace(MARCAS, "")
+        ClassesPython.removerCombinantes(Normalizer.normalize(texto, Normalizer.Form.NFKD))
 
     fun normalizar(texto: String?): String {
         if (texto.isNullOrEmpty()) return ""

@@ -32,6 +32,44 @@ class RegrasGoldenTest {
     @Test fun pessoaIgualAoPython() =
         conferir("pessoa", { RegraDePessoa.ehPessoa(it.descricao) }, { it.pessoa })
 
+    @Test fun regexSemFlagUnicodeEmbutida() {
+        val todos = NormalizadorDeDescricao.padroes + RegraDePessoa.padroes + RegrasDeNatureza.padroes
+        assertTrue(todos.size >= 20)
+        todos.forEach {
+            assertTrue(it.pattern, !it.pattern.contains("(?U)") && !it.pattern.contains("(?u)") && !it.pattern.contains("(?iU)"))
+        }
+    }
+
+    @Test fun emojiComSeletorDeVariacaoIgualAoPython() {
+        assertEquals(
+            "compra no debito - cafe ❤️ loja",
+            NormalizadorDeDescricao.normalizar("Compra no débito - CAFÉ ❤️ LOJA"),
+        )
+    }
+
+    @Test fun sobrescritoContaComoAlfanumerico() {
+        assertEquals("²", NormalizadorDeDescricao.estabelecimento("Transferência enviada pelo Pix - ²"))
+    }
+
+    @Test fun separadorDeArquivoContaComoEspaco() {
+        assertEquals("pix recebido", NormalizadorDeDescricao.normalizar("Pix\u001crecebido"))
+    }
+
+    @Test fun maiusculaAcentuadaCasaSemCaixa() {
+        assertEquals(
+            "JOAO",
+            NormalizadorDeDescricao.estabelecimento("Transferência enviada pelo Pix - JOAO (TRANSFERÊNCIA ENVIADA)"),
+        )
+        assertEquals(
+            "transferencia enviada - x",
+            NormalizadorDeDescricao.normalizar("TRANSFERÊNCIA ENVIADA - AGÊNCIA: 1 CONTA: 2-3 X"),
+        )
+        assertEquals(
+            NaturezaContabil.TRANSFERENCIA_SAIDA,
+            RegrasDeNatureza.identificar("TRANSFERÊNCIA ENVIADA - X", -100).natureza,
+        )
+    }
+
     @Test fun descricaoParaSalvarTiraDocumentos() {
         val d = "Transferência enviada pelo Pix - FULANO DE TAL - •••.123.456-•• - NU PAGAMENTOS - IP (0260) Agência: 1 Conta: 1234567-8"
         assertEquals("Transferência enviada pelo Pix - FULANO DE TAL", NormalizadorDeDescricao.descricaoParaSalvar(d))
