@@ -163,6 +163,11 @@ object RespondedorDePerguntas {
             }
         }
 
+        /** Realizados e pendentes (fatura em aberto, data futura) do mês, sem pagamento de fatura nem "Fatura". */
+        fun previstas(tipo: TipoTransacao, mes: YearMonth): List<Transacao> = transacoes.filter {
+            it.tipo == tipo && it.categoriaId != faturaId && it.pagaFaturaDoCartaoId == null && mesDe(it) == mes.toString()
+        }
+
         fun meses(): List<YearMonth> = validas.filter { it.tipo == TipoTransacao.DESPESA }
             .map { YearMonth.parse(mesDe(it)) }.distinct()
     }
