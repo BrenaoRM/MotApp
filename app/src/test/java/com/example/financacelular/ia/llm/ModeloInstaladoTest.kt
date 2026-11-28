@@ -72,6 +72,14 @@ class ModeloInstaladoTest {
         assertEquals(EstadoModelo.Falhou(ModoIa.MEDIA), g.estado.value)
     }
 
+    @Test fun modoQueDeixouDeExistirAtualizaParaOQueHa() {
+        val media = modelo("velho", contrato = 1, modo = ModoIa.MEDIA)
+        val unico = modelo("novo", modo = ModoIa.INTELIGENTE)
+        assertEquals(unico, g.escolherAtualizacao(media, listOf(unico)))
+        assertNull(g.escolherAtualizacao(unico, listOf(unico)))
+        assertNull(g.escolherAtualizacao(media, emptyList()))
+    }
+
     @Test fun concluirApagaOAntigo() {
         val a = modelo("um")
         val b = modelo("dois")

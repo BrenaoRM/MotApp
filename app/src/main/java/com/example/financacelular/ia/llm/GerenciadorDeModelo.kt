@@ -205,7 +205,12 @@ object GerenciadorDeModelo {
     /** O modelo do catálogo que substitui o instalado (arquivos diferentes ou contrato antigo); null = está em dia. */
     fun atualizacaoDisponivel(context: Context): ModeloDisponivel? {
         val instalado = modeloInstalado(context) ?: return null
-        val novo = modosSuportados(context).firstOrNull { it.modo == instalado.modo } ?: return null
+        return escolherAtualizacao(instalado, modosSuportados(context))
+    }
+
+    /** Do mesmo modo ou, se ele deixou de existir (Rápida e Média), o modelo que há. */
+    internal fun escolherAtualizacao(instalado: ModeloDisponivel, disponiveis: List<ModeloDisponivel>): ModeloDisponivel? {
+        val novo = disponiveis.firstOrNull { it.modo == instalado.modo } ?: disponiveis.firstOrNull() ?: return null
         fun hashes(m: ModeloDisponivel) = m.arquivos.map { it.sha256.lowercase() }
         return novo.takeIf { hashes(it) != hashes(instalado) }
     }
