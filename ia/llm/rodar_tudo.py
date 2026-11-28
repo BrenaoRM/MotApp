@@ -31,7 +31,7 @@ def main():
     if not no_ar():
         with open(GERADOS / "servidor.log", "a", encoding="utf-8") as saida:
             subprocess.Popen([str(AQUI / "bin" / "llama-server.exe"), "-m", str(AQUI / "modelos" / "professor" / "Qwen3-8B-Q4_K_M.gguf"),
-                              "-ngl", "99", "--port", "8081"], stdout=saida, stderr=subprocess.STDOUT)
+                              "-ngl", "99", "--port", "8081", "-c", "8192", "--cache-ram", "0"], stdout=saida, stderr=subprocess.STDOUT)
         for _ in range(180):
             if no_ar():
                 break
