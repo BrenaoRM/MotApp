@@ -356,9 +356,12 @@ class AssistenteLlmTest {
         listOf(
             "e em outubro?", "E no mês passado?", "e em Lazer?", "Quanto foi isso em setembro?", "outubro?", "ah, e com Alimentação",
             "agora Lazer", "mesma coisa pra Transporte", "e quanto a Lazer", "e o mês passado",
+            "Teve mais algum? Você disse que são dois", "tem mais algum gasto assim?", "Porque o previsto é 3543?",
+            "por que deu esse valor?", "você falou que gastei muito, onde?",
         ).forEach { assertTrue(it, AssistenteLlm.ehContinuacao(it)) }
         listOf(
             "qual a capital da Franca", "me recomenda um restaurante japones", "quantos anos tem a lua",
+            "por que o ceu e azul",
             "Quanto gastei esse mês, quanto foi com Alimentação e quanto recebi?", "escreve um email pro meu chefe pedindo ferias", "",
         ).forEach { assertFalse(it, AssistenteLlm.ehContinuacao(it)) }
     }

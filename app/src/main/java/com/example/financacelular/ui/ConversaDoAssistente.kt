@@ -69,7 +69,8 @@ class ConversaDoAssistente(
     private suspend fun responder(pergunta: String) {
         // Falha ao ler os dados não derruba a pergunta: segue o caminho normal, que trata o erro
         val atalho = runCatching { dados()?.let { Atalhos.responder(pergunta, it.transacoes, it.categorias, it.mesAtual, it.hoje) } }.getOrNull()
-        if (atalho != null) {
+        // A recusa da regra não vale antes da IA avançada ler a pergunta: ela entende o que a lista de palavras não pega
+        if (atalho != null && !atalho.recusa) {
             _conversa.value = _conversa.value + Mensagem(false, atalho.texto, atalho.gasto)
             return
         }
@@ -99,6 +100,10 @@ class ConversaDoAssistente(
             // Exception ou Error (UnsatisfiedLinkError, OutOfMemoryError, E/S): o que já saiu fica; senão responde o sistema atual
         }
         if (mostrou) return
+        if (atalho != null) {
+            colocar(atalho.texto, anexar = false)
+            return
+        }
         val (texto, sugestoes) = sistemaAtual(pergunta)
         colocar(texto, anexar = false)
         _sugestoes.value = sugestoes

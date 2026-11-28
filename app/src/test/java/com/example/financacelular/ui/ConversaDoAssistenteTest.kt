@@ -85,6 +85,26 @@ class ConversaDoAssistenteTest {
     }
 
     @Test
+    fun `com a IA avancada a pergunta que a regra recusaria vai para o modelo`() = runTest {
+        val motor = MotorFalso(plano, fraseTotal)
+        val c = conversa(backgroundScope, motor)
+        c.perguntar("me explica melhor")
+        aguardar(c)
+        assertEquals(2, motor.geracoes)
+        assertTrue(c.conversa.value.last().texto, c.conversa.value.last().texto.startsWith(fraseTotal))
+    }
+
+    @Test
+    fun `sem IA avancada ou sem plano a recusa da regra continua`() = runTest {
+        for (motor in listOf(null, MotorFalso("{\"chamadas\":[{\"f\":"))) {
+            val c = conversa(backgroundScope, motor)
+            c.perguntar("me explica melhor")
+            aguardar(c)
+            assertTrue(c.conversa.value.last().texto, c.conversa.value.last().texto.startsWith("Só consigo ajudar"))
+        }
+    }
+
+    @Test
     fun `plano invalido usa o sistema atual`() = runTest {
         val c = conversa(backgroundScope, MotorFalso("{\"chamadas\":[{\"f\":"))
         c.perguntar("Quanto gastei?")

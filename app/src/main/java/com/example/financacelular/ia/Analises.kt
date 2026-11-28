@@ -96,17 +96,29 @@ object Analises {
         val realizados = c.gastos(c.mes, null)
         // A média diária só leva o que não é recorrente nem parcela: esses já estão no previsto
         val avulsos = realizados.filter { it.recorrenteId == null && it.totalParcelas <= 1 }.sumOf { it.valorCentavos }
-        val fim = previstas.sumOf { it.valorCentavos } + faltam + avulsos * (c.mes.lengthOfMonth() - dia) / dia
+        val ritmo = avulsos * (c.mes.lengthOfMonth() - dia) / dia
+        val fim = previstas.sumOf { it.valorCentavos } + faltam + ritmo
         val ate = realizados.sumOf { it.valorCentavos }
+        val porVencer = (fim - ritmo - ate).coerceAtLeast(0)
         val itens = arrayListOf(reais(fim), reais(ate))
+        // A conta aberta responde "por que esse valor?"
+        val partes = listOfNotNull(
+            porVencer.takeIf { it > 0 }?.let { itens += reais(it); "${fmt(it)} ainda por vencer" },
+            ritmo.takeIf { it > 0 }?.let { itens += reais(it); "cerca de ${fmt(it)} no ritmo do dia a dia" },
+        )
+        val conta = if (partes.isEmpty()) "" else " A conta soma o que já foi gasto, ${partes.joinToString(" e ")}."
         val renda = c.previsto(TipoTransacao.RECEITA)
         var daRenda = ""
         if (renda > 0) {
             val saldo = renda - fim
             itens += reais(abs(saldo))
-            daRenda = if (saldo >= 0) " Isso deixaria ${fmt(saldo)} da renda." else " Isso fica ${fmt(saldo)} acima da renda."
+            daRenda = if (saldo >= 0) {
+                " Isso deixaria ${fmt(saldo)} da renda."
+            } else {
+                " Isso fica ${fmt(saldo)} acima da renda: o saldo previsto é negativo."
+            }
         }
-        val frase = "Pela estimativa, $periodo deve fechar em ${fmt(fim)} de gastos; até agora são ${fmt(ate)}.$daRenda"
+        val frase = "Pela estimativa, $periodo deve fechar em ${fmt(fim)} de gastos; até agora são ${fmt(ate)}.$conta$daRenda"
         return Fato(i, periodo, frase, itens)
     }
 

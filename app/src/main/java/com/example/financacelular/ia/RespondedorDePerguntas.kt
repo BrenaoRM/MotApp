@@ -390,18 +390,32 @@ object RespondedorDePerguntas {
     }
 
     private fun atipicosDoMes(p: Pergunta, b: Base, atipicos: List<Atipico>): Fato {
-        val selecionados = atipicos.sortedByDescending { it.pontuacao }.mapNotNull { a ->
-            val t = b.transacao(a.transacaoId)?.takeIf { YearMonth.from(it.dataCompra ?: it.data) == p.mes } ?: return@mapNotNull null
+        val achados = atipicos.sortedByDescending { it.pontuacao }.mapNotNull { a ->
+            val t = b.transacao(a.transacaoId) ?: return@mapNotNull null
             val onde = t.descricao?.takeIf { it.isNotBlank() } ?: b.nome(t.categoriaId)
-            a to onde
-        }.take(3)
-        val mes = rotulo(p.mes, b.hoje)
-        if (selecionados.isEmpty()) return fato(p, mes, "Não vi nada fora do padrão em $mes.")
-        val trechos = selecionados.map { (a, onde) -> "$onde, ${formatarReaisInteiros(a.valorCentavos)} (${motivo(a)})" }
-        val itens = selecionados.flatMap { (a, onde) ->
-            listOfNotNull(reais(onde, a.valorCentavos), a.valorReferenciaCentavos?.let { reais(onde, it) })
+            Triple(a, onde, YearMonth.from(t.dataCompra ?: t.data))
         }
-        return Fato(p.intencao, mes, "Fora do padrão em $mes: ${trechos.joinToString("; ")}.", itens)
+        val doMes = achados.filter { it.third == p.mes }.take(3)
+        val outros = achados.filter { it.third != p.mes }.sortedByDescending { it.third }.take(3)
+        val mes = rotulo(p.mes, b.hoje)
+        val inicio = if (doMes.isEmpty()) {
+            "Não vi nada fora do padrão em $mes."
+        } else {
+            val trechos = doMes.map { (a, onde) -> "$onde, ${formatarReaisInteiros(a.valorCentavos)} (${motivo(a)})" }
+            "Fora do padrão em $mes: ${trechos.joinToString("; ")}."
+        }
+        fun itens(rotulo: String, a: Atipico) =
+            listOfNotNull(reais(rotulo, a.valorCentavos), a.valorReferenciaCentavos?.let { reais(rotulo, it) })
+        val itensDoMes = doMes.flatMap { (a, onde) -> itens(onde, a) }
+        if (outros.isEmpty()) return Fato(p.intencao, mes, inicio, itensDoMes)
+        val trechos = outros.map { (a, onde, m) ->
+            "$onde, ${formatarReaisInteiros(a.valorCentavos)} em ${rotulo(m, b.hoje)} (${motivo(a)})"
+        }
+        // Fato sem período e item de outro mês preso ao nome do mês: a frase não pode trocar o mês de um gasto
+        return Fato(
+            p.intencao, null, "$inicio Em outros meses: ${trechos.joinToString("; ")}.",
+            itensDoMes + outros.flatMap { (a, _, m) -> itens(rotulo(m, b.hoje), a) },
+        )
     }
 
     private fun motivo(a: Atipico): String {
@@ -414,15 +428,25 @@ object RespondedorDePerguntas {
         }
     }
 
-    private val PORCENTAGEM_NO_TITULO = Regex("""(\d[\d.,]*)%""")
+    private val NUMERO_NO_TEXTO = Regex("(R\\$[ \u00A0]?)?([0-9]+(?:\\.[0-9]{3})*(?:,[0-9]+)?)( ?%)?")
 
     private fun comoEconomizar(p: Pergunta, recomendacoes: List<Recomendacao>): Fato {
         if (recomendacoes.isEmpty()) return fato(p, null, "Não vi nada para ajustar agora.")
-        val titulos = recomendacoes.take(3).map { it.titulo }
-        // Os títulos podem citar percentuais ("guardando 12% da renda"): viram itens para a frase não ter número solto
-        val itens = titulos.flatMap { t ->
-            PORCENTAGEM_NO_TITULO.findAll(t).map { ItemDoFato(null, TipoValor.PORCENTO, it.groupValues[1]) }.toList()
+        val trechos = recomendacoes.take(3).map { r ->
+            val detalhe = r.detalhe.trim().trimEnd('.')
+            if (detalhe.isEmpty()) r.titulo else "${r.titulo} ($detalhe)"
         }
-        return Fato(p.intencao, null, "Para economizar: ${titulos.joinToString("; ")}.", itens)
+        // Título e detalhe citam valores e percentuais: viram itens para a frase não ter número solto
+        val itens = trechos.flatMap { t ->
+            NUMERO_NO_TEXTO.findAll(t).map { m ->
+                val tipo = when {
+                    m.groups[1] != null -> TipoValor.REAIS
+                    m.groups[3] != null -> TipoValor.PORCENTO
+                    else -> TipoValor.NUMERO
+                }
+                ItemDoFato(null, tipo, m.groupValues[2])
+            }.toList()
+        }
+        return Fato(p.intencao, null, "Para economizar: ${trechos.joinToString("; ")}.", itens)
     }
 }

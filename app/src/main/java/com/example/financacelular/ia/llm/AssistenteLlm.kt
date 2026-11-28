@@ -215,6 +215,13 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
          * histórico vai para o plano. Muito curta (até 2 palavras), começando como continuação ou com anáfora.
          */
         private val ACENTOS = Regex("""\p{Mn}+""")
+        private val PEDE_MAIS = Regex("""^(e )?(teve|tem|houve|ha) (mais|outro|outra)\b""")
+        private val CITA_A_RESPOSTA = Regex("""\bvoce (disse|falou)\b""")
+        private val PORQUE = Regex("""^(e )?(porque|por que|pq)\b""")
+
+        /** Um "por que" só continua a conversa se falar de número ou de algo que a resposta anterior diria. */
+        private val SOBRE_A_RESPOSTA =
+            Regex("""[0-9]|\b(isso|esse|essa|deu|tanto|valor|total|previs\w*|gast\w*|sobr\w*|falt\w*)\b""")
 
         private fun semAcento(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(ACENTOS, "")
 
@@ -225,6 +232,8 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
             if (palavras.isEmpty()) return false
             if (palavras.size <= 2) return true
             if (INICIOS_CONTINUACAO.any { "$t ".startsWith(semAcento(it)) }) return true
+            if (PEDE_MAIS.containsMatchIn(t) || CITA_A_RESPOSTA.containsMatchIn(t)) return true
+            if (PORQUE.containsMatchIn(t) && SOBRE_A_RESPOSTA.containsMatchIn(t)) return true
             return palavras.any { it in ANAFORAS }
         }
 

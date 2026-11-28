@@ -20,7 +20,8 @@ data class GastoPedido(
     val categoriaId: Long? = null,
 )
 
-data class RespostaDeAtalho(val texto: String, val gasto: GastoPedido? = null)
+/** [recusa] = a regra não reconheceu o assunto: só vale como resposta se a IA avançada não puder responder. */
+data class RespostaDeAtalho(val texto: String, val gasto: GastoPedido? = null, val recusa: Boolean = false)
 
 /**
  * Pedidos respondidos por regra fixa, antes de qualquer modelo: cumprimento, registrar gasto, porcentagem da renda,
@@ -99,7 +100,7 @@ object Atalhos {
             // Continuações curtas ("e com Lazer?") seguem para o assistente, que tem o histórico
             SOBRE_FINANCAS.containsMatchIn(t) || COMPRA.containsMatchIn(t) || DINHEIRO.containsMatchIn(texto.lowercase(Locale.ROOT)) ||
                 AssistenteLlm.ehContinuacao(texto) || citaCategoria(t, categorias) || citaLancamento(t, transacoes) -> null
-            else -> RespostaDeAtalho(SO_FINANCAS)
+            else -> RespostaDeAtalho(SO_FINANCAS, recusa = true)
         }
     }
 

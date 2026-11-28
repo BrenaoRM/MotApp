@@ -36,6 +36,7 @@ class AtalhosTest {
     fun `assunto fora de financas e recusado`() {
         listOf("qual a capital da frança?", "como se faz um bolo de cenoura", "escreve um poema sobre o mar").forEach {
             assertTrue(it, r(it)!!.texto.startsWith("Só consigo ajudar"))
+            assertTrue(it, r(it)!!.recusa)
         }
     }
 

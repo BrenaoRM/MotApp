@@ -94,6 +94,13 @@ class AnalisesTest {
         verifica(f)
     }
 
+    @Test fun projecaoMostraAContaEOSaldoNegativo() {
+        val f = Analises.projecaoDoMes(dados(listOf(renda(150), g(100)), dia = 10))
+        assertTrue(f.frase, "ritmo" in f.frase && "R\$ 200" in f.frase)
+        assertTrue(f.frase, "saldo previsto é negativo" in f.frase)
+        verifica(f)
+    }
+
     @Test fun mudancaComparaMesmosDias() {
         val f = Analises.explicarMudanca(YearMonth.of(2026, 11), null, dados(listOf(g(200), g(100, mes = 10), g(900, mes = 10, dia = 30))))
         assertEquals(listOf("200", "100", "100"), f.reais().take(3))

@@ -11,6 +11,9 @@ object Verificador {
     /** Fala interna ("nos fatos") ou "o dia foi" sem número depois: o modelo inventou o dia. */
     private val PROIBIDA = Regex("""\bfatos?\b|\bdia (foi|é|era)\b(?! *[0-9])""")
     private val ESPACOS = Regex("""[ \t\r\n\x0B\f]+""")
+    // "sobraram R$ 353", "faltaram R$ 1.199": o verbo antes do valor
+    private val SOBRA_OU_FALTA =
+        Regex("""\b(sobr|falt)[a-z]*[^0-9.!?;:]{0,25}?r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)""")
     // "R$ 1.200,00" = reais, "65%" = porcento, outro número = numero. O ponto só vale como milhar (".200").
     private val NUMERO = Regex("""(r\$ ?)?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)( ?%)?""")
 
@@ -21,7 +24,18 @@ object Verificador {
     /** periodoVigente: rótulo de mês em vigor antes desta frase. Devolve (aprovada, novo periodoVigente). */
     fun verificarFrase(frase: String, fatos: List<Fato>, periodoVigente: String?): Pair<Boolean, String?> {
         val (periodo, casamentos) = casamentos(frase, fatos, periodoVigente)
-        return (casamentos.all { it.isNotEmpty() } && !PROIBIDA.containsMatchIn(frase.lowercase())) to periodo
+        val aprovada = casamentos.all { it.isNotEmpty() } && !PROIBIDA.containsMatchIn(frase.lowercase()) &&
+            !invertida(frase, fatos)
+        return aprovada to periodo
+    }
+
+    private fun sobraOuFalta(texto: String): List<Pair<String, String>> =
+        SOBRA_OU_FALTA.findAll(normalizar(texto)).map { canonico(it.groupValues[2]) to it.groupValues[1] }.toList()
+
+    /** A frase diz que sobrou um valor que o fato diz que faltou, ou o contrário. */
+    private fun invertida(frase: String, fatos: List<Fato>): Boolean {
+        val ditos = fatos.flatMap { sobraOuFalta(it.frase) }.groupBy({ it.first }, { it.second })
+        return sobraOuFalta(frase).any { (valor, verbo) -> ditos[valor]?.let { verbo !in it } == true }
     }
 
     /** Índices (base 0) dos fatos com algum item citado nas frases, seguindo o período vigente. */
