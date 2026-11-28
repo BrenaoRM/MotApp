@@ -1,1 +1,2 @@
 app/src/test/resources/ia/llm/* -text
+app/src/test/resources/ia/llm/catalogo/* -text
