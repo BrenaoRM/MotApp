@@ -16,7 +16,7 @@ class MigracaoBancoTest {
     @get:Rule
     val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDatabase::class.java)
 
-    private val todas = arrayOf(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
+    private val todas = arrayOf(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
 
     @Test
     fun migraDoSchema8AoAtualSemPerderDados() {
@@ -38,7 +38,7 @@ class MigracaoBancoTest {
         }
 
         // runMigrationsAndValidate compara o resultado com o schema exportado da versão atual
-        val db = helper.runMigrationsAndValidate(NOME, 17, true, *todas)
+        val db = helper.runMigrationsAndValidate(NOME, 18, true, *todas)
 
         db.query("SELECT COUNT(*), SUM(valorCentavos) FROM transacoes").use {
             it.moveToFirst()
@@ -192,6 +192,32 @@ class MigracaoBancoTest {
         }
         db.query("SELECT COUNT(*) FROM ia_vetor").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
         db.query("SELECT COUNT(*) FROM ia_alerta_dispensado").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
+    }
+
+    @Test
+    fun migra17Para18ComIdentificadorVazioETabelaDeContas() {
+        helper.createDatabase(NOME, 17).apply {
+            execSQL("INSERT INTO categorias (id, nome, tipo) VALUES (1, 'Mercado', 'DESPESA')")
+            for (i in 1..2) execSQL(
+                "INSERT INTO transacoes (id, valorCentavos, data, categoriaId, tipo, descricao, formaPagamento, anoMes, numeroParcela, totalParcelas) " +
+                    "VALUES ($i, 5000, '2026-11-0$i', 1, 'DESPESA', 'Pão', 'DEBITO', '2026-11', 1, 1)"
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(NOME, 18, true, MIGRATION_17_18)
+
+        db.query("SELECT COUNT(*), COUNT(identificadorExterno) FROM transacoes").use {
+            it.moveToFirst()
+            assertEquals(2, it.getInt(0))
+            assertEquals(0, it.getInt(1))
+        }
+        db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_transacoes_identificadorExterno'").use {
+            assertEquals(1, it.count)
+        }
+        db.query("SELECT COUNT(*) FROM contas_proprias").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
+        db.execSQL("INSERT INTO contas_proprias (chave) VALUES ('0001|123')")
+        db.query("SELECT COUNT(*) FROM contas_proprias").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
     }
 
     // Caminho completo: o Room 2.8 no Robolectric compara o nome do banco com o caminho que o helper abre

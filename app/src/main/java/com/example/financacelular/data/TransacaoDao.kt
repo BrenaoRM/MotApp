@@ -105,4 +105,7 @@ interface TransacaoDao {
                 "AND pagaFaturaDoCartaoId IS NULL ORDER BY id"
     )
     suspend fun comDescricaoParaIa(tipo: TipoTransacao): List<Transacao>
+
+    @Query("SELECT identificadorExterno FROM transacoes WHERE identificadorExterno IS NOT NULL")
+    suspend fun identificadoresExternos(): List<String>
 }
