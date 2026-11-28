@@ -159,7 +159,7 @@ def _dry_run(base, saida, lote, acum, max_exemplos, max_valid, log):
     from transformers import AutoTokenizer
     _SEM_GPU = True
     tok = AutoTokenizer.from_pretrained(str(dir_base(base)))
-    treino_cru, valid_cru = carregar_dados(max_exemplos, max_valid)
+    treino_cru, valid_cru = carregar_dados(max_exemplos, max_valid, GERADOS)
     treino, d1 = tokenizar_conjunto(tok, treino_cru)
     valid, d2 = tokenizar_conjunto(tok, valid_cru)
     lote_ex = juntar_lote(treino[:lote], tok.pad_token_id or tok.eos_token_id)
@@ -182,7 +182,7 @@ def _treinar_gpu(base, saida, passos, max_exemplos, max_valid, log, lote, acum, 
         target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
         use_gradient_checkpointing="unsloth" if checkpointing else False, random_state=SEMENTE)
 
-    treino_cru, valid_cru = carregar_dados(max_exemplos, max_valid)
+    treino_cru, valid_cru = carregar_dados(max_exemplos, max_valid, GERADOS)
     treino, d1 = tokenizar_conjunto(tokenizer, treino_cru)
     valid, d2 = tokenizar_conjunto(tokenizer, valid_cru)
     log("[treino] exemplos treino %d (descartados por contexto %d), validação %d (descartados %d)" % (
@@ -222,7 +222,11 @@ def main(argv=None):
     ap.add_argument("--acum", type=int, help="substitui a acumulação de gradiente")
     ap.add_argument("--dry-run", action="store_true", help="monta dados, coletor e argumentos sem GPU e sai")
     ap.add_argument("--max-valid", type=int, default=400, help="exemplos de validação usados (padrão 400)")
+    ap.add_argument("--dados", help="pasta com os jsonl (padrão dados/gerados)")
     a = ap.parse_args(argv)
+    if a.dados:
+        global GERADOS
+        GERADOS = Path(a.dados).resolve()
     if sys.stdout.encoding != "utf-8":
         sys.stdout.reconfigure(encoding="utf-8")
     treinar(a.base, a.saida, a.passos, a.max_exemplos, a.max_valid, lote=a.lote, acum=a.acum, dry_run=a.dry_run)
