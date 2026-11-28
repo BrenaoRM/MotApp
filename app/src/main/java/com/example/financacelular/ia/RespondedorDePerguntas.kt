@@ -71,7 +71,8 @@ object RespondedorDePerguntas {
     ): Fato {
         val base = Base(transacoes, categorias, hoje)
         return when (p.intencao) {
-            Intencao.DESCONHECIDA -> Fato(p.intencao, null, TEXTO_DESCONHECIDA, emptyList())
+            Intencao.DESCONHECIDA, Intencao.CONSULTAR, Intencao.EXPLICAR_MUDANCA, Intencao.POSSO_GASTAR,
+            Intencao.PROJECAO_MES, Intencao.RESUMO_DO_MES -> Fato(p.intencao, null, TEXTO_DESCONHECIDA, emptyList())
             Intencao.TOTAL_DO_MES -> totalDoMes(p, base)
             Intencao.RANKING_CATEGORIAS -> ranking(p, base)
             Intencao.GASTO_EM_CATEGORIA -> gastoEmCategoria(p, base)
@@ -119,7 +120,7 @@ object RespondedorDePerguntas {
 
     // ---------------------------------------------------------------- base de cálculo
 
-    private class Base(private val transacoes: List<Transacao>, categorias: List<Categoria>, val hoje: LocalDate) {
+    internal class Base(private val transacoes: List<Transacao>, categorias: List<Categoria>, val hoje: LocalDate) {
         val nomes: Map<Long, String> = categorias.associate { it.id to it.nome }
         private val porId = transacoes.associateBy { it.id }
         val faturaId = idDaCategoriaFatura(categorias)
@@ -153,6 +154,14 @@ object RespondedorDePerguntas {
         fun gastoDoOrcamento(mes: YearMonth): Map<Long, Long> =
             transacoes.filter { it.tipo == TipoTransacao.DESPESA && mesDe(it) == mes.toString() }
                 .groupBy { it.categoriaId }.mapValues { (_, l) -> l.sumOf { it.valorCentavos } }
+
+        /** Realizados do [tipo] no intervalo: por data da compra (dias) ou por mês de competência. */
+        fun noIntervalo(tipo: TipoTransacao, i: Intervalo): List<Transacao> {
+            val meses = i.meses.map { it.toString() }.toSet()
+            return validas.filter {
+                it.tipo == tipo && if (i.porDia) (it.dataCompra ?: it.data) in i.inicio..i.fim else mesDe(it) in meses
+            }
+        }
 
         fun meses(): List<YearMonth> = validas.filter { it.tipo == TipoTransacao.DESPESA }
             .map { YearMonth.parse(mesDe(it)) }.distinct()
