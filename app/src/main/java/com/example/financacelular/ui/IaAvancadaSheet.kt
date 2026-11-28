@@ -226,8 +226,10 @@ internal fun FolhaIaAvancada(aoFechar: () -> Unit) {
     }
 }
 
-private fun tamanhoDe(m: ModeloDisponivel): String {
-    val mb = m.arquivos.sumOf { it.bytes } / 1_000_000
+private fun tamanhoDe(m: ModeloDisponivel): String = tamanhoDe(m.arquivos.sumOf { it.bytes })
+
+private fun tamanhoDe(bytes: Long): String {
+    val mb = bytes / 1_000_000
     return if (mb >= 1000) "%.1f GB".format(Locale("pt", "BR"), mb / 1000.0) else "$mb MB"
 }
 
@@ -253,8 +255,11 @@ private fun AvisoDeFalha() = Text(
 
 @Composable
 private fun BotaoDeAtualizar(novo: ModeloDisponivel, onClick: () -> Unit) {
+    val context = LocalContext.current
+    // só o que falta: numa atualização do adaptador a base já está no aparelho
+    val falta = remember(novo) { GerenciadorDeModelo.bytesParaBaixar(context, novo) }
     Text(
-        "Nova versão (${tamanhoDe(novo)})",
+        "Nova versão (${tamanhoDe(falta)})",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 2.dp, top = 16.dp, bottom = 8.dp)
