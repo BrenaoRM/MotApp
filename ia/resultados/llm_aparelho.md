@@ -164,3 +164,18 @@ Estado final: Média ativa e pronta.
 
 - **(qualidade, Média) fora de escopo com histórico:** com conversa anterior, a pergunta fora de escopo herda o plano ou um fato da pergunta anterior (responde "Lazer R$ 316", "maior gasto R$ 120"). Em conversa nova a Rápida recusa direito (1.0.193); sugestão: tratar plano vazio e pergunta geral como recusa antes de reaproveitar o histórico, e não deixar o LLM responder fora do tema.
 - **(menor) I2a:** sem aviso de "sem conexão" quando o Wi-Fi cai (a folha fica parada em N %); sugerir texto "Sem conexão, retoma sozinho" quando o `WorkInfo` estiver ENQUEUED com o download em andamento.
+
+## Contrato 2: base + adaptador (2026-11-28)
+
+S20 FE, `MotorLlmTest#medicao` (as mesmas 5 perguntas), contexto 2.048, KV q8_0 com cache de prefixo, 150 s de pausa entre as rodadas.
+
+| Configuração | Segundos por pergunta (1→5) | Média | Geração | Prompt | PSS máx. |
+|---|---|---|---|---|---|
+| Base + adaptador, 4 threads (o app) | 12,7/9,4/11,4/9,6/9,0 | 10,4 s | 8,4 tok/s | 45,7 tok/s | 2.735 MB |
+| Modelo fundido, 4 threads | 12,0/9,3/10,8/9,2/8,6 | 10,0 s | 8,7 tok/s | 50,4 tok/s | 2.778 MB |
+| Base + adaptador, 5 threads | 14,8/10,8/13,0/10,8/10,4 | 12,0 s | 7,7 tok/s | 35,0 tok/s | 2.420 MB |
+| Base + adaptador, 6 threads | 13,3/10,1/12,2/9,9/9,5 | 11,0 s | 8,2 tok/s | 40,7 tok/s | 2.803 MB |
+
+- O adaptador custa cerca de 4 % por pergunta; ficam 4 threads.
+- Os 10 testes do `MotorLlmTest` passaram com a base + o adaptador; KV q8_0 e f16 deram as 10 saídas iguais.
+- Dois modelos abertos ao mesmo tempo fazem o `lmkd` matar o processo (aconteceu num teste novo, corrigido para abrir um por vez).

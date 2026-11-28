@@ -57,8 +57,14 @@ class MotorLlmTest {
     /** `-e threads N` (padrão 4, o do app). */
     private val threads = InstrumentationRegistry.getArguments().getString("threads")?.toInt() ?: 4
 
+    /** Um modelo por vez: dois de 1,3 GB abertos juntos fazem o Android matar o processo num aparelho de 6 GB. */
     @Test
-    fun adaptadorQueNaoAbreNaoCarregaSoABase() {
+    fun adaptadorQueNaoAbreNaoCarregaSoABase(): Unit = runBlocking(Dispatchers.Default) {
+        motor!!.liberar()
+        motor = null
+        delay(3_000)  // o liberar solta o modelo na thread do motor
+        val estragado = File(context.cacheDir, "estragado.gguf").apply { writeText("isto não é um adaptador") }
+        assertNull(MotorLlm.carregar(modelo().absolutePath, adaptador = estragado.absolutePath))
         assertNull(MotorLlm.carregar(modelo().absolutePath, adaptador = "/data/local/tmp/nao-existe.gguf"))
     }
 
