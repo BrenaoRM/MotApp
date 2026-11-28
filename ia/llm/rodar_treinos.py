@@ -1,4 +1,4 @@
-"""Orquestra, sem supervisão, o treino dos modos escolhidos em --modos (padrão Rápida 0.6B e Média 1.7B; Inteligente 4B só se pedido).
+"""Orquestra, sem supervisão, o treino dos modos escolhidos em --modos (padrão Rápida 0.6B e Média 1.7B; Inteligente Qwen3.5-2B só se pedido).
 
     .venv/Scripts/python rodar_treinos.py          (rode com o python do venv; pode ser relançado: retoma de onde parou)
 
@@ -17,6 +17,8 @@ import time
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(AQUI))
+from treinar_lora import dir_base  # noqa: E402  (só constantes e funções leves no topo)
 PY = sys.executable
 GERADOS = AQUI / "dados" / "gerados"
 GERACAO_LOG = GERADOS / "geracao.log"
@@ -25,9 +27,9 @@ LORA = AQUI / "modelos" / "lora"
 GGUF = AQUI / "modelos" / "gguf"
 RESULTADOS = AQUI.parent / "resultados" / "llm"
 BASES = AQUI / "modelos" / "base"
-CONFIG_LOTE = {"0.6B": (8, 2), "1.7B": (4, 4), "4B": (1, 16)}  # espelha treinar_lora.CONFIG (lote, acumulação)
-MODOS = [("rapida", "0.6B"), ("media", "1.7B"), ("inteligente", "4B")]
-MODOS_PADRAO = "rapida,media"  # o 4B não é viável no S20 FE (34-56 s por pergunta); a Inteligente usa o 1.7B. Manual: --modos inteligente
+CONFIG_LOTE = {"0.6B": (8, 2), "1.7B": (4, 4), "4B": (1, 16), "Qwen3.5-2B": (2, 8)}  # espelha treinar_lora.CONFIG (lote, acumulação)
+MODOS = [("rapida", "0.6B"), ("media", "1.7B"), ("inteligente", "Qwen3.5-2B")]  # base curta = Qwen3-<base>; nome completo vale como está
+MODOS_PADRAO = "rapida,media"  # a Inteligente (Qwen3.5-2B) só roda se pedida: --modos inteligente
 PORTA_PROFESSOR = 8081
 LINHA_FINAL = re.compile(r"^\{'tentativas': \d+, 'aprovadas': \d+")
 
@@ -180,7 +182,7 @@ def modo(nome, base):
             if rc == 0:
                 break
             if rc == 3:
-                if base == "4B" or metade or lote_padrao < 2:
+                if metade or lote_padrao < 2:
                     log("[%s] OOM na GPU com %s (lote %s): registrado, seguindo sem este modo" % (
                         nome, base, "reduzido" if metade else "mínimo"))
                     return
@@ -192,7 +194,7 @@ def modo(nome, base):
             return
     if gguf.exists():
         log("[%s] GGUF já existe, pulando exportação" % nome)
-    elif etapa("%s exportação" % nome, [PY, "exportar_gguf.py", "--lora", lora / "final", "--saida", gguf, "--base", BASES / ("Qwen3-" + base)],
+    elif etapa("%s exportação" % nome, [PY, "exportar_gguf.py", "--lora", lora / "final", "--saida", gguf, "--base", dir_base(base)],
                lora / "exportar.log") != 0:
         log("[%s] exportação FALHOU (veja %s)" % (nome, lora / "exportar.log"))
         return

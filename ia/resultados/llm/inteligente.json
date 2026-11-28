@@ -1,0 +1,33 @@
+{
+ "plano_exato": 0.9666666666666667,
+ "plano_parcial": 0.9777777777777777,
+ "recusa_correta": 1.0,
+ "n_perguntas": 60,
+ "n_fora_do_escopo": 10,
+ "n_planos_invalidos": 0,
+ "fidelidade": 0.9958592132505176,
+ "troca_de_papel": 0.015151515151515152,
+ "n_respostas": 483,
+ "n_respostas_puladas": 0,
+ "n_respostas_com_papeis": 132,
+ "n_fatos_ambiguos_na_troca": 7,
+ "tokens_por_s_pc": 109.30951830577382,
+ "modelo": "motapp-inteligente-q4km.gguf",
+ "nome": "inteligente",
+ "seed": 42,
+ "com_think": false,
+ "gpu_compartilhada": true,
+ "processos_na_gpu": 15,
+ "falhas_plano": [
+  {
+   "pergunta": "total de outubro vs total de novembro",
+   "saida": "{\"chamadas\":[{\"f\":\"comparar_mes_anterior\",\"mes\":\"2026-10\"},{\"f\":\"comparar_mes_anterior\",\"mes\":\"2026-11\"}]}",
+   "exato": false
+  },
+  {
+   "pergunta": "me mostra de agosto os dois",
+   "saida": "{\"chamadas\":[{\"f\":\"poupanca\",\"mes\":\"2026-08\"}]}",
+   "exato": false
+  }
+ ]
+}

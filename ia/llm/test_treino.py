@@ -105,7 +105,7 @@ def test_orquestracao_reconhece_linha_final_do_gerador():
     assert rt.LINHA_FINAL.match("{'tentativas': 7000, 'aprovadas': 6500, 'rejeicoes': {}, 'fatos_pulados': 3}")
     assert not rt.LINHA_FINAL.match("[respostas] tentativas 288  aprovadas 257 (89%)")
     assert [n for n, _ in rt.MODOS] == ["rapida", "media", "inteligente"]
-    assert dict(rt.MODOS) == {"rapida": "0.6B", "media": "1.7B", "inteligente": "4B"}
+    assert dict(rt.MODOS) == {"rapida": "0.6B", "media": "1.7B", "inteligente": "Qwen3.5-2B"}
 
 
 @pytest.mark.parametrize("base", sorted(tl.CONFIG))
@@ -132,7 +132,8 @@ def test_exportar_divide_na_mesma_unidade_do_llama():
 def test_modos_padrao_sem_o_4b():
     import rodar_treinos as rt
     assert rt.escolher_modos(rt.MODOS_PADRAO) == [("rapida", "0.6B"), ("media", "1.7B")]
-    assert rt.escolher_modos("inteligente") == [("inteligente", "4B")]
-    assert "4B" in tl.CONFIG
+    assert rt.escolher_modos("inteligente") == [("inteligente", "Qwen3.5-2B")]
+    assert "Qwen3.5-2B" in tl.CONFIG
+    assert tl.dir_base("0.6B").name == "Qwen3-0.6B" and tl.dir_base("Qwen3.5-2B").name == "Qwen3.5-2B"
     with pytest.raises(SystemExit):
         rt.escolher_modos("xyz")
