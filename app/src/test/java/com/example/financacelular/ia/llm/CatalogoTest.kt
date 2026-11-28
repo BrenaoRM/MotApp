@@ -56,6 +56,23 @@ class CatalogoTest {
         assertEquals(m, modeloDeJson(m.paraJson()))
     }
 
+    @Test fun adaptadorVaiEVoltaESoValeDepoisDaBase() {
+        fun arquivo(nome: String, marca: String) =
+            """{"nome":"$nome","url":"${BASE_DOS_MODELOS}r/$nome","sha256":"$sha","bytes":10$marca}"""
+        fun com(vararg arquivos: String) = ler(
+            """{"contrato":2,"sequencia":1,"modelos":[{"modo":"INTELIGENTE","ramMinimaBytes":5,"tempoLimiteMs":9,""" +
+                """"arquivos":[${arquivos.joinToString(",")}]}]}""",
+        )
+        val base = arquivo("base.gguf", "")
+        val lora = arquivo("lora.gguf", ""","adaptador":true""")
+        val m = com(base, lora)!!.modelos.single()
+        assertEquals(listOf(false, true), m.arquivos.map { it.adaptador })
+        assertEquals(m, modeloDeJson(m.paraJson()))
+        assertNull("só o adaptador", com(lora))
+        assertNull("adaptador na frente", com(lora, base))
+        assertNull("dois adaptadores", com(base, lora, lora))
+    }
+
     @Test fun guardaECarregaSoOQueConfere() {
         val pasta = File(ApplicationProvider.getApplicationContext<android.content.Context>().filesDir, "cat").apply { mkdirs() }
         val b = json().toByteArray()

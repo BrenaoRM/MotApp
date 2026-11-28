@@ -37,6 +37,9 @@ sealed interface EstadoModelo {
     data class Falhou(val modo: ModoIa) : EstadoModelo
 }
 
+/** Caminhos que o motor carrega; muda quando a base ou o adaptador mudam. */
+data class ArquivosProntos(val modelo: String, val adaptador: String?)
+
 object GerenciadorDeModelo {
     internal const val NOME_TRABALHO = "ia_baixar_modelo"
     internal const val CHAVE_MODO = "modo"
@@ -273,9 +276,18 @@ object GerenciadorDeModelo {
         _estado.value = EstadoModelo.Desativado
     }
 
-    /** Primeiro shard do modelo instalado, se for do contrato do app e estiver conferido no disco. */
-    fun caminhoPronto(context: Context): String? =
-        modeloInstalado(context)?.takeIf { it.contrato == ModelosIa.CONTRATO_DO_APP }?.let { caminhoVerificado(context, it) }
+    /** O que o motor carrega do modelo instalado, se for do contrato do app e estiver conferido no disco. */
+    fun arquivosProntos(context: Context): ArquivosProntos? {
+        val modelo = modeloInstalado(context)?.takeIf { it.contrato == ModelosIa.CONTRATO_DO_APP } ?: return null
+        val base = caminhoVerificado(context, modelo) ?: return null
+        val adaptador = modelo.arquivos.firstOrNull { it.adaptador }
+        return ArquivosProntos(base, adaptador?.let { File(pasta(context), nomeNoDisco(it)).absolutePath })
+    }
+
+    fun caminhoPronto(context: Context): String? = arquivosProntos(context)?.modelo
+
+    /** Quanto falta baixar para ter o [modelo]: o que já está no aparelho (a base, numa atualização) não conta. */
+    fun bytesParaBaixar(context: Context, modelo: ModeloDisponivel): Long = bytesRestantes(pasta(context), modelo)
 
     /** Só se o hash de cada arquivo já foi conferido e todos existem com o tamanho certo. */
     private fun caminhoVerificado(context: Context, modelo: ModeloDisponivel): String? {

@@ -2,9 +2,13 @@ package com.example.financacelular.ia.llm
 
 enum class ModoIa(val titulo: String) { RAPIDA("Rápida"), MEDIA("Média"), INTELIGENTE("Inteligente") }
 
-data class ArquivoDeModelo(val nome: String, val url: String, val sha256: String, val bytes: Long)
+/** [adaptador] = ajuste LoRA aplicado sobre o primeiro arquivo (a base), em vez de um shard. */
+data class ArquivoDeModelo(val nome: String, val url: String, val sha256: String, val bytes: Long, val adaptador: Boolean = false)
 
-/** [arquivos] são os shards em ordem; todos precisam existir e o primeiro é o que o llama.cpp carrega. */
+/**
+ * [arquivos] são os shards em ordem e, se houver, o adaptador por último; todos precisam existir e o primeiro é o que o
+ * llama.cpp carrega.
+ */
 /** [contrato] = versão do contrato.json para a qual o modelo foi treinado. */
 data class ModeloDisponivel(
     val modo: ModoIa,

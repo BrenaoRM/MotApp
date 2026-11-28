@@ -80,6 +80,47 @@ class ModeloInstaladoTest {
         assertNull(g.escolherAtualizacao(media, emptyList()))
     }
 
+    private fun arquivo(nome: String, conteudo: String, adaptador: Boolean = false) =
+        modelo(conteudo).arquivos.first().copy(nome = nome, adaptador = adaptador)
+
+    private fun comAdaptador(lora: String) = ModeloDisponivel(
+        ModoIa.INTELIGENTE, listOf(arquivo("base.gguf", "a base"), arquivo("lora.gguf", lora, adaptador = true)),
+        1, 45_000, ModelosIa.CONTRATO_DO_APP,
+    )
+
+    private fun disco(a: ArquivoDeModelo) = File(g.pasta(context), g.nomeNoDisco(a))
+
+    private fun instalarComAdaptador(lora: String): ModeloDisponivel {
+        val m = comAdaptador(lora)
+        g.pasta(context).mkdirs()
+        disco(m.arquivos[0]).writeText("a base")
+        disco(m.arquivos[1]).writeText(lora)
+        g.concluir(context, 1L, m)
+        return m
+    }
+
+    @Test fun prontoDevolveBaseEAdaptador() {
+        val m = instalarComAdaptador("ajuste um")
+        val p = g.arquivosProntos(context)!!
+        assertEquals(disco(m.arquivos[0]).absolutePath, p.modelo)
+        assertEquals(disco(m.arquivos[1]).absolutePath, p.adaptador)
+        assertEquals(p.modelo, g.caminhoPronto(context))
+    }
+
+    @Test fun trocarSoOAdaptadorBaixaPoucoEMantemABase() {
+        val velho = instalarComAdaptador("ajuste um")
+        val novo = comAdaptador("ajuste dois, maior")
+        assertEquals(novo.arquivos[1].bytes, g.bytesParaBaixar(context, novo))
+        assertEquals(novo, g.escolherAtualizacao(velho, listOf(novo)))
+        val antes = g.arquivosProntos(context)!!
+        instalarComAdaptador("ajuste dois, maior")
+        val depois = g.arquivosProntos(context)!!
+        assertEquals(antes.modelo, depois.modelo)
+        assertEquals(false, antes == depois)
+        assertEquals(false, disco(velho.arquivos[1]).exists())
+        assertEquals(true, disco(velho.arquivos[0]).exists())
+    }
+
     @Test fun concluirApagaOAntigo() {
         val a = modelo("um")
         val b = modelo("dois")

@@ -35,7 +35,11 @@ fun lerCatalogo(json: ByteArray, assinatura: ByteArray, chave: PublicKey, contra
         val sequencia = raiz.getInt("sequencia")
         val lista = raiz.getJSONArray("modelos")
         val modelos = (0 until lista.length()).map { modeloDeJson(lista.getJSONObject(it).put("contrato", contrato)) }
-        val aceitavel = modelos.all { m -> m.arquivos.isNotEmpty() && m.arquivos.all(::arquivoAceitavel) }
+        val aceitavel = modelos.all { m ->
+            m.arquivos.isNotEmpty() && m.arquivos.all(::arquivoAceitavel) &&
+                // adaptador: no máximo um, por último, e nunca no lugar da base
+                !m.arquivos.first().adaptador && m.arquivos.dropLast(1).none { it.adaptador }
+        }
         if (confere && contrato == contratoDoApp && sequencia >= sequenciaGuardada && aceitavel) {
             Catalogo(contrato, sequencia, modelos)
         } else {
@@ -55,7 +59,12 @@ internal fun ModeloDisponivel.paraJson(): JSONObject = JSONObject()
     .put("modo", modo.name).put("contrato", contrato).put("ramMinimaBytes", ramMinimaBytes).put("tempoLimiteMs", tempoLimiteMs)
     .put(
         "arquivos",
-        JSONArray(arquivos.map { JSONObject().put("nome", it.nome).put("url", it.url).put("sha256", it.sha256).put("bytes", it.bytes) }),
+        JSONArray(
+            arquivos.map {
+                JSONObject().put("nome", it.nome).put("url", it.url).put("sha256", it.sha256).put("bytes", it.bytes)
+                    .put("adaptador", it.adaptador)
+            },
+        ),
     )
 
 /** Lança se faltar campo ou o modo for desconhecido. */
@@ -65,7 +74,9 @@ internal fun modeloDeJson(o: JSONObject): ModeloDisponivel {
         ModoIa.valueOf(o.getString("modo")),
         (0 until a.length()).map {
             val f = a.getJSONObject(it)
-            ArquivoDeModelo(f.getString("nome"), f.getString("url"), f.getString("sha256"), f.getLong("bytes"))
+            ArquivoDeModelo(
+                f.getString("nome"), f.getString("url"), f.getString("sha256"), f.getLong("bytes"), f.optBoolean("adaptador"),
+            )
         },
         o.getLong("ramMinimaBytes"), o.getLong("tempoLimiteMs"), o.getInt("contrato"),
     )
