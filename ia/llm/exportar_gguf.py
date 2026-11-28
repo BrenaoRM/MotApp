@@ -47,7 +47,15 @@ def _rodar(cmd):
 def juntar(lora, base, destino):
     import torch
     from peft import PeftModel
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    import transformers
+    from transformers import AutoTokenizer
+    # a classe do treino (auto_mapping do adaptador): no Qwen3.5 multimodal o AutoModelForCausalLM carrega só o texto e os nomes
+    # dos pesos (model.layers) não batem com os do adaptador (model.language_model.layers)
+    classe = json.loads((Path(lora) / "adapter_config.json").read_text(encoding="utf-8")).get("auto_mapping", {}).get(
+        "base_model_class")
+    AutoModelForCausalLM = getattr(transformers, classe, None) if classe else None
+    if AutoModelForCausalLM is None:
+        from transformers import AutoModelForCausalLM
     modelo = AutoModelForCausalLM.from_pretrained(str(base), torch_dtype=torch.bfloat16, device_map={"": "cpu"})
     modelo = PeftModel.from_pretrained(modelo, str(lora)).merge_and_unload()
     modelo.save_pretrained(str(destino), safe_serialization=True)

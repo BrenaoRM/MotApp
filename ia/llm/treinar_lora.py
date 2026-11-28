@@ -26,7 +26,12 @@ EPOCAS = 2
 EVAL_LOTE = 2   # avaliação com lote pequeno: os logits de 152k de vocabulário ocupam muita VRAM
 _SEM_GPU = False  # os testes de CPU ligam isto para construir os argumentos sem CUDA
 # base -> (lote por passo, acumulação, gradient checkpointing). Lote efetivo 16 em todos; ajustado à VRAM de 6 GB.
-CONFIG = {"0.6B": (8, 2, False), "1.7B": (4, 4, True), "4B": (1, 16, True)}
+CONFIG = {"0.6B": (8, 2, False), "1.7B": (4, 4, True), "4B": (1, 16, True), "Qwen3.5-2B": (2, 8, True)}
+
+
+def dir_base(base):
+    """Pasta do modelo base: "0.6B" -> Qwen3-0.6B; um nome completo ("Qwen3.5-2B") vale como está."""
+    return BASES / (base if base.startswith("Qwen") else "Qwen3-" + base)
 
 
 def ler_jsonl(caminho):
@@ -153,7 +158,7 @@ def _dry_run(base, saida, lote, acum, max_exemplos, max_valid, log):
     global _SEM_GPU
     from transformers import AutoTokenizer
     _SEM_GPU = True
-    tok = AutoTokenizer.from_pretrained(str(BASES / ("Qwen3-" + base)))
+    tok = AutoTokenizer.from_pretrained(str(dir_base(base)))
     treino_cru, valid_cru = carregar_dados(max_exemplos, max_valid)
     treino, d1 = tokenizar_conjunto(tok, treino_cru)
     valid, d2 = tokenizar_conjunto(tok, valid_cru)
@@ -166,11 +171,12 @@ def _dry_run(base, saida, lote, acum, max_exemplos, max_valid, log):
 
 def _treinar_gpu(base, saida, passos, max_exemplos, max_valid, log, lote, acum, checkpointing, FastLanguageModel, torch,
                  Trainer, TrainerCallback):
-    caminho_base = BASES / ("Qwen3-" + base)
+    caminho_base = dir_base(base)
     log("[treino] base %s (%s), lote %d x acumulação %d, checkpointing %s, contexto %d, épocas %d" % (
         base, caminho_base, lote, acum, checkpointing, CONTEXTO, EPOCAS))
     modelo, tokenizer = FastLanguageModel.from_pretrained(
         model_name=str(caminho_base), max_seq_length=CONTEXTO, load_in_4bit=True, dtype=None)
+    tokenizer = getattr(tokenizer, "tokenizer", tokenizer)  # Qwen3.5 é multimodal: o unsloth devolve um processador
     modelo = FastLanguageModel.get_peft_model(
         modelo, r=16, lora_alpha=32, lora_dropout=0.0, bias="none",
         target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
