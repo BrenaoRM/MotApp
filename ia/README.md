@@ -106,3 +106,20 @@ cd ia/llm
 
 - Treino: QLoRA 4 bits (Unsloth), r=16, alpha=32, 2 épocas, contexto 1.024, lote efetivo 16; plano e resposta misturados; perda só na saída. Retomável do último `checkpoint-*`; o melhor (perda de validação) vira `final/`. Log em `modelos/lora/<modo>/treino.log`.
 - Tudo de uma vez, sem supervisão: `.venv/Scripts/python rodar_treinos.py` (espera o gerador, encerra o professor, teste de fumaça, três modos, tabela; log em `modelos/treinos.log`; pode ser relançado, pula o que já existe).
+
+## 10. Importação de extrato
+
+O classificador do extrato do Nubank roda no aparelho, portado do repositório Python `transactionalclassifier_generator`. Os arquivos abaixo são gerados por `export_android.py` (raiz do repo Python, branch `feat/export-android`) a partir de `artifacts/classifier/financial_transaction_classifier.joblib` e do CSV de treino sintético (`origem` em `simulacao`/`amostragem`; um teste garante isso). Nenhum dado real entra neles.
+
+| Arquivo | Conteúdo |
+|---|---|
+| `app/src/main/assets/ia/extrato/modelo_extrato.json` | vocabulários, idf, coeficientes e limiares do TF-IDF (palavra 1-2 + char_wb 3-5) + regressão logística |
+| `app/src/test/resources/ia/extrato/golden_extrato.json` | ~312 casos: descrição, valor, normalizada, estabelecimento, natureza, tratamento, sinal inconsistente, pessoa, 9 probabilidades |
+| `app/src/test/resources/ia/extrato/extrato_virgula.csv`, `extrato_ponto_e_virgula_cp1252.csv`, `extrato_esperado.json` | dois extratos sintéticos (UTF-8 com BOM e `,`; Windows-1252 e `;`) e as linhas esperadas |
+
+Para regenerar (a partir do repo Python):
+
+```
+python export_android.py --out-model ../MotApp/app/src/main/assets/ia/extrato/modelo_extrato.json --out-test-dir ../MotApp/app/src/test/resources/ia/extrato
+python -m unittest tests.test_export_android
+```

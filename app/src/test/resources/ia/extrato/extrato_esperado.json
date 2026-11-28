@@ -1,0 +1,102 @@
+{
+ "extrato_virgula.csv": [
+  {
+   "data": "2026-11-03",
+   "valor_centavos": -4590,
+   "identificador": "00000000-0000-4000-8000-000000000001",
+   "descricao": "Compra no débito - CAFÉ DA PRAÇA"
+  },
+  {
+   "data": "2026-11-04",
+   "valor_centavos": 450000,
+   "identificador": "00000000-0000-4000-8000-000000000002",
+   "descricao": "Salário - EMPRESA FICTICIA S.A"
+  },
+  {
+   "data": "2026-11-05",
+   "valor_centavos": -15000,
+   "identificador": "00000000-0000-4000-8000-000000000003",
+   "descricao": "Transferência enviada pelo Pix - Fulano de Tal - •••.123.456-•• - NU PAGAMENTOS - IP (0260) Agência: 1 Conta: 1234567-8"
+  },
+  {
+   "data": "2026-11-06",
+   "valor_centavos": 20000,
+   "identificador": "00000000-0000-4000-8000-000000000004",
+   "descricao": "Transferência Recebida - Maria de Sá - •••.456.789-•• - NU PAGAMENTOS - IP (0260) Agência: 1 Conta: 1234567-8"
+  },
+  {
+   "data": "2026-11-07",
+   "valor_centavos": -100000,
+   "identificador": "00000000-0000-4000-8000-000000000005",
+   "descricao": "Aplicação RDB"
+  },
+  {
+   "data": "2026-11-08",
+   "valor_centavos": 100000,
+   "identificador": "00000000-0000-4000-8000-000000000006",
+   "descricao": "Resgate RDB"
+  },
+  {
+   "data": "2026-11-09",
+   "valor_centavos": -154321,
+   "identificador": "00000000-0000-4000-8000-000000000007",
+   "descricao": "Pagamento de fatura"
+  },
+  {
+   "data": "2026-11-10",
+   "valor_centavos": -1990,
+   "identificador": "00000000-0000-4000-8000-000000000008",
+   "descricao": "Compra no débito - LOJA FICTICIA, FILIAL CENTRO"
+  }
+ ],
+ "extrato_ponto_e_virgula_cp1252.csv": [
+  {
+   "data": "2026-10-01",
+   "valor_centavos": -123456,
+   "identificador": "00000000-0000-4000-8000-000000000011",
+   "descricao": "Pagamento de boleto efetuado - CONCESSIONARIA EXEMPLO S.A"
+  },
+  {
+   "data": "2026-10-02",
+   "valor_centavos": 2990,
+   "identificador": "00000000-0000-4000-8000-000000000012",
+   "descricao": "Estorno de compra no débito - LOJA FICTICIA"
+  },
+  {
+   "data": "2026-10-03",
+   "valor_centavos": 350,
+   "identificador": "00000000-0000-4000-8000-000000000013",
+   "descricao": "Cashback Nubank - Programa Exemplo"
+  },
+  {
+   "data": "2026-10-04",
+   "valor_centavos": -999,
+   "identificador": "00000000-0000-4000-8000-000000000014",
+   "descricao": "Débito em conta"
+  },
+  {
+   "data": "2026-10-05",
+   "valor_centavos": -6700,
+   "identificador": "00000000-0000-4000-8000-000000000015",
+   "descricao": "Compra no débito - MP *LOJA EXEMPLO; FILIAL; NORTE"
+  },
+  {
+   "data": "2026-10-06",
+   "valor_centavos": -12990,
+   "identificador": "00000000-0000-4000-8000-000000000016",
+   "descricao": "Débito automático - ACADEMIA EXEMPLO"
+  },
+  {
+   "data": "2026-10-07",
+   "valor_centavos": -8000,
+   "identificador": "00000000-0000-4000-8000-000000000017",
+   "descricao": "Transferência enviada pelo Pix - Joao Souza (Transferência enviada)"
+  },
+  {
+   "data": "2026-10-08",
+   "valor_centavos": 120000,
+   "identificador": "00000000-0000-4000-8000-000000000018",
+   "descricao": "Crédito recebido - EMPRESA FICTICIA S.A"
+  }
+ ]
+}
