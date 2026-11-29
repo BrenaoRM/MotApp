@@ -52,6 +52,9 @@ object RespondedorDePerguntas {
         Intencao.POSSO_GASTAR to listOf("Como vou terminar o mês?", "Quanto ainda posso gastar?"),
         Intencao.PROJECAO_MES to listOf("Como posso economizar?", "Onde estou gastando mais?"),
         Intencao.RESUMO_DO_MES to listOf("Por que gastei mais este mês?", "Como posso economizar?"),
+        Intencao.FATURA to listOf("Quais parcelas faltam pagar?", "Quanto gastei no crédito?"),
+        Intencao.PARCELAS to listOf("Quanto está a fatura deste mês?", "Como posso economizar?"),
+        Intencao.DIVERGENCIAS to listOf("Como posso economizar?", "Onde estou gastando mais?"),
     )
 
     /** A resposta como texto. Pura: roda em qualquer thread. */
@@ -80,7 +83,8 @@ object RespondedorDePerguntas {
         val base = Base(transacoes, categorias, hoje)
         return when (p.intencao) {
             Intencao.DESCONHECIDA, Intencao.CONSULTAR, Intencao.EXPLICAR_MUDANCA, Intencao.POSSO_GASTAR,
-            Intencao.PROJECAO_MES, Intencao.RESUMO_DO_MES, Intencao.PERGUNTAR -> Fato(p.intencao, null, TEXTO_DESCONHECIDA, emptyList())
+            Intencao.PROJECAO_MES, Intencao.RESUMO_DO_MES, Intencao.PERGUNTAR, Intencao.FATURA, Intencao.PARCELAS,
+            Intencao.DIVERGENCIAS -> Fato(p.intencao, null, TEXTO_DESCONHECIDA, emptyList())
             Intencao.TOTAL_DO_MES -> totalDoMes(p, base)
             Intencao.RANKING_CATEGORIAS -> ranking(p, base)
             Intencao.GASTO_EM_CATEGORIA -> gastoEmCategoria(p, base)
