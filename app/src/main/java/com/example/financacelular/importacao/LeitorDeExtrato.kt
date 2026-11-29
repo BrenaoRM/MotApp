@@ -1,11 +1,6 @@
 package com.example.financacelular.importacao
 
-import java.math.BigDecimal
-import java.math.RoundingMode
-import java.text.Normalizer
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.ResolverStyle
 
 data class LinhaDoExtrato(
     val numero: Int,
@@ -16,96 +11,74 @@ data class LinhaDoExtrato(
     val descricao: String,
 )
 
-data class LeituraDoExtrato(val linhas: List<LinhaDoExtrato>, val linhasInvalidas: List<Int>)
+data class LeituraDoExtrato(
+    val linhas: List<LinhaDoExtrato>,
+    val linhasInvalidas: List<Int>,
+    /** Banco cujo layout foi reconhecido (ex.: "Nubank"). */
+    val banco: String,
+)
 
 class FormatoInvalido(mensagem: String) : Exception(mensagem)
 
-/** Lê o CSV de extrato da conta do Nubank (UTF-8 ou Windows-1252; delimitador vírgula ou ponto e vírgula). */
+/**
+ * Le o CSV de extrato (UTF-8 ou Windows-1252; delimitador vírgula ou ponto e vírgula). O cabeçalho pode vir
+ * depois de linhas de apresentação, o banco é escolhido pelo primeiro cabeçalho que um [LayoutDeExtrato] reconhece.
+ */
 object LeitorDeExtrato {
-    private val FORMATOS_DATA = listOf("dd/MM/uuuu", "uuuu-MM-dd").map {
-        DateTimeFormatter.ofPattern(it).withResolverStyle(ResolverStyle.STRICT)
-    }
-    private val MARCAS = Regex("\\p{M}+")
+    /** Quantos registros iniciais são examinados à procura do cabeçalho. */
+    private const val LIMITE_CABECALHO = 20
+
+    private class Registro(val linha: Int, val campos: List<String>)
 
     fun ler(bytes: ByteArray): LeituraDoExtrato {
-        val registros = dividir(decodificar(bytes))
-        if (registros.isEmpty()) throw FormatoInvalido("Arquivo vazio.")
-        val cabecalho = registros[0].map { normalizar(it) }
-        val iData = cabecalho.indexOf("data")
-        val iValor = cabecalho.indexOf("valor")
-        val iId = cabecalho.indexOf("identificador")
-        val iDesc = cabecalho.indexOf("descricao")
-        if (minOf(iData, iValor, iId, iDesc) < 0) {
-            throw FormatoInvalido("Cabeçalho sem as colunas Data, Valor, Identificador e Descrição.")
+        val texto = decodificar(bytes)
+        if (texto.isBlank()) throw FormatoInvalido("Arquivo vazio.")
+        var achado: Triple<List<Registro>, Int, LayoutDeExtrato>? = null
+        for (delim in listOf(';', ',')) {
+            val registros = dividir(texto, delim)
+            for (i in 0 until minOf(LIMITE_CABECALHO, registros.size)) {
+                val cab = registros[i].campos.map(::normalizarCabecalho)
+                val layout = LAYOUTS.firstOrNull { it.reconhece(cab) } ?: continue
+                achado = Triple(registros, i, layout)
+                break
+            }
+            if (achado != null) break
         }
+        val (registros, iCab, layout) = achado ?: throw FormatoInvalido("Formato de extrato não reconhecido.")
+        val cabecalho = registros[iCab].campos.map(::normalizarCabecalho)
         val linhas = ArrayList<LinhaDoExtrato>()
         val invalidas = ArrayList<Int>()
-        for (n in 1 until registros.size) {
-            val c = registros[n]
-            if (c.all { it.isBlank() }) continue
-            val numero = n + 1
-            val linha = try {
-                LinhaDoExtrato(
-                    numero = numero,
-                    data = parseData(c[iData].trim()),
-                    valorCentavos = parseCentavos(c[iValor].trim()),
-                    identificador = c[iId].trim(),
-                    descricao = c[iDesc].trim(),
-                )
-            } catch (_: Exception) {
-                null
-            }
-            if (linha == null || linha.identificador.isEmpty()) invalidas += numero else linhas += linha
+        for (r in registros.subList(iCab + 1, registros.size)) {
+            if (r.campos.all { it.isBlank() }) continue
+            val linha = layout.linha(r.linha, cabecalho, r.campos)
+            if (linha == null) invalidas += r.linha else linhas += linha
         }
         if (linhas.isEmpty()) throw FormatoInvalido("Nenhuma linha válida no arquivo.")
-        return LeituraDoExtrato(linhas, invalidas)
+        return LeituraDoExtrato(linhas, invalidas, layout.banco)
     }
 
     private fun decodificar(bytes: ByteArray): String {
         val utf8 = String(bytes, Charsets.UTF_8)
-        val texto = if (utf8.contains('�')) String(bytes, charset("windows-1252")) else utf8
+        val texto = if (utf8.contains('\uFFFD')) String(bytes, charset("windows-1252")) else utf8
         return texto.removePrefix("\uFEFF")
     }
 
-    private fun normalizar(s: String): String =
-        Normalizer.normalize(s.trim(), Normalizer.Form.NFD).replace(MARCAS, "").lowercase()
-
-    private fun parseData(s: String): LocalDate {
-        for (f in FORMATOS_DATA) {
-            try {
-                return LocalDate.parse(s, f)
-            } catch (_: Exception) {
-            }
-        }
-        throw IllegalArgumentException(s)
-    }
-
-    private fun parseCentavos(s: String): Long {
-        val limpo = when {
-            s.contains('.') && s.contains(',') -> s.replace(".", "").replace(',', '.')
-            s.contains(',') -> s.replace(',', '.')
-            else -> s
-        }
-        val valor = BigDecimal(limpo)
-        // Mais de duas casas é ambíguo (ex.: "1.234" pode ser milhar): rejeita em vez de arredondar.
-        require(valor.scale() <= 2) { s }
-        return valor.movePointRight(2).setScale(0, RoundingMode.UNNECESSARY).longValueExact()
-    }
-
-    /** Divide em registros RFC 4180 (aspas, `""`, quebras dentro de aspas; LF ou CRLF). */
-    private fun dividir(texto: String): List<List<String>> {
-        val fimCab = texto.indexOfFirst { it == '\n' || it == '\r' }.let { if (it < 0) texto.length else it }
-        val cab = texto.substring(0, fimCab)
-        val delim = if (cab.count { it == ';' } > cab.count { it == ',' }) ';' else ','
-        val registros = ArrayList<List<String>>()
+    /**
+     * Divide em registros RFC 4180 (aspas, `""`, quebras dentro de aspas; LF ou CRLF). Cada registro guarda a
+     * linha do arquivo em que começa; registros em branco são descartados.
+     */
+    private fun dividir(texto: String, delim: Char): List<Registro> {
+        val registros = ArrayList<Registro>()
         var campos = ArrayList<String>()
         val atual = StringBuilder()
         var aspas = false
+        var linhaAtual = 1
+        var inicio = 1
         var i = 0
         fun fecharRegistro() {
             campos.add(atual.toString())
             atual.setLength(0)
-            registros.add(campos)
+            registros.add(Registro(inicio, campos))
             campos = ArrayList()
         }
         while (i < texto.length) {
@@ -117,21 +90,25 @@ object LeitorDeExtrato {
                 }
                 aspas && ch == '"' -> aspas = false
                 !aspas && ch == '"' && atual.isEmpty() -> aspas = true
-                aspas -> atual.append(ch)
+                aspas -> {
+                    atual.append(ch)
+                    if (ch == '\n' || (ch == '\r' && (i + 1 >= texto.length || texto[i + 1] != '\n'))) linhaAtual++
+                }
                 ch == delim -> {
                     campos.add(atual.toString())
                     atual.setLength(0)
                 }
-                ch == '\r' -> {
-                    if (i + 1 < texto.length && texto[i + 1] == '\n') i++
+                ch == '\r' || ch == '\n' -> {
+                    if (ch == '\r' && i + 1 < texto.length && texto[i + 1] == '\n') i++
                     fecharRegistro()
+                    linhaAtual++
+                    inicio = linhaAtual
                 }
-                ch == '\n' -> fecharRegistro()
                 else -> atual.append(ch)
             }
             i++
         }
         if (atual.isNotEmpty() || campos.isNotEmpty()) fecharRegistro()
-        return registros.filter { r -> r.size > 1 || r.firstOrNull()?.isNotBlank() == true }
+        return registros.filter { r -> r.campos.size > 1 || r.campos.firstOrNull()?.isNotBlank() == true }
     }
 }

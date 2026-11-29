@@ -98,6 +98,19 @@ class LeitorDeExtratoTest {
         assertEquals(esperado("extrato_virgula.csv"), r.linhas)
     }
 
+    @Test fun cabecalhoDepoisDePreambulo() {
+        val csv = "Extrato da conta\nGerado em 01/11/2026\n\n" +
+            "Data,Valor,Identificador,Descrição\n01/10/2026,1.00,a,um\n"
+        val r = LeitorDeExtrato.ler(csv.toByteArray())
+        assertEquals(listOf("a"), r.linhas.map { it.identificador })
+        assertEquals(listOf(5), r.linhas.map { it.numero })
+        assertEquals("Nubank", r.banco)
+    }
+
+    @Test fun cabecalhoDesconhecidoLancaFormatoInvalido() {
+        assertFormatoInvalido("Foo;Bar\n1;2\n".toByteArray())
+    }
+
     @Test fun aspasNoMeioDoCampoSaoLiterais() {
         val csv = "Data,Valor,Identificador,Descrição\n" +
             "06/11/2026,-4.00,id-1,Monitor 27\" LG\n" +
