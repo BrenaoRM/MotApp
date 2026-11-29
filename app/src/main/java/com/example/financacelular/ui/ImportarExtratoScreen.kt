@@ -81,7 +81,7 @@ fun ImportarExtratoScreen(
 
     LaunchedEffect(atual) {
         if (atual is EstadoImportacao.Concluido) {
-            mensagem("${atual.quantidade} lançamentos importados")
+            mensagem(if (atual.quantidade == 1) "1 lançamento importado" else "${atual.quantidade} lançamentos importados")
             aoVoltar()
         }
     }
@@ -134,7 +134,7 @@ private fun Revisao(revisao: EstadoImportacao.Revisao, viewModel: ImportarExtrat
     Column(modifier = Modifier.fillMaxSize()) {
         if (revisao.linhasIgnoradas > 0) {
             Text(
-                "Linhas ignoradas: formato inválido ou repetida",
+                "Linhas ignoradas: formato inválido ou identificador repetido",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.cores.alerta,
                 modifier = Modifier.padding(bottom = 8.dp)
@@ -180,6 +180,9 @@ private fun Revisao(revisao: EstadoImportacao.Revisao, viewModel: ImportarExtrat
                 cor = RoxoHero,
                 modifier = Modifier.fillMaxWidth()
             )
+            if (revisao.recalculando) {
+                CircularProgressIndicator(color = RoxoHero, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            }
         }
     }
 
@@ -187,7 +190,7 @@ private fun Revisao(revisao: EstadoImportacao.Revisao, viewModel: ImportarExtrat
     val aberto = indiceAberto?.let { revisao.itens.getOrNull(it) }
     if (indiceAberto != null && aberto != null) {
         FolhaTodasCategorias(
-            categorias = revisao.categorias.filter { it.tipo == aberto.sugestao.tipo },
+            categorias = revisao.categorias.filter { it.tipo == aberto.sugestao.tipo }.sortedBy { it.nome.lowercase() },
             selecionadaId = aberto.categoriaId,
             aoEscolher = {
                 viewModel.escolherCategoria(indiceAberto, it.id)

@@ -14,9 +14,12 @@ import com.example.financacelular.importacao.Aviso
 import com.example.financacelular.importacao.ModeloFalso
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -162,6 +165,50 @@ class ImportarExtratoViewModelTest {
             vm.estado.first { it is EstadoImportacao.Revisao && it.itens[1].sugestao.aviso != Aviso.MINHA_CONTA } as EstadoImportacao.Revisao
         }
         assertTrue(r2.itens[1].marcado)
+    }
+
+    /** Main só avança quando o teste manda: a retomada do recálculo fica pendente e as edições chegam "durante" ele. */
+    private val agendador = TestCoroutineScheduler()
+
+    private fun retomarNaMainSoSobDemanda() = Dispatchers.setMain(StandardTestDispatcher(agendador))
+
+    private suspend fun ImportarExtratoViewModel.aposRecalculo(): EstadoImportacao.Revisao = withTimeout(20_000) {
+        while ((estado.value as? EstadoImportacao.Revisao)?.recalculando != false) {
+            agendador.advanceUntilIdle()
+            delay(10)
+        }
+        estado.value as EstadoImportacao.Revisao
+    }
+
+    @Test fun salvarIgnoradoDuranteRecalculo() = runBlocking {
+        val vm = viewModel(arquivo(csv))
+        vm.revisao()
+        retomarNaMainSoSobDemanda()
+        vm.marcarMinhaConta(1, true)
+        assertTrue((vm.estado.value as EstadoImportacao.Revisao).recalculando)
+        assertFalse((vm.estado.value as EstadoImportacao.Revisao).podeSalvar)
+        vm.salvar()
+        val r = vm.aposRecalculo()
+        assertTrue(vm.estado.value is EstadoImportacao.Revisao)
+        assertEquals(0, repo.listarTransacoes().first().size)
+        assertEquals(Aviso.MINHA_CONTA, r.itens[1].sugestao.aviso)
+        assertFalse(r.itens[1].marcado)
+        assertTrue(r.podeSalvar)
+    }
+
+    @Test fun edicaoDuranteRecalculoIgnorada() = runBlocking {
+        val vm = viewModel(arquivo(csv))
+        vm.revisao()
+        retomarNaMainSoSobDemanda()
+        vm.marcarMinhaConta(1, true)
+        vm.alternar(0)
+        vm.escolherCategoria(0, outros)
+        vm.marcarMinhaConta(1, false)
+        val r = vm.aposRecalculo()
+        assertTrue(r.itens[0].marcado)
+        assertEquals(alimentacao, r.itens[0].categoriaId)
+        assertFalse(r.itens[0].categoriaAlterada)
+        assertEquals(Aviso.MINHA_CONTA, r.itens[1].sugestao.aviso)
     }
 
     @Test fun identificadorRepetidoNaoQuebraEContaIgnorada() = runBlocking {

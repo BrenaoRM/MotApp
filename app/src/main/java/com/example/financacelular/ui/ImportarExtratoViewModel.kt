@@ -43,12 +43,14 @@ sealed interface EstadoImportacao {
         val mensagemDeErro: String? = null,
         /** Linhas do arquivo que não entraram: formato inválido ou identificador repetido. */
         val linhasIgnoradas: Int = 0,
+        /** "É minha conta" está recalculando as sugestões: edições e gravação ficam bloqueadas. */
+        val recalculando: Boolean = false,
     ) : EstadoImportacao {
         val selecionadas: Int get() = itens.count { it.marcado }
 
         /** Há algo marcado, não está gravando e toda linha marcada tem categoria. */
         val podeSalvar: Boolean
-            get() = selecionadas > 0 && !salvando && itens.all { !it.marcado || it.categoriaId != null }
+            get() = selecionadas > 0 && !salvando && !recalculando && itens.all { !it.marcado || it.categoriaId != null }
     }
     data class Concluido(val quantidade: Int) : EstadoImportacao
 }
@@ -92,7 +94,7 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
                     getApplication<Application>().contentResolver.openInputStream(uri)?.use { lerComLimite(it) }
                         ?: throw IllegalStateException("Arquivo ilegível")
                 }
-                val itens = withContext(Dispatchers.Default) {
+                val sugestoes = withContext(Dispatchers.Default) {
                     val leitura = LeitorDeExtrato.ler(bytes)
                     val modelo = modeloFornecido?.invoke() ?: ModeloDeExtrato.doAsset(getApplication())
                     val novoImportador = ImportadorDeExtrato(modelo)
@@ -104,14 +106,15 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
                     importador = novoImportador
                     linhas = unicas
                     contexto = novoContexto
-                    montar(novoImportador.sugerir(unicas, novoContexto))
+                    novoImportador.sugerir(unicas, novoContexto)
                 }
-                _estado.value = EstadoImportacao.Revisao(itens, contexto!!.categorias, salvando = false, linhasIgnoradas = ignoradas)
+                _estado.value = EstadoImportacao.Revisao(montar(sugestoes), contexto!!.categorias, salvando = false, linhasIgnoradas = ignoradas)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: FormatoInvalido) {
                 _estado.value = EstadoImportacao.Erro("Este arquivo não parece um extrato do Nubank (CSV)")
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Inclui falhas de inicialização (regex/modelo): mostra mensagem em vez de derrubar o app.
                 _estado.value = EstadoImportacao.Erro("Não foi possível ler o arquivo")
             }
         }
@@ -131,12 +134,14 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
 
     private fun atualizarItem(indice: Int, f: (ItemDeRevisao) -> ItemDeRevisao) {
         val r = revisao() ?: return
-        if (r.salvando || indice !in r.itens.indices) return
+        if (r.salvando || r.recalculando || indice !in r.itens.indices) return
         _estado.value = r.copy(itens = r.itens.mapIndexed { i, it -> if (i == indice) f(it) else it })
     }
 
     fun alternar(indice: Int) {
-        val item = revisao()?.itens?.getOrNull(indice) ?: return
+        val r = revisao() ?: return
+        if (r.salvando || r.recalculando) return
+        val item = r.itens.getOrNull(indice) ?: return
         if (item.sugestao.bloqueada) return
         val novo = !item.marcado
         marcacoes[item.sugestao.linha.identificador] = novo
@@ -144,7 +149,9 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
     }
 
     fun escolherCategoria(indice: Int, categoriaId: Long) {
-        val item = revisao()?.itens?.getOrNull(indice) ?: return
+        val r = revisao() ?: return
+        if (r.salvando || r.recalculando) return
+        val item = r.itens.getOrNull(indice) ?: return
         categoriasEscolhidas[item.sugestao.linha.identificador] = categoriaId
         atualizarItem(indice) { it.copy(categoriaId = categoriaId, categoriaAlterada = true) }
     }
@@ -152,26 +159,28 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
     /** Grava (ou desfaz) "é minha conta" para a contraparte da linha e recalcula as sugestões mantendo as edições. */
     fun marcarMinhaConta(indice: Int, propria: Boolean) {
         val r = revisao() ?: return
-        if (r.salvando) return
+        if (r.salvando || r.recalculando) return
         val nome = r.itens.getOrNull(indice)?.sugestao?.estabelecimento ?: return
         val chave = chaveDoEstabelecimento(nome)
+        // A regra nova vale para todas as linhas da contraparte: some a marcação manual delas.
+        r.itens.filter { it.sugestao.estabelecimento?.let(::chaveDoEstabelecimento) == chave }
+            .forEach { marcacoes.remove(it.sugestao.linha.identificador) }
+        _estado.value = r.copy(recalculando = true, mensagemDeErro = null)
         viewModelScope.launch {
             try {
-                // A regra nova vale para todas as linhas da contraparte: some a marcação manual delas.
-                r.itens.filter { it.sugestao.estabelecimento?.let(::chaveDoEstabelecimento) == chave }
-                    .forEach { marcacoes.remove(it.sugestao.linha.identificador) }
-                val itens = withContext(Dispatchers.Default) {
+                // Só o cálculo das sugestões roda fora da Main; os mapas de edição são lidos na Main.
+                val (novoContexto, sugestoes) = withContext(Dispatchers.Default) {
                     repo.marcarContaPropria(chave, propria)
-                    val novoContexto = repo.contextoDeImportacao()
-                    contexto = novoContexto
-                    montar(importador!!.sugerir(linhas, novoContexto))
+                    val c = repo.contextoDeImportacao()
+                    c to importador!!.sugerir(linhas, c)
                 }
+                contexto = novoContexto
                 val atual = revisao() ?: return@launch
-                _estado.value = atual.copy(itens = itens, categorias = contexto!!.categorias)
+                _estado.value = atual.copy(itens = montar(sugestoes), categorias = novoContexto.categorias, recalculando = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                revisao()?.let { _estado.value = it.copy(mensagemDeErro = "Não foi possível salvar a escolha") }
+                revisao()?.let { _estado.value = it.copy(recalculando = false, mensagemDeErro = "Não foi possível salvar a escolha") }
             }
         }
     }
