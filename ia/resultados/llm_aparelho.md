@@ -191,3 +191,15 @@ S20 FE, `MotorLlmTest#medicao` (as mesmas 5 perguntas), contexto 2.048, KV q8_0 
 | Contexto 4096, pesos reorganizados | 3712 + 384 | 1.693 MB | 1.338 MB | 29,8 | 42,2 °C |
 
 Conclusões: reorganizar dobra a velocidade e custa cerca de 1,2 GB de memória própria (o total residente muda só 260 MB, porque sem reorganizar o arquivo mapeado ocupa o lugar e pode ser descartado pelo sistema): manter ligado. Contexto 4096 custa cerca de 110 MB a mais; a diferença de velocidade inclui o aquecimento do aparelho: ficar em 2048 enquanto a conversa couber.
+
+## S25 FE: 2B x 4B (2026-11-29, `llama-bench` fora do app)
+SM-S731B (Exynos 2400, 8 GB), 4 threads, CPU, KV q8_0, flash attention, mmap. **Condições ruins:** bateria de 14% caindo a 10% (carga lenta pelo cabo do PC), 36,5 a 43,5 °C, 2,4 a 3,4 GB de RAM livre, uma rodada de cada, em sequência.
+
+| Modelo | Leitura (pp600) | Escrita (tg150) | pp1664+tg384 | Pico residente | Pico próprio | Menor RAM livre |
+|---|---|---|---|---|---|---|
+| 2B `Q4_K_M` (base) | 88,7 tok/s | 23,8 tok/s | 33,1 tok/s | 2558 MB | 1340 MB | 1758 MB |
+| 4B `Q4_K_M` | 11,7 | 2,4 | 14,6 | 3020 MB | 2766 MB | 915 MB |
+| 4B `Q4_K_M` sem reorganizar | não terminou em 9 min | | | | | |
+| 4B `Q4_0` | 22,4 | 6,5 | 14,1 | 3248 MB | 2564 MB | 974 MB |
+
+Os números não são consistentes entre as colunas (o conjunto do 4B `Q4_K_M` saiu mais rápido que as partes), sinal de aquecimento, paginação e bateria baixa. **Medir de novo** com o aparelho frio e acima de 60% de bateria antes de decidir o 4B.
