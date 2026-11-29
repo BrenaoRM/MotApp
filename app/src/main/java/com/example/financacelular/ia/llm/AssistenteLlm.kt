@@ -38,6 +38,9 @@ data class DadosDaConversa(
     val hoje: LocalDate,
 )
 
+/** Uma pergunta e o que foi mostrado como resposta. [planoJson] nulo = o modelo não planejou esta troca. */
+data class Troca(val pergunta: String, val resposta: String, val planoJson: String?, val fatos: List<Fato>)
+
 sealed interface EventoResposta {
     /** Já verificada; a tela acrescenta. */
     data class Frase(val texto: String) : EventoResposta
@@ -65,7 +68,13 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
         data object Terminou : Interno
     }
 
-    fun responder(pergunta: String, historico: List<Pair<String, String>>, dados: DadosDaConversa): Flow<EventoResposta> = flow {
+    fun responder(
+        pergunta: String,
+        historico: List<Pair<String, String>>,
+        dados: DadosDaConversa,
+        /** Os números que o app calculou para esta pergunta, antes da primeira frase. */
+        aoCalcular: (List<Fato>) -> Unit = {},
+    ): Flow<EventoResposta> = flow {
         coroutineScope {
             val canal = Channel<Interno>(Channel.UNLIMITED)
             val geracao = launch {
@@ -89,6 +98,7 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                 when (m) {
                     is Interno.Plano -> {
                         plano = m
+                        aoCalcular(m.fatos)
                         if (m.chamadas.isEmpty()) break@leitura
                     }
                     is Interno.Pedaco -> {

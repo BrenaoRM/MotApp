@@ -7,6 +7,8 @@ import com.example.financacelular.ia.Perguntas
 import com.example.financacelular.ia.llm.AssistenteLlm
 import com.example.financacelular.ia.llm.DadosDaConversa
 import com.example.financacelular.ia.llm.EventoResposta
+import com.example.financacelular.ia.llm.Fato
+import com.example.financacelular.ia.llm.Troca
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +21,8 @@ import kotlin.coroutines.CoroutineContext
 /**
  * Conversa da aba Assistente. Com a IA avançada pronta, as frases verificadas do [AssistenteLlm] vão sendo anexadas à mesma
  * mensagem de resposta; sem ela (ou se falhar antes de mostrar algo), responde o [sistemaAtual]. Só uma pergunta por vez.
- * O histórico (pergunta, plano) das 2 últimas trocas fica só em memória.
+ * O histórico (pergunta, plano) das 2 últimas trocas, que o modelo do contrato atual recebe, e a [Troca] completa das
+ * 4 últimas ficam só em memória.
  */
 class ConversaDoAssistente(
     private val scope: CoroutineScope,
@@ -40,7 +43,12 @@ class ConversaDoAssistente(
     /** Gasto pedido sem valor: a próxima mensagem pode completá-lo. */
     private var gastoPendente: GastoPedido? = null
 
+    /** Conversa recente com respostas e números, para a IA que conversa (etapa 3); o modelo atual ainda não a recebe. */
+    private val memoria = ArrayList<Troca>()
+
     internal fun historicoParaTeste(): List<Pair<String, String>> = historico.toList()
+
+    internal fun memoriaParaTeste(): List<Troca> = memoria.toList()
 
     fun perguntar(texto: String) {
         val pergunta = texto.trim()
@@ -49,7 +57,9 @@ class ConversaDoAssistente(
         _pensando.value = true
         scope.launch {
             try {
-                responder(pergunta)
+                var fatos = emptyList<Fato>()
+                val fim = responder(pergunta) { fatos = it }
+                lembrar(pergunta, fim?.planoJson, fatos)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -68,7 +78,15 @@ class ConversaDoAssistente(
         return true
     }
 
-    private suspend fun responder(pergunta: String) {
+    /** [planoJson] nulo = a resposta veio de outro caminho ou o modelo parou no meio. */
+    private fun lembrar(pergunta: String, planoJson: String?, fatos: List<Fato>) {
+        val resposta = _conversa.value.lastOrNull()?.takeUnless { it.deUsuario } ?: return
+        memoria += Troca(pergunta, resposta.texto, planoJson, fatos)
+        while (memoria.size > TROCAS_NA_MEMORIA) memoria.removeAt(0)
+    }
+
+    /** Devolve como o modelo terminou a resposta, se foi ele quem respondeu até o fim. */
+    private suspend fun responder(pergunta: String, aoCalcular: (List<Fato>) -> Unit): EventoResposta.Fim? {
         // Vale só para a mensagem seguinte ao pedido
         val pendente = gastoPendente
         gastoPendente = null
@@ -83,20 +101,22 @@ class ConversaDoAssistente(
         if (atalho != null && !atalho.recusa) {
             gastoPendente = atalho.gasto?.takeIf { it.valorCentavos == null }
             _conversa.value = _conversa.value + Mensagem(false, atalho.texto, atalho.gasto)
-            return
+            return null
         }
         var mostrou = false
+        var fim: EventoResposta.Fim? = null
         try {
             val assistente = llm()
             val d = dados()
             if (assistente != null && d != null) {
-                assistente.responder(pergunta, historico.toList(), d).flowOn(contexto).collect { evento ->
+                assistente.responder(pergunta, historico.toList(), d, aoCalcular).flowOn(contexto).collect { evento ->
                     when (evento) {
                         is EventoResposta.Frase -> {
                             colocar(evento.texto, anexar = mostrou)
                             mostrou = true
                         }
                         is EventoResposta.Fim -> if (mostrou) {
+                            fim = evento
                             historico += pergunta to evento.planoJson
                             while (historico.size > 2) historico.removeAt(0)
                             _sugestoes.value = evento.sugestoes
@@ -110,14 +130,15 @@ class ConversaDoAssistente(
         } catch (e: Throwable) {
             // Exception ou Error (UnsatisfiedLinkError, OutOfMemoryError, E/S): o que já saiu fica; senão responde o sistema atual
         }
-        if (mostrou) return
+        if (mostrou) return fim
         if (atalho != null) {
             colocar(atalho.texto, anexar = false)
-            return
+            return null
         }
         val (texto, sugestoes) = sistemaAtual(pergunta)
         colocar(texto, anexar = false)
         _sugestoes.value = sugestoes
+        return null
     }
 
     /** [anexar] = a resposta desta pergunta já existe (é a última mensagem): a frase entra no fim dela. */
@@ -125,5 +146,9 @@ class ConversaDoAssistente(
         val lista = _conversa.value
         _conversa.value =
             if (anexar) lista.dropLast(1) + Mensagem(false, lista.last().texto + " " + texto) else lista + Mensagem(false, texto)
+    }
+
+    private companion object {
+        const val TROCAS_NA_MEMORIA = 4
     }
 }

@@ -176,6 +176,41 @@ class ConversaDoAssistenteTest {
     }
 
     @Test
+    fun `a memoria guarda pergunta, resposta mostrada, plano e numeros`() = runTest {
+        val c = conversa(backgroundScope, MotorFalso(plano, "$fraseTotal $fraseAlimentacao"))
+        c.perguntar("quanto gastei?")
+        aguardar(c)
+        val troca = c.memoriaParaTeste().single()
+        assertEquals("quanto gastei?", troca.pergunta)
+        assertEquals(c.conversa.value.last().texto, troca.resposta)
+        assertEquals(plano, troca.planoJson)
+        assertEquals(2, troca.fatos.size)
+    }
+
+    @Test
+    fun `resposta sem o modelo tambem fica na memoria`() = runTest {
+        val c = conversa(backgroundScope, null)
+        c.perguntar("oi")
+        aguardar(c)
+        val troca = c.memoriaParaTeste().single()
+        assertEquals(c.conversa.value.last().texto, troca.resposta)
+        assertNull(troca.planoJson)
+        assertEquals(0, troca.fatos.size)
+        // o contrato atual so recebe as trocas que o modelo planejou
+        assertEquals(0, c.historicoParaTeste().size)
+    }
+
+    @Test
+    fun `a memoria guarda as 4 ultimas trocas`() = runTest {
+        val c = conversa(backgroundScope, MotorFalso(plano, fraseTotal))
+        repeat(6) {
+            c.perguntar("pergunta $it")
+            aguardar(c)
+        }
+        assertEquals((2..5).map { "pergunta $it" }, c.memoriaParaTeste().map { it.pergunta })
+    }
+
+    @Test
     fun `o historico guarda so as 2 ultimas trocas`() = runTest {
         val c = conversa(backgroundScope, MotorFalso(plano, fraseTotal))
         repeat(3) {
