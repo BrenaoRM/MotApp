@@ -24,7 +24,8 @@ enum class FormaPagamento { DINHEIRO, DEBITO, CARTAO_CREDITO }
         Index("data"),
         Index("categoriaId"),
         Index("cartaoId"),
-        Index("recorrenteId")
+        Index("recorrenteId"),
+        Index("identificadorExterno")
     ]
 )
 data class Transacao(
@@ -46,7 +47,9 @@ data class Transacao(
     // Dia em que a compra parcelada foi feita (cada parcela fica na data do vencimento); null nas antigas e nas avulsas
     val dataCompra: LocalDate? = null,
     // Se este lançamento é o pagamento de uma fatura: o cartão dela (o mês é [anoMes]). Null nos demais.
-    val pagaFaturaDoCartaoId: Long? = null
+    val pagaFaturaDoCartaoId: Long? = null,
+    // Identificador do lançamento no extrato importado (evita importar duas vezes); null nos demais
+    val identificadorExterno: String? = null
 ) {
     val valor: Double get() = centavosEmReais(valorCentavos)
 }

@@ -13,6 +13,7 @@ Projeto acadêmico: a IA Financeira é o trabalho de SIN 323 (Inteligência Arti
 - Calendário e agenda, com integração ao Google Calendar.
 - Detecção de transações a partir de notificações dos bancos: um popup pré-preenche a Nova Transação. O texto da notificação não é gravado.
 - Backup no Google Drive (AppData), manual e automático, com restauração.
+- Importação de extrato em CSV (Configurações → Importar lançamentos): categorias sugeridas no aparelho, com revisão antes de salvar e avisos de duplicatas.
 - Bloqueio do app por biometria.
 - Atualização do app pelos APKs do GitHub Releases.
 - **Assistente (IA Financeira, offline):** sugere a categoria enquanto você digita a descrição, aponta gastos fora do padrão, dá recomendações e responde perguntas sobre os próprios lançamentos.
@@ -25,7 +26,7 @@ Projeto acadêmico: a IA Financeira é o trabalho de SIN 323 (Inteligência Arti
 | Kotlin / KSP | 2.2.10 / 2.2.10-2.0.2 |
 | Android Gradle Plugin / Gradle | 9.3.2 / 9.5.0 |
 | Jetpack Compose (BOM) + Material 3 | 2026.02.01 |
-| Room | 2.8.5, schema versão 17 (`app/schemas/`) |
+| Room | 2.8.5, schema versão 18 (`app/schemas/`) |
 | Navigation Compose / WorkManager | 2.9.8 / 2.9.0 |
 | ONNX Runtime Android | 1.31.0 |
 | minSdk / targetSdk / compileSdk | 26 / 36 / 37 |
