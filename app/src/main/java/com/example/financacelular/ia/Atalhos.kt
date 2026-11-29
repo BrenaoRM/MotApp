@@ -20,7 +20,8 @@ data class GastoPedido(
     val categoriaId: Long? = null,
 )
 
-data class RespostaDeAtalho(val texto: String, val gasto: GastoPedido? = null)
+/** [recusa] = a regra não reconheceu o assunto: só vale como resposta se a IA avançada não puder responder. */
+data class RespostaDeAtalho(val texto: String, val gasto: GastoPedido? = null, val recusa: Boolean = false)
 
 /**
  * Pedidos respondidos por regra fixa, antes de qualquer modelo: cumprimento, registrar gasto, porcentagem da renda,
@@ -50,6 +51,9 @@ object Atalhos {
             "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|quanto|cort|" +
             "reduz|aument|diminu|pix|boleto|debito|credito|aluguel|mercado|comida|aliment|transporte|lazer|saude)",
     )
+    /** Pergunta de compra ou com valor em dinheiro, mesmo sem palavra de finanças. */
+    private val COMPRA = Regex("\\b(posso|da pra|consigo|vale a pena|comprar|pedir)\\b")
+    private val DINHEIRO = Regex("r\\$\\s*\\d|\\d\\s*(reais|real|contos?)\\b")
     private const val SO_FINANCAS =
         "Só consigo ajudar com as suas finanças: gastos, ganhos, orçamento e como economizar."
 
@@ -94,14 +98,20 @@ object Atalhos {
             (PORCENTAGEM.containsMatchIn(t) || '%' in t) && SOBRE_A_RENDA.containsMatchIn(t) ->
                 totais().let { (mes, renda, gasto) -> porcentagem(mes, renda, gasto) }
             // Continuações curtas ("e com Lazer?") seguem para o assistente, que tem o histórico
-            SOBRE_FINANCAS.containsMatchIn(t) || AssistenteLlm.ehContinuacao(texto) || citaCategoria(t, categorias) -> null
-            else -> RespostaDeAtalho(SO_FINANCAS)
+            SOBRE_FINANCAS.containsMatchIn(t) || COMPRA.containsMatchIn(t) || DINHEIRO.containsMatchIn(texto.lowercase(Locale.ROOT)) ||
+                AssistenteLlm.ehContinuacao(texto) || citaCategoria(t, categorias) || citaLancamento(t, transacoes) -> null
+            else -> RespostaDeAtalho(SO_FINANCAS, recusa = true)
         }
     }
 
-    private fun citaCategoria(t: String, categorias: List<Categoria>): Boolean = categorias.any { c ->
-        val nome = NormalizacaoTexto.semAcento(c.nome.lowercase(Locale.ROOT)).replace(Regex("[^a-z0-9]+"), " ").trim()
-        nome.isNotEmpty() && " $nome " in " $t "
+    private fun citaCategoria(t: String, categorias: List<Categoria>): Boolean = categorias.any { citaNome(t, it.nome) }
+
+    private fun citaLancamento(t: String, transacoes: List<Transacao>): Boolean =
+        transacoes.asSequence().mapNotNull { it.descricao }.distinct().any { it.length >= 3 && citaNome(t, it) }
+
+    private fun citaNome(t: String, original: String): Boolean {
+        val nome = NormalizacaoTexto.semAcento(original.lowercase(Locale.ROOT)).replace(Regex("[^a-z0-9]+"), " ").trim()
+        return nome.isNotEmpty() && " $nome " in " $t "
     }
 
     /** Com centavos: é o valor que a pessoa vai confirmar. */

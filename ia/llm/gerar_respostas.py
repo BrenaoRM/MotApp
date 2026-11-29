@@ -38,7 +38,9 @@ _EXTENSO = re.compile(
 EXTRA_PROFESSOR = " Não repita a pergunta. Escreva só a resposta, sem listas e sem markdown."
 EXTRA_SEM_ECONOMIA = " Escreva uma frase por fato, só dizendo o que o fato diz."
 _CONSELHO = re.compile(r"conselho|considere|recomend|(revise|reduza|evite|mantenha|controle|tente|procure|aproveite)", re.IGNORECASE)
-_META = re.compile(r"fato de economia|n[aã]o h[aá] (outros|mais|fatos|categorias|gastos)|n[aã]o foram? (mencionad|citad)|mencionad[oa]s? nos fatos",
+# A resposta fala com a pessoa ("você gastou"), nunca como se fosse ela
+_PRIMEIRA_PESSOA = re.compile(r"\b(gastei|recebi|paguei|comprei|economizei|meus?|minhas?)\b", re.IGNORECASE)
+_META = re.compile(r"\bfatos?\b|fato de economia|n[aã]o h[aá] (outros|mais|fatos|categorias|gastos)|n[aã]o foram? (mencionad|citad)|mencionad[oa]s? nos fatos",
                    re.IGNORECASE)
 
 
@@ -71,29 +73,20 @@ def separar_fatos(fatos):
     return [f for f in fatos if f["itens"]], [f for f in fatos if not f["itens"]]
 
 
-def pergunta_do_fato(fato, rnd, nome_da_ferramenta):
-    """Pergunta escrita à mão (formas de gerar_planos) sobre um fato: período do fato, categoria do primeiro rótulo."""
-    nome = nome_da_ferramenta[fato["ferramenta"]]
-    periodo = fato["periodo"]
-    rotulos = [i["rotulo"] for i in fato["itens"] if i["rotulo"]]
-    com_categoria = nome in ("gasto_categoria", "maior_gasto", "orcamento_restante", "media_mensal") and bool(rotulos) \
-        and (nome == "gasto_categoria" or rnd.random() < 0.5)
-    forma = rnd.choice(gp.FORMAS[gp._chave_forma(nome, com_categoria)])
-    mes = "em " + periodo if periodo else rnd.choice(gp.MESES_ATUAL)
-    categoria = rotulos[0] if rotulos else "isso"
-    texto = forma.replace("{m}", mes if gp.USA_MES[nome] else "").replace("{c}", categoria)
-    return re.sub(r"\s+", " ", texto).strip()
+def pergunta_do_fato(fato, rnd):
+    """Pergunta escrita à mão (moldes de gerar_planos) para a chamada que gerou o fato."""
+    return gp.texto_da_chamada(fato["chamada"], rnd, categorias_literais=True)
 
 
-def montar_caso(i, com_itens, sem_itens, nome_da_ferramenta):
+def montar_caso(i, com_itens, sem_itens):
     """(pergunta, fatos, deterministico). id % 10 == 0: um fato sem itens, resposta = a frase do fato."""
     rnd = random.Random(5000 + i)
     if i % SEM_ITENS_A_CADA == 0:
         fato = rnd.choice(sem_itens)
-        return pergunta_do_fato(fato, rnd, nome_da_ferramenta), [fato], True
-    n = rnd.choices([1, 2, 3, 4], [0.4, 0.35, 0.18, 0.07])[0]
+        return pergunta_do_fato(fato, rnd), [fato], True
+    n = rnd.choices([1, 2, 3, 4], [0.5, 0.32, 0.13, 0.05])[0]
     escolhidos = rnd.sample(com_itens, n)
-    pergunta = gp._juntar([pergunta_do_fato(f, rnd, nome_da_ferramenta) for f in escolhidos], rnd)
+    pergunta = gp._juntar([pergunta_do_fato(f, rnd) for f in escolhidos], rnd)
     return pergunta, escolhidos, False
 
 
@@ -108,6 +101,8 @@ def avaliar_resposta(resposta, fatos):
         return "formato"
     if tem_valor_por_extenso(resposta):
         return "extenso"
+    if _PRIMEIRA_PESSOA.search(resposta):
+        return "pessoa"
     if _META.search(resposta) or (_CONSELHO.search(resposta) and not _tem_economia(fatos)):
         return "meta"
     lista = verificador.frases(resposta)
@@ -155,7 +150,6 @@ def gerar(limite, saida_dir, workers=4, fatos_arquivo=FATOS, log=print):
     treino, valid, feito = (saida_dir / "resposta_treino.jsonl", saida_dir / "resposta_valid.jsonl", saida_dir / "resposta.feito")
     fatos, pulados = carregar_fatos(fatos_arquivo)
     com_itens, sem_itens = separar_fatos(fatos)
-    nome_da_ferramenta = {f["intencao"]: f["nome"] for f in contrato.carregar()["ferramentas"]}
     guarda = gp.Guarda()
     # feito: uma linha JSON por tentativa e, ao fim de cada bloco, "B proximo linhas_treino linhas_valid"
     tentativas, ultimo = {}, None
@@ -198,7 +192,7 @@ def gerar(limite, saida_dir, workers=4, fatos_arquivo=FATOS, log=print):
             ids = list(range(proximo, proximo + 32))
             casos, motivo_previo = [], {}
             for i in ids:
-                pergunta, escolhidos, det = montar_caso(i, com_itens, sem_itens, nome_da_ferramenta)
+                pergunta, escolhidos, det = montar_caso(i, com_itens, sem_itens)
                 if not guarda.aceita(pergunta):
                     motivo_previo[i] = "repetida_ou_teste"
                 else:

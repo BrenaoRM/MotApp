@@ -67,26 +67,38 @@ def _meses_ate(mes_atual: str) -> list:
     return saida
 
 
+REGRA_TEXTO = r'''texto ::= "\"" [^"\\\x00-\x1F]{1,30} "\""'''
+REGRA_VALOR = r'''valor ::= [1-9] [0-9]{0,8} ("." [0-9] [0-9])?'''
+
+
+def _opcoes(lista) -> str:
+    return " | ".join(_gbnf('"' + v + '"') for v in lista)
+
+
 def gramatica_plano(mes_atual, categorias) -> str:
-    ferramentas = carregar()["ferramentas"]
+    contrato = carregar()
+    ferramentas, valores = contrato["ferramentas"], contrato["valores"]
     if not categorias:
-        # sem categorias: some quem exige categoria e a cláusula opcional de categoria
-        ferramentas = [dict(f, usa_categoria=False) for f in ferramentas
-                       if not f["categoria_obrigatoria"]]
-    meses = ["atual", "anterior"] + _meses_ate(mes_atual)
+        # sem categorias: some o campo "categoria"
+        ferramentas = [dict(f, campos=[c for c in f["campos"] if c != "categoria"]) for f in ferramentas]
+    meses = _meses_ate(mes_atual)
     regras = ["root ::= " + _gbnf('{"chamadas":[') + " (chamada (" + _gbnf(",")
               + " chamada){0," + str(MAX_CHAMADAS - 1) + "})? " + _gbnf("]}")]
     regras.append("chamada ::= " + " | ".join("c-" + f["nome"].replace("_", "-") for f in ferramentas))
     for f in ferramentas:
         corpo = _gbnf('{"f":"' + f["nome"] + '"')
-        if f["usa_mes"]:
-            corpo += " " + _gbnf(',"mes":') + " mes"
-        if f["usa_categoria"]:
-            parte = _gbnf(',"categoria":') + " categoria"
-            corpo += " " + (parte if f["categoria_obrigatoria"] else "(" + parte + ")?")
+        for campo in f["campos"]:
+            parte = _gbnf(',"' + campo + '":') + " " + ("periodo" if campo == "comparar_com" else campo)
+            corpo += " " + (parte if campo in f["obrigatorios"] else "(" + parte + ")?")
         corpo += " " + _gbnf("}")
         regras.append("c-" + f["nome"].replace("_", "-") + " ::= " + corpo)
-    regras.append("mes ::= " + " | ".join(_gbnf('"' + m + '"') for m in meses))
+    regras.append("mes ::= " + _opcoes(["atual", "anterior"] + meses))
+    regras.append("tipo ::= " + _opcoes(valores["tipo"]))
+    regras.append("periodo ::= " + _opcoes(valores["periodo"] + meses))
+    regras.append("agrupar ::= " + _opcoes(valores["agrupar"]))
+    regras.append("medida ::= " + _opcoes(valores["medida"]))
+    regras.append(REGRA_TEXTO)
+    regras.append(REGRA_VALOR)
     if categorias:
         regras.append("categoria ::= " + " | ".join(
             _gbnf(json.dumps(c, ensure_ascii=False)) for c in categorias))

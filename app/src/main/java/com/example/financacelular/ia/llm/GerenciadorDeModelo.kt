@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -29,13 +30,20 @@ import java.util.concurrent.TimeUnit
 sealed interface EstadoModelo {
     data object Desativado : EstadoModelo
     data class Baixando(val modo: ModoIa, val progresso: Float, val semConexao: Boolean = false) : EstadoModelo
-    data class Pronto(val modo: ModoIa) : EstadoModelo
+    /** [falhou] = a última atualização ou troca de modo não terminou; o modelo [modo] continua valendo. */
+    data class Pronto(val modo: ModoIa, val falhou: Boolean = false) : EstadoModelo
+    /** Há um modelo instalado, mas de um contrato antigo: precisa baixar o novo. */
+    data class Antigo(val modo: ModoIa, val falhou: Boolean = false) : EstadoModelo
     data class Falhou(val modo: ModoIa) : EstadoModelo
 }
+
+/** Caminhos que o motor carrega; muda quando a base ou o adaptador mudam. */
+data class ArquivosProntos(val modelo: String, val adaptador: String?)
 
 object GerenciadorDeModelo {
     internal const val NOME_TRABALHO = "ia_baixar_modelo"
     internal const val CHAVE_MODO = "modo"
+    internal const val CHAVE_MODELO = "modelo"
     internal const val CHAVE_JOB = "job"
     internal const val CHAVE_PROGRESSO = "p"
     private const val TAG_JOB = "job:"
@@ -45,6 +53,9 @@ object GerenciadorDeModelo {
     private const val PREF_VERIFICADOS = "verificados" // SHA-256 dos arquivos que já passaram na conferência
     private const val PREF_FALHOU = "falhou"
     private const val PREF_BAIXANDO = "baixando"
+    private const val PREF_INSTALADO = "instalado" // o modelo instalado por inteiro (JSON)
+    private const val PREF_CONSULTA = "catalogo_consultado"
+    private const val UM_DIA_MS = 24 * 60 * 60 * 1000L
 
     private val _estado = MutableStateFlow<EstadoModelo>(EstadoModelo.Desativado)
     val estado: StateFlow<EstadoModelo> = _estado
@@ -66,7 +77,15 @@ object GerenciadorDeModelo {
     @Synchronized internal fun falhar(context: Context, job: Long, modo: ModoIa) {
         if (!jobVigente(job)) return
         prefs(context).edit().putString(PREF_FALHOU, modo.name).remove(PREF_BAIXANDO).apply()
-        _estado.value = EstadoModelo.Falhou(modo)
+        _estado.value = estadoDoInstalado(context, falhou = true) ?: EstadoModelo.Falhou(modo)
+    }
+
+    /** Pronto ou Antigo conforme o contrato do modelo instalado; null = não há modelo utilizável no disco. */
+    private fun estadoDoInstalado(context: Context, falhou: Boolean = false): EstadoModelo? {
+        val m = modeloInstalado(context) ?: return null
+        if (caminhoVerificado(context, m) == null) return null
+        return if (m.contrato == ModelosIa.CONTRATO_DO_APP) EstadoModelo.Pronto(m.modo, falhou)
+        else EstadoModelo.Antigo(m.modo, falhou)
     }
 
     /**
@@ -105,7 +124,12 @@ object GerenciadorDeModelo {
             }.firstOrNull { jobVigente(it.first) } ?: return
             val novo = reconciliar(_estado.value, modoDaPref(app, PREF_BAIXANDO), trabalho.state, trabalho.progress.getFloat(CHAVE_PROGRESSO, 0f))
                 ?: return
-            if (novo is EstadoModelo.Falhou) falhar(app, job, novo.modo) else _estado.value = novo
+            if (novo is EstadoModelo.Falhou) {
+                // sem download pendente (já tratado), não há o que falhar de novo
+                if (modoDaPref(app, PREF_BAIXANDO) != null) falhar(app, job, novo.modo)
+            } else {
+                _estado.value = novo
+            }
         }
     }
 
@@ -136,14 +160,11 @@ object GerenciadorDeModelo {
             it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED
         }
         val baixando = modoDaPref(app, PREF_BAIXANDO)
-        val falhou = modoDaPref(app, PREF_FALHOU)
-        val modoAtual = modoDaPref(app, PREF_MODO)
+        // download pedido e nenhum trabalho vivo: morreu no caminho
+        val falhou = baixando ?: modoDaPref(app, PREF_FALHOU)
         return when {
             ativo != null && baixando != null -> EstadoModelo.Baixando(baixando, ativo.progress.getFloat(CHAVE_PROGRESSO, 0f))
-            baixando != null -> EstadoModelo.Falhou(baixando) // download pedido e nenhum trabalho vivo: morreu no caminho
-            falhou != null -> EstadoModelo.Falhou(falhou)
-            modoAtual != null && caminhoPronto(app) != null -> EstadoModelo.Pronto(modoAtual)
-            else -> EstadoModelo.Desativado
+            else -> estadoDoInstalado(app, falhou != null) ?: falhou?.let { EstadoModelo.Falhou(it) } ?: EstadoModelo.Desativado
         }
     }
 
@@ -165,20 +186,73 @@ object GerenciadorDeModelo {
     fun modosSuportados(context: Context): List<ModeloDisponivel> {
         val info = ActivityManager.MemoryInfo()
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
-        return filtrarPorRam(ModelosIa.disponiveis, info.totalMem, Build.SUPPORTED_ABIS.contains("arm64-v8a"))
+        return filtrarPorRam(modelosAtuais(context), info.totalMem, Build.SUPPORTED_ABIS.contains("arm64-v8a"))
+    }
+
+    private fun pastaDoCatalogo(context: Context) = File(context.filesDir, "ia/catalogo")
+
+    /** Os modelos que dá para baixar: os do catálogo guardado ou, sem ele, os embutidos no app. */
+    fun modelosAtuais(context: Context): List<ModeloDisponivel> =
+        RepositorioDeCatalogo.guardado(pastaDoCatalogo(context), chavePublica(ModelosIa.CHAVE_DO_CATALOGO), ModelosIa.CONTRATO_DO_APP)
+            ?.modelos ?: ModelosIa.disponiveis
+
+    /** Consulta o catálogo, no máximo uma vez por dia. Bloqueia: chamar fora da thread principal. */
+    fun consultarCatalogo(context: Context, agora: Long = System.currentTimeMillis()) {
+        if (agora - prefs(context).getLong(PREF_CONSULTA, 0L) in 0 until UM_DIA_MS) return
+        val chave = chavePublica(ModelosIa.CHAVE_DO_CATALOGO)
+        if (RepositorioDeCatalogo.baixar(pastaDoCatalogo(context), chave, ModelosIa.CONTRATO_DO_APP) != null) {
+            prefs(context).edit().putLong(PREF_CONSULTA, agora).apply()
+        }
+    }
+
+    /** O modelo do catálogo que substitui o instalado (arquivos diferentes ou contrato antigo); null = está em dia. */
+    fun atualizacaoDisponivel(context: Context): ModeloDisponivel? {
+        val instalado = modeloInstalado(context) ?: return null
+        return escolherAtualizacao(instalado, modosSuportados(context))
+    }
+
+    /** Do mesmo modo ou, se ele deixou de existir (Rápida e Média), o modelo que há. */
+    internal fun escolherAtualizacao(instalado: ModeloDisponivel, disponiveis: List<ModeloDisponivel>): ModeloDisponivel? {
+        val novo = disponiveis.firstOrNull { it.modo == instalado.modo } ?: disponiveis.firstOrNull() ?: return null
+        fun hashes(m: ModeloDisponivel) = m.arquivos.map { it.sha256.lowercase() }
+        return novo.takeIf { hashes(it) != hashes(instalado) }
+    }
+
+    /** Quem instalou antes de existir o registro: o modelo da lista antiga com os mesmos SHA-256 conferidos. */
+    internal fun migrar(modo: ModoIa, verificados: Set<String>): ModeloDisponivel? =
+        ModelosIa.contrato1.firstOrNull { m -> m.modo == modo && m.arquivos.all { it.sha256.lowercase() in verificados } }
+
+    fun modeloInstalado(context: Context): ModeloDisponivel? {
+        val p = prefs(context)
+        p.getString(PREF_INSTALADO, null)?.let { texto ->
+            return runCatching { modeloDeJson(JSONObject(texto)) }.getOrNull()
+        }
+        val modo = modoDaPref(context, PREF_MODO) ?: return null
+        val m = migrar(modo, p.getStringSet(PREF_VERIFICADOS, emptySet()) ?: emptySet()) ?: return null
+        p.edit().putString(PREF_INSTALADO, m.paraJson().toString()).apply()
+        return m
     }
 
     internal fun filtrarPorRam(lista: List<ModeloDisponivel>, ramTotal: Long, arm64: Boolean): List<ModeloDisponivel> =
         if (arm64) lista.filter { ramTotal >= it.ramMinimaBytes } else emptyList()
 
-    /** Agenda o download (trabalho único, REPLACE). O modo anterior só é apagado quando este terminar. */
-    @Synchronized fun ativar(context: Context, modo: ModoIa) {
+    fun ativar(context: Context, modo: ModoIa) {
+        val modelo = modelosAtuais(context).firstOrNull { it.modo == modo }
+        if (modelo != null) ativar(context, modelo)
+    }
+
+    /** Agenda o download (trabalho único, REPLACE). O modelo anterior só é apagado quando este terminar. */
+    @Synchronized fun ativar(context: Context, modelo: ModeloDisponivel) {
+        val modo = modelo.modo
         val job = novoJob()
         jobAtual = job
         prefs(context).edit().remove(PREF_FALHOU).putString(PREF_BAIXANDO, modo.name).apply()
         _estado.value = EstadoModelo.Baixando(modo, 0f)
         val pedido = OneTimeWorkRequestBuilder<BaixarModeloWorker>()
-            .setInputData(workDataOf(CHAVE_MODO to modo.name, CHAVE_JOB to job))
+            // o pedido vai por inteiro: o catálogo pode mudar no meio do download
+            .setInputData(
+                workDataOf(CHAVE_MODO to modo.name, CHAVE_JOB to job, CHAVE_MODELO to modelo.paraJson().toString()),
+            )
             .addTag(TAG_JOB + job)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
@@ -191,8 +265,7 @@ object GerenciadorDeModelo {
         jobAtual = novoJob()
         WorkManager.getInstance(context).cancelUniqueWork(NOME_TRABALHO)
         prefs(context).edit().remove(PREF_FALHOU).remove(PREF_BAIXANDO).apply()
-        val modo = modoDaPref(context, PREF_MODO)
-        _estado.value = if (modo != null && caminhoPronto(context) != null) EstadoModelo.Pronto(modo) else EstadoModelo.Desativado
+        _estado.value = estadoDoInstalado(context) ?: EstadoModelo.Desativado
     }
 
     @Synchronized fun desativar(context: Context) {
@@ -203,10 +276,21 @@ object GerenciadorDeModelo {
         _estado.value = EstadoModelo.Desativado
     }
 
-    /** Primeiro shard do modo ativo, só se o hash de cada arquivo já foi conferido e todos existem com o tamanho certo. */
-    fun caminhoPronto(context: Context): String? {
-        val modo = modoDaPref(context, PREF_MODO) ?: return null
-        val modelo = ModelosIa.disponiveis.firstOrNull { it.modo == modo } ?: return null
+    /** O que o motor carrega do modelo instalado, se for do contrato do app e estiver conferido no disco. */
+    fun arquivosProntos(context: Context): ArquivosProntos? {
+        val modelo = modeloInstalado(context)?.takeIf { it.contrato == ModelosIa.CONTRATO_DO_APP } ?: return null
+        val base = caminhoVerificado(context, modelo) ?: return null
+        val adaptador = modelo.arquivos.firstOrNull { it.adaptador }
+        return ArquivosProntos(base, adaptador?.let { File(pasta(context), nomeNoDisco(it)).absolutePath })
+    }
+
+    fun caminhoPronto(context: Context): String? = arquivosProntos(context)?.modelo
+
+    /** Quanto falta baixar para ter o [modelo]: o que já está no aparelho (a base, numa atualização) não conta. */
+    fun bytesParaBaixar(context: Context, modelo: ModeloDisponivel): Long = bytesRestantes(pasta(context), modelo)
+
+    /** Só se o hash de cada arquivo já foi conferido e todos existem com o tamanho certo. */
+    private fun caminhoVerificado(context: Context, modelo: ModeloDisponivel): String? {
         val verificados = prefs(context).getStringSet(PREF_VERIFICADOS, emptySet()) ?: emptySet()
         if (!modelo.arquivos.all { it.sha256.lowercase() in verificados }) return null
         return caminhoPronto(pasta(context), modelo)
@@ -321,8 +405,9 @@ object GerenciadorDeModelo {
         prefs(context).edit()
             .putString(PREF_MODO, modelo.modo.name)
             .putStringSet(PREF_VERIFICADOS, modelo.arquivos.map { it.sha256.lowercase() }.toSet())
+            .putString(PREF_INSTALADO, modelo.paraJson().toString())
             .remove(PREF_FALHOU).remove(PREF_BAIXANDO).apply()
-        _estado.value = EstadoModelo.Pronto(modelo.modo)
+        _estado.value = estadoDoInstalado(context) ?: EstadoModelo.Falhou(modelo.modo)
     }
 
     internal fun pasta(context: Context) = File(context.filesDir, "ia/llm")

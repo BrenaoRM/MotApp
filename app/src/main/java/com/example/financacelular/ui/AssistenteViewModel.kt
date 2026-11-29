@@ -24,12 +24,12 @@ import com.example.financacelular.ia.Mensagem
 import com.example.financacelular.ia.Pergunta
 import com.example.financacelular.ia.Perguntas
 import com.example.financacelular.ia.RespondedorDePerguntas
+import com.example.financacelular.ia.llm.ArquivosProntos
 import com.example.financacelular.ia.llm.AssistenteLlm
 import com.example.financacelular.ia.llm.ContratoLlm
 import com.example.financacelular.ia.llm.DadosDaConversa
 import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
-import com.example.financacelular.ia.llm.ModelosIa
 import com.example.financacelular.ia.llm.MotorLlm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -167,8 +167,8 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
 
     private val travaDoMotor = Mutex()
     private var motor: MotorLlm? = null
-    private var caminhoDoMotor: String? = null
-    private var caminhoQueFalhou: String? = null
+    private var arquivosDoMotor: ArquivosProntos? = null
+    private var arquivosQueFalharam: ArquivosProntos? = null
     private val contratoLlm by lazy { ContratoLlm.doAsset(getApplication()) }
     private val fechamento = Any()
     @Volatile private var encerrado = false
@@ -190,34 +190,38 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         application.registerComponentCallbacks(aoFaltarMemoria)
         // Desativar, baixar de novo ou trocar de modo dá outra chance ao motor que tinha falhado (ex.: falta de memória passageira)
         viewModelScope.launch {
-            GerenciadorDeModelo.estado.collect { if (it !is EstadoModelo.Pronto) travaDoMotor.withLock { caminhoQueFalhou = null } }
+            GerenciadorDeModelo.estado.collect { if (it !is EstadoModelo.Pronto) travaDoMotor.withLock { arquivosQueFalharam = null } }
+        }
+        // Com a IA avançada em uso, vê se há modelo novo (só baixa o catálogo, no máximo uma vez por dia)
+        viewModelScope.launch(Dispatchers.IO) {
+            if (GerenciadorDeModelo.modeloInstalado(application) != null) GerenciadorDeModelo.consultarCatalogo(application)
         }
     }
 
     private fun liberarMotor() {
         motor?.liberar()
         motor = null
-        caminhoDoMotor = null
+        arquivosDoMotor = null
     }
 
     /** O pipeline do modelo ativo, carregando o motor na primeira pergunta; null = sem modelo pronto ou o motor não abriu. */
     private suspend fun assistenteLlm(): AssistenteLlm? = withContext(Dispatchers.Default) {
         travaDoMotor.withLock {
             val app = getApplication<Application>()
-            val caminho = GerenciadorDeModelo.caminhoPronto(app)
-            if (caminho == null || encerrado) {
+            val arquivos = GerenciadorDeModelo.arquivosProntos(app)
+            if (arquivos == null || encerrado) {
                 liberarMotor()
                 return@withLock null
             }
-            if (caminhoDoMotor != caminho) liberarMotor()
-            if (caminho == caminhoQueFalhou) return@withLock null
+            if (arquivosDoMotor != arquivos) liberarMotor()
+            if (arquivos == arquivosQueFalharam) return@withLock null
             val atual = motor ?: try {
-                MotorLlm.carregar(caminho)
+                MotorLlm.carregar(arquivos.modelo, arquivos.adaptador)
             } catch (e: Throwable) {
                 null // UnsatisfiedLinkError, OutOfMemoryError…: cai no sistema atual
             }
             if (atual == null) {
-                caminhoQueFalhou = caminho
+                arquivosQueFalharam = arquivos
                 return@withLock null
             }
             // Checar e guardar juntos, sob o mesmo lock do onCleared: o motor carregado nunca fica sem dono
@@ -227,9 +231,9 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
                     return@withLock null
                 }
                 motor = atual
-                caminhoDoMotor = caminho
+                arquivosDoMotor = arquivos
             }
-            val modelo = ModelosIa.disponiveis.firstOrNull { GerenciadorDeModelo.caminhoPronto(GerenciadorDeModelo.pasta(app), it) == caminho }
+            val modelo = GerenciadorDeModelo.modeloInstalado(app)
             AssistenteLlm(atual, contratoLlm, modelo?.tempoLimiteMs ?: TEMPO_LIMITE_PADRAO_MS)
         }
     }

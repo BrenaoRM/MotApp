@@ -19,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -44,9 +45,27 @@ class MotorLlmTest {
     fun carregar() {
         val caminho = modelo().absolutePath
         val inicio = System.nanoTime()
-        motor = MotorLlm.carregar(caminho)
+        motor = MotorLlm.carregar(caminho, adaptador(), threads)
         Log.i(MEDICAO, "carga: %.2f s".format((System.nanoTime() - inicio) / 1e9))
         assertNotNull("modelo não abriu", motor)
+    }
+
+    /** Com `motapp-teste-adaptador.gguf` no aparelho, todos os testes rodam com a base + o adaptador. */
+    private fun adaptador(): String? = "motapp-teste-adaptador.gguf"
+        .takeIf { File("/data/local/tmp/$it").exists() }?.let { noAparelho(it).absolutePath }
+
+    /** `-e threads N` (padrão 4, o do app). */
+    private val threads = InstrumentationRegistry.getArguments().getString("threads")?.toInt() ?: 4
+
+    /** Um modelo por vez: dois de 1,3 GB abertos juntos fazem o Android matar o processo num aparelho de 6 GB. */
+    @Test
+    fun adaptadorQueNaoAbreNaoCarregaSoABase(): Unit = runBlocking(Dispatchers.Default) {
+        motor!!.liberar()
+        motor = null
+        delay(3_000)  // o liberar solta o modelo na thread do motor
+        val estragado = File(context.cacheDir, "estragado.gguf").apply { writeText("isto não é um adaptador") }
+        assertNull(MotorLlm.carregar(modelo().absolutePath, adaptador = estragado.absolutePath))
+        assertNull(MotorLlm.carregar(modelo().absolutePath, adaptador = "/data/local/tmp/nao-existe.gguf"))
     }
 
     @After
@@ -172,7 +191,7 @@ class MotorLlmTest {
         }
         val q8 = saidas(motor!!)
         motor!!.liberar()
-        val f16 = MotorLlm.carregar(modelo().absolutePath, kvQuantizado = false)!!
+        val f16 = MotorLlm.carregar(modelo().absolutePath, adaptador(), threads, kvQuantizado = false)!!
         motor = f16
         val referencia = saidas(f16)
         val iguais = q8.indices.count { q8[it] == referencia[it] }
@@ -192,7 +211,7 @@ class MotorLlmTest {
         assumeTrue("sem -e medir", nome != null)
         if (args.getString("kv") == "f16") {
             motor!!.liberar()
-            motor = MotorLlm.carregar(modelo().absolutePath, kvQuantizado = false)
+            motor = MotorLlm.carregar(modelo().absolutePath, adaptador(), threads, kvQuantizado = false)
         }
         val m = motor!!
         val comCache = args.getString("cache") != "nao"
@@ -256,22 +275,24 @@ class MotorLlmTest {
             ?.substringAfter(":")?.trim()?.toDoubleOrNull()?.div(10) ?: Double.NaN
 
     /** O app nem sempre lê /data/local/tmp (SELinux); se não der, o shell copia para o cache do app. */
-    private fun modelo(): File {
-        val origem = File(CAMINHO)
+    private fun noAparelho(nome: String): File {
+        val caminho = "/data/local/tmp/$nome"
+        val origem = File(caminho)
         if (origem.canRead()) return origem
-        val destino = File(context.cacheDir, "motapp-teste.gguf")
-        val tamanho = shell("stat -c %s $CAMINHO").trim().toLongOrNull()
+        val destino = File(context.cacheDir, nome)
+        val tamanho = shell("stat -c %s $caminho").trim().toLongOrNull()
         if (destino.length() != tamanho) {
-            val pfd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cat $CAMINHO")
+            val pfd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cat $caminho")
             ParcelFileDescriptor.AutoCloseInputStream(pfd).use { entrada -> destino.outputStream().use { entrada.copyTo(it, 1 shl 20) } }
         }
         return destino
     }
 
+    private fun modelo(): File = noAparelho("motapp-teste.gguf")
+
     private companion object {
         const val TAG = "MotorLlmTest"
         const val MEDICAO = "MedicaoLlm"
-        const val CAMINHO = "/data/local/tmp/motapp-teste.gguf"
         val PERGUNTAS = listOf(
             "quanto gastei no mercado esse mês?",
             "qual foi meu total do mês passado?",

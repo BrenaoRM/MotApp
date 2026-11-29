@@ -36,6 +36,7 @@ class AtalhosTest {
     fun `assunto fora de financas e recusado`() {
         listOf("qual a capital da frança?", "como se faz um bolo de cenoura", "escreve um poema sobre o mar").forEach {
             assertTrue(it, r(it)!!.texto.startsWith("Só consigo ajudar"))
+            assertTrue(it, r(it)!!.recusa)
         }
     }
 
@@ -106,5 +107,15 @@ class AtalhosTest {
     @Test
     fun `categoria que nao existe fica na descricao`() {
         assertEquals(GastoPedido("Ração categoria pet", 4000), gasto("adiciona ração categoria pet 40 reais"))
+    }
+
+    @Test
+    fun `pergunta de compra valor ou nome lancado segue para o assistente`() {
+        val comNome = dados + Transacao(
+            id = 3, valorCentavos = 2_000, data = hoje, categoriaId = 2, tipo = TipoTransacao.DESPESA, descricao = "Starbucks",
+        )
+        listOf("posso pedir uma pizza?", "dá pra comprar um fone?", "e se for R$ 80?", "fui muito no Starbucks?").forEach {
+            assertNull(it, Atalhos.responder(it, comNome, emptyList(), YearMonth.of(2026, 11), hoje))
+        }
     }
 }
