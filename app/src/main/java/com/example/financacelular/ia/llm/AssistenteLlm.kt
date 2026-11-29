@@ -9,6 +9,7 @@ import com.example.financacelular.data.Transacao
 import com.example.financacelular.data.idDaCategoriaFatura
 import com.example.financacelular.ia.Analises
 import com.example.financacelular.ia.Atipico
+import com.example.financacelular.ia.Carteira
 import com.example.financacelular.ia.Consulta
 import com.example.financacelular.ia.Consultas
 import com.example.financacelular.ia.Intencao
@@ -173,12 +174,14 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
             val despesas = dados.categorias.filter { it.tipo == TipoTransacao.DESPESA && it.id != faturaId }
             val nomes = despesas.map { it.nome }
             val idsParaNomes = despesas.associate { it.id to it.nome }
+            val cartoes = dados.cartoes.associate { it.id to it.nome }
+            val nomesDosCartoes = cartoes.values.distinct()
             suspend fun planejar(hist: List<Pair<String, String>>): Pair<String, List<Chamada>?> {
                 val j = motor.gerar(
-                    contrato.promptPlano(pergunta, dados.mesAtual, nomes, hist),
-                    contrato.gramaticaPlano(dados.mesAtual, nomes), MAX_TOKENS_PLANO, contrato.prefixoPlano,
+                    contrato.promptPlano(pergunta, dados.mesAtual, nomes, hist, nomesDosCartoes),
+                    contrato.gramaticaPlano(dados.mesAtual, nomes, nomesDosCartoes), MAX_TOKENS_PLANO, contrato.prefixoPlano,
                 ) {}.trim()
-                return j to contrato.lerPlano(j, dados.mesAtual, idsParaNomes)
+                return j to contrato.lerPlano(j, dados.mesAtual, idsParaNomes, cartoes)
             }
             // Só pergunta com cara de continuação recebe o histórico: com ele, o modelo trata qualquer pergunta como
             // continuação e cola fatos da conversa anterior numa pergunta fora do escopo
@@ -212,6 +215,9 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
 
     internal fun executar(c: Chamada, dados: DadosDaConversa): Fato = when (c.ferramenta) {
         "consultar" -> Consultas.consultar(c.consulta ?: Consulta(), dados)
+        "fatura" -> Carteira.fatura(c.mes ?: dados.mesAtual, c.cartaoId, dados)
+        "parcelas" -> Carteira.parcelas(dados)
+        "divergencias" -> Carteira.divergencias(c.mes ?: dados.mesAtual, c.categoriaId, dados)
         "explicar_mudanca" -> Analises.explicarMudanca(c.mes ?: dados.mesAtual, c.categoriaId, dados)
         "posso_gastar" -> Analises.possoGastar(c.valorCentavos ?: 0L, c.categoriaId, dados)
         "projecao_mes" -> Analises.projecaoDoMes(dados)
@@ -229,7 +235,8 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
         private const val MAX_TOKENS_PLANO = 256
 
         /** Respostas em que reescrever muda o sentido dos números: saem com a frase calculada pelo app. */
-        private val FRASE_DO_APP = setOf("posso_gastar", "projecao_mes", "como_economizar")
+        private val FRASE_DO_APP =
+            setOf("posso_gastar", "projecao_mes", "como_economizar", "fatura", "parcelas", "divergencias")
         private const val PLANO_DE_PERGUNTA = "\"f\":\"perguntar\""
         private val PERGUNTAS_DO_APP = mapOf(
             "periodo" to "De qual período você quer saber? Por exemplo: este mês, mês passado ou últimos 3 meses.",

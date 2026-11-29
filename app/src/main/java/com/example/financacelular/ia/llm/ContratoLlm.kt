@@ -1,6 +1,7 @@
 package com.example.financacelular.ia.llm
 
 import android.content.Context
+import com.example.financacelular.data.FormaPagamento
 import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.ia.Agrupamento
 import com.example.financacelular.ia.Consulta
@@ -8,6 +9,7 @@ import com.example.financacelular.ia.Intencao
 import com.example.financacelular.ia.Medida
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.DayOfWeek
 import java.time.YearMonth
 import java.util.Locale
 
@@ -21,6 +23,8 @@ data class Chamada(
     val periodo: String? = null,
     /** O que falta (`perguntar`). */
     val falta: String? = null,
+    /** Cartão pedido em `fatura`. */
+    val cartaoId: Long? = null,
 )
 
 /** Contrato com o LLM local: prompts e gramática idênticos byte a byte aos de `ia/llm/contrato.py`. */
@@ -52,13 +56,17 @@ class ContratoLlm(json: String) {
     val prefixoPlano: String = turno("system", sistemaPlano)
     val prefixoResposta: String = turno("system", sistemaResposta)
 
-    fun promptPlano(pergunta: String, mesAtual: YearMonth, categorias: List<String>, historico: List<Pair<String, String>>): String {
+    fun promptPlano(
+        pergunta: String, mesAtual: YearMonth, categorias: List<String>, historico: List<Pair<String, String>>,
+        cartoes: List<String> = emptyList(),
+    ): String {
         val texto = StringBuilder(prefixoPlano)
         for ((p, plano) in historico.takeLast(2)) {
             texto.append(turno("user", "Pergunta: $p")).append(turno("assistant", plano))
         }
         val usuario = "Mês atual: " + nomeDoMes(mesAtual) + " (" + mesAtual + ")\n" +
             "Categorias: " + categorias.joinToString(", ") + "\n" +
+            (if (cartoes.isEmpty()) "" else "Cartões: " + cartoes.joinToString(", ") + "\n") +
             "Pergunta: " + pergunta
         return texto.append(turno("user", usuario)).append("<|im_start|>assistant\n").toString()
     }
@@ -69,11 +77,10 @@ class ContratoLlm(json: String) {
         return prefixoResposta + turno("user", usuario) + "<|im_start|>assistant\n"
     }
 
-    fun gramaticaPlano(mesAtual: YearMonth, categorias: List<String>): String {
-        // sem categorias: some o campo "categoria"
-        val fs = if (categorias.isNotEmpty()) ferramentas else {
-            ferramentas.map { Ferramenta(it.nome, it.intencao, it.campos - "categoria", it.obrigatorios) }
-        }
+    fun gramaticaPlano(mesAtual: YearMonth, categorias: List<String>, cartoes: List<String> = emptyList()): String {
+        // sem categorias ou sem cartões: o campo some
+        val semCampo = listOfNotNull("categoria".takeIf { categorias.isEmpty() }, "cartao".takeIf { cartoes.isEmpty() })
+        val fs = ferramentas.map { Ferramenta(it.nome, it.intencao, it.campos - semCampo.toSet(), it.obrigatorios) }
         val meses = (0 until MESES_NA_GRAMATICA).map { mesAtual.minusMonths(it.toLong()).toString() }
         fun opcoes(lista: List<String>) = lista.joinToString(" | ") { gbnf("\"" + it + "\"") }
         val regras = ArrayList<String>()
@@ -84,15 +91,21 @@ class ContratoLlm(json: String) {
         for (f in fs) {
             var corpo = gbnf("{\"f\":\"" + f.nome + "\"")
             for (campo in f.campos) {
-                val parte = gbnf(",\"" + campo + "\":") + " " + if (campo == "comparar_com") "periodo" else campo
+                val regra = if (f.nome == "fatura" && campo == "mes") "mes-fatura" else REGRA_DO_CAMPO[campo] ?: campo
+                val parte = gbnf(",\"" + campo + "\":") + " " + regra
                 corpo += " " + if (campo in f.obrigatorios) parte else "($parte)?"
             }
             corpo += " " + gbnf("}")
             regras.add("c-" + f.nome.replace("_", "-") + " ::= " + corpo)
         }
         regras.add("mes ::= " + opcoes(listOf("atual", "anterior") + meses))
+        regras.add("mes-fatura ::= " + gbnf("\"proximo\"") + " | mes")
         regras.add("tipo ::= " + opcoes(valores.getValue("tipo")))
-        regras.add("periodo ::= " + opcoes(valores.getValue("periodo") + meses))
+        val anos = (0 until ANOS_NA_GRAMATICA).map { (mesAtual.year - it).toString() }
+        regras.add("periodo ::= " + opcoes(valores.getValue("periodo") + anos + meses))
+        regras.add("pagamento ::= " + opcoes(valores.getValue("pagamento")))
+        regras.add("dia-semana ::= " + opcoes(valores.getValue("dia_semana")))
+        regras.add(REGRA_DIA)
         regras.add("agrupar ::= " + opcoes(valores.getValue("agrupar")))
         regras.add("medida ::= " + opcoes(valores.getValue("medida")))
         regras.add("falta ::= " + opcoes(valores.getValue("falta")))
@@ -101,40 +114,50 @@ class ContratoLlm(json: String) {
         if (categorias.isNotEmpty()) {
             regras.add("categoria ::= " + categorias.joinToString(" | ") { gbnf(jsonString(it)) })
         }
+        if (cartoes.isNotEmpty()) {
+            regras.add("cartao ::= " + cartoes.joinToString(" | ") { gbnf(jsonString(it)) })
+        }
         return regras.joinToString("\n") + "\n"
     }
 
     /** null = JSON inválido; lista vazia = fora do escopo. Descarta chamada com campo inválido ou obrigatório ausente. */
-    fun lerPlano(json: String, mesAtual: YearMonth, categorias: Map<Long, String>): List<Chamada>? {
+    fun lerPlano(
+        json: String, mesAtual: YearMonth, categorias: Map<Long, String>, cartoes: Map<Long, String> = emptyMap(),
+    ): List<Chamada>? {
         val chamadas: JSONArray = try {
             JSONObject(json).getJSONArray("chamadas")
         } catch (_: Exception) {
             return null
         }
         val porNome = categorias.entries.associate { it.value to it.key }
+        val cartaoPorNome = cartoes.entries.associate { it.value to it.key }
         val lidas = (0 until minOf(chamadas.length(), MAX_CHAMADAS)).mapNotNull { i ->
-            chamadas.optJSONObject(i)?.let { lerChamada(it, mesAtual, porNome) }
+            chamadas.optJSONObject(i)?.let { lerChamada(it, mesAtual, porNome, cartaoPorNome) }
         }
         // perguntar só vale sozinho: com alguma consulta válida, responde a consulta
         val consultas = lidas.filter { it.ferramenta != "perguntar" }
         return consultas.ifEmpty { lidas.take(1) }
     }
 
-    private fun lerChamada(c: JSONObject, mesAtual: YearMonth, porNome: Map<String, Long>): Chamada? {
+    private fun lerChamada(
+        c: JSONObject, mesAtual: YearMonth, porNome: Map<String, Long>, cartaoPorNome: Map<String, Long>,
+    ): Chamada? {
         val f = ferramentas.firstOrNull { it.nome == c.optString("f") } ?: return null
         fun campo(n: String): String? = if (n in f.campos && c.has(n) && !c.isNull(n)) c.get(n).toString() else null
         if (f.obrigatorios.any { campo(it) == null }) return null
         val mes = if ("mes" in f.campos) lerMes(campo("mes") ?: "atual", mesAtual) ?: return null else null
         val categoriaId = campo("categoria")?.let { porNome[it] ?: return null }
-        val centavos = campo("valor")?.let { v ->
-            v.toBigDecimalOrNull()?.movePointRight(2)?.toLong()?.takeIf { it > 0 } ?: return null
+        fun emCentavos(v: String) = v.toBigDecimalOrNull()?.movePointRight(2)?.toLong()?.takeIf { it > 0 }
+        val centavos = campo("valor")?.let { emCentavos(it) ?: return null }
+        val cartaoId = campo("cartao")?.let { cartaoPorNome[it] ?: return null }
+        fun periodo(v: String) = v.takeIf {
+            it in valores.getValue("periodo") || ANO.matches(it) || runCatching { YearMonth.parse(it) }.isSuccess
         }
-        fun periodo(v: String) = v.takeIf { it in valores.getValue("periodo") || runCatching { YearMonth.parse(it) }.isSuccess }
         if (f.nome != "consultar") {
             val quando = if ("periodo" in f.campos) periodo(campo("periodo") ?: "atual") ?: return null else null
             val falta = campo("falta")?.takeIf { it in valores.getValue("falta") }
             if ("falta" in f.campos && falta == null) return null
-            return Chamada(f.nome, mes, categoriaId, valorCentavos = centavos, periodo = quando, falta = falta)
+            return Chamada(f.nome, mes, categoriaId, valorCentavos = centavos, periodo = quando, falta = falta, cartaoId = cartaoId)
         }
         fun opcao(n: String, padrao: String?): Pair<Boolean, String?> {
             val v = campo(n) ?: padrao
@@ -148,6 +171,14 @@ class ContratoLlm(json: String) {
         val comparar = campo("comparar_com")?.let { periodo(it) ?: return null }
         val texto = campo("texto")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 30 }
         if (campo("texto") != null && texto == null) return null
+        fun dia(n: String): Int? = campo(n)?.toIntOrNull()?.takeIf { it in 1..31 }
+        if (listOf("dia", "ate_dia").any { campo(it) != null && dia(it) == null }) return null
+        val diaSemana = campo("dia_semana")?.let { v ->
+            valores.getValue("dia_semana").indexOf(v).takeIf { it >= 0 }?.let { DayOfWeek.of(it + 1) } ?: return null
+        }
+        val pagamento = campo("pagamento")?.let { FORMAS[it] ?: return null }
+        val acima = campo("acima")?.let { emCentavos(it) ?: return null }
+        val abaixo = campo("abaixo")?.let { emCentavos(it) ?: return null }
         val consulta = Consulta(
             tipo = if (tipo == "receita") TipoTransacao.RECEITA else TipoTransacao.DESPESA,
             periodo = quando,
@@ -156,6 +187,13 @@ class ContratoLlm(json: String) {
             agrupar = grupo?.let { Agrupamento.valueOf(it.uppercase(Locale.ROOT)) },
             medida = Medida.valueOf(medida!!.uppercase(Locale.ROOT)),
             compararCom = comparar,
+            dia = dia("dia"),
+            ateDia = dia("ate_dia")?.takeIf { dia("dia") != null },
+            diaSemana = diaSemana,
+            pagamento = pagamento,
+            cartaoId = cartaoId,
+            acimaDe = acima,
+            abaixoDe = abaixo,
         )
         return Chamada(f.nome, null, categoriaId, consulta)
     }
@@ -167,6 +205,7 @@ class ContratoLlm(json: String) {
     private fun lerMes(texto: String, mesAtual: YearMonth): YearMonth? = when (texto) {
         "atual" -> mesAtual
         "anterior" -> mesAtual.minusMonths(1)
+        "proximo" -> mesAtual.plusMonths(1)
         else -> try {
             YearMonth.parse(texto)
         } catch (_: Exception) {
@@ -177,6 +216,15 @@ class ContratoLlm(json: String) {
     companion object {
         private const val MAX_CHAMADAS = 4
         private const val MESES_NA_GRAMATICA = 24
+        private const val ANOS_NA_GRAMATICA = 3
+        private const val REGRA_DIA = "dia ::= \"3\" [0-1] | [1-2] [0-9] | [1-9]"
+        private val ANO = Regex("\\d{4}")
+        private val REGRA_DO_CAMPO = mapOf(
+            "comparar_com" to "periodo", "ate_dia" to "dia", "dia_semana" to "dia-semana", "acima" to "valor", "abaixo" to "valor",
+        )
+        private val FORMAS = mapOf(
+            "debito" to FormaPagamento.DEBITO, "credito" to FormaPagamento.CARTAO_CREDITO, "dinheiro" to FormaPagamento.DINHEIRO,
+        )
         private const val REGRA_TEXTO = "texto ::= \"\\\"\" [^\"\\\\\\x00-\\x1F]{1,30} \"\\\"\""
         private const val REGRA_VALOR = "valor ::= [1-9] [0-9]{0,8} (\".\" [0-9] [0-9])?"
         private val NOMES_DOS_MESES = listOf(

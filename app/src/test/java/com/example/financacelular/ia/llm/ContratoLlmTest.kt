@@ -16,6 +16,7 @@ class ContratoLlmTest {
     private val contrato = ContratoLlm(GoldenIa.asset("llm/contrato.json").readText(Charsets.UTF_8))
     private val nov = YearMonth.of(2026, 11)
     private val categorias = listOf("Alimentação", "Lazer", "Pet \"Rex\"")
+    private val cartoes = listOf("Inter", "Cartão \"da casa\"")
     private val fatos = listOf(
         Fato(
             Intencao.RANKING_CATEGORIAS, "novembro", "Em novembro, Alimentação foi a categoria com mais gastos: R$ 1.200.",
@@ -32,7 +33,7 @@ class ContratoLlmTest {
         val h = listOf("Quanto gastei em Lazer?" to "{\"chamadas\":[{\"f\":\"gasto_categoria\",\"mes\":\"atual\",\"categoria\":\"Lazer\"}]}")
         assertEquals(
             GoldenIa.recurso("llm/prompt_plano.txt"),
-            contrato.promptPlano("Onde gastei mais este mês e no anterior?", nov, categorias, h),
+            contrato.promptPlano("Onde gastei mais este mês e no anterior?", nov, categorias, h, cartoes),
         )
     }
 
@@ -40,7 +41,7 @@ class ContratoLlmTest {
         assertEquals(GoldenIa.recurso("llm/prompt_resposta.txt"), contrato.promptResposta("Onde gastei mais?", fatos))
 
     @Test fun gramaticaGolden() =
-        assertEquals(GoldenIa.recurso("llm/gramatica_plano.gbnf"), contrato.gramaticaPlano(nov, categorias))
+        assertEquals(GoldenIa.recurso("llm/gramatica_plano.gbnf"), contrato.gramaticaPlano(nov, categorias, cartoes))
 
     @Test fun gramaticaSemCategoriasGolden() {
         val g = contrato.gramaticaPlano(nov, emptyList())
@@ -108,7 +109,7 @@ class ContratoLlmTest {
 
     @Test fun intencaoPorFerramenta() {
         assertEquals(Intencao.CONSULTAR, contrato.intencao("consultar"))
-        assertEquals(3, contrato.versao)
+        assertEquals(4, contrato.versao)
         assertEquals("Só consigo falar sobre os seus gastos e receitas.", contrato.textoRecusa)
     }
 }

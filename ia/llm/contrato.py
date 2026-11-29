@@ -13,6 +13,9 @@ NOMES_DOS_MESES = [
 ]
 MAX_CHAMADAS = 4
 MESES_NA_GRAMATICA = 24
+ANOS_NA_GRAMATICA = 3
+REGRA_DIA = r'''dia ::= "3" [0-1] | [1-2] [0-9] | [1-9]'''
+REGRA_DO_CAMPO = {"comparar_com": "periodo", "ate_dia": "dia", "dia_semana": "dia-semana", "acima": "valor", "abaixo": "valor"}
 
 
 def carregar() -> dict:
@@ -28,13 +31,14 @@ def _nome_do_mes(mes: str) -> str:
     return NOMES_DOS_MESES[int(numero) - 1] + " de " + ano
 
 
-def montar_prompt_plano(pergunta, mes_atual, categorias, historico) -> str:
+def montar_prompt_plano(pergunta, mes_atual, categorias, historico, cartoes=()) -> str:
     texto = _turno("system", carregar()["sistema_plano"])
     for p, plano in historico[-2:]:
         texto += _turno("user", "Pergunta: " + p)
         texto += _turno("assistant", plano)
     usuario = ("Mês atual: " + _nome_do_mes(mes_atual) + " (" + mes_atual + ")\n"
                + "Categorias: " + ", ".join(categorias) + "\n"
+               + ("Cartões: " + ", ".join(cartoes) + "\n" if cartoes else "")
                + "Pergunta: " + pergunta)
     return texto + _turno("user", usuario) + "<|im_start|>assistant\n"
 
@@ -75,12 +79,12 @@ def _opcoes(lista) -> str:
     return " | ".join(_gbnf('"' + v + '"') for v in lista)
 
 
-def gramatica_plano(mes_atual, categorias) -> str:
+def gramatica_plano(mes_atual, categorias, cartoes=()) -> str:
     contrato = carregar()
     ferramentas, valores = contrato["ferramentas"], contrato["valores"]
-    if not categorias:
-        # sem categorias: some o campo "categoria"
-        ferramentas = [dict(f, campos=[c for c in f["campos"] if c != "categoria"]) for f in ferramentas]
+    # sem categorias ou sem cartões: o campo some
+    sem = ([] if categorias else ["categoria"]) + ([] if cartoes else ["cartao"])
+    ferramentas = [dict(f, campos=[c for c in f["campos"] if c not in sem]) for f in ferramentas]
     meses = _meses_ate(mes_atual)
     regras = ["root ::= " + _gbnf('{"chamadas":[') + " (chamada (" + _gbnf(",")
               + " chamada){0," + str(MAX_CHAMADAS - 1) + "})? " + _gbnf("]}")]
@@ -88,13 +92,19 @@ def gramatica_plano(mes_atual, categorias) -> str:
     for f in ferramentas:
         corpo = _gbnf('{"f":"' + f["nome"] + '"')
         for campo in f["campos"]:
-            parte = _gbnf(',"' + campo + '":') + " " + ("periodo" if campo == "comparar_com" else campo)
+            regra = "mes-fatura" if f["nome"] == "fatura" and campo == "mes" else REGRA_DO_CAMPO.get(campo, campo)
+            parte = _gbnf(',"' + campo + '":') + " " + regra
             corpo += " " + (parte if campo in f["obrigatorios"] else "(" + parte + ")?")
         corpo += " " + _gbnf("}")
         regras.append("c-" + f["nome"].replace("_", "-") + " ::= " + corpo)
     regras.append("mes ::= " + _opcoes(["atual", "anterior"] + meses))
+    regras.append("mes-fatura ::= " + _gbnf('"proximo"') + " | mes")
     regras.append("tipo ::= " + _opcoes(valores["tipo"]))
-    regras.append("periodo ::= " + _opcoes(valores["periodo"] + meses))
+    anos = [str(int(mes_atual[:4]) - i) for i in range(ANOS_NA_GRAMATICA)]
+    regras.append("periodo ::= " + _opcoes(valores["periodo"] + anos + meses))
+    regras.append("pagamento ::= " + _opcoes(valores["pagamento"]))
+    regras.append("dia-semana ::= " + _opcoes(valores["dia_semana"]))
+    regras.append(REGRA_DIA)
     regras.append("agrupar ::= " + _opcoes(valores["agrupar"]))
     regras.append("medida ::= " + _opcoes(valores["medida"]))
     regras.append("falta ::= " + _opcoes(valores["falta"]))
@@ -103,4 +113,6 @@ def gramatica_plano(mes_atual, categorias) -> str:
     if categorias:
         regras.append("categoria ::= " + " | ".join(
             _gbnf(json.dumps(c, ensure_ascii=False)) for c in categorias))
+    if cartoes:
+        regras.append("cartao ::= " + " | ".join(_gbnf(json.dumps(c, ensure_ascii=False)) for c in cartoes))
     return "\n".join(regras) + "\n"

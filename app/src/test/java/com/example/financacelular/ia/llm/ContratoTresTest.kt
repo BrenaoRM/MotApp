@@ -52,8 +52,6 @@ class ContratoTresTest {
         }
     }
 
-    @Test fun contratoTres() = assertEquals(3, contrato.versao)
-
     @Test fun periodoEPerguntaSaoLidos() {
         assertEquals("ultimos_3", ler("""{"f":"atipicos","periodo":"ultimos_3"}""").single().periodo)
         assertEquals("atual", ler("""{"f":"poupanca"}""").single().periodo)

@@ -15,6 +15,7 @@ SERVER = RAIZ / "ia/llm/bin/llama-server.exe"
 GGUF = RAIZ / "ia/llm/modelos/gguf/base-0.6B-q4km.gguf"
 
 CATEGORIAS = ["Alimentação", "Lazer", 'Pet "Rex"']
+CARTOES = ["Inter", 'Cartão "da casa"']
 FATOS = [
     {"ferramenta": "ranking", "periodo": "novembro",
      "frase": "Em novembro, Alimentação foi a categoria com mais gastos: R$ 1.200.",
@@ -39,7 +40,7 @@ def test_prompt_plano_golden(request):
     historico = [("Quanto gastei em Lazer?",
                   '{"chamadas":[{"f":"gasto_categoria","mes":"atual","categoria":"Lazer"}]}')]
     texto = contrato.montar_prompt_plano(
-        "Onde gastei mais este mês e no anterior?", "2026-11", CATEGORIAS, historico)
+        "Onde gastei mais este mês e no anterior?", "2026-11", CATEGORIAS, historico, CARTOES)
     confere("prompt_plano.txt", texto, request)
 
 
@@ -49,7 +50,7 @@ def test_prompt_resposta_golden(request):
 
 
 def test_gramatica_golden(request):
-    confere("gramatica_plano.gbnf", contrato.gramatica_plano("2026-11", CATEGORIAS), request)
+    confere("gramatica_plano.gbnf", contrato.gramatica_plano("2026-11", CATEGORIAS, CARTOES), request)
 
 
 def test_gramatica_sem_categorias_golden(request):

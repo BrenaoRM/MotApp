@@ -7,5 +7,6 @@ Pergunta: Quanto gastei em Lazer?<|im_end|>
 <|im_start|>user
 Mês atual: novembro de 2026 (2026-11)
 Categorias: Alimentação, Lazer, Pet "Rex"
+Cartões: Inter, Cartão "da casa"
 Pergunta: Onde gastei mais este mês e no anterior?<|im_end|>
 <|im_start|>assistant
