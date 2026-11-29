@@ -54,7 +54,19 @@ object LeitorDeExtrato {
             if (linha == null) invalidas += r.linha else linhas += linha
         }
         if (linhas.isEmpty()) throw FormatoInvalido("Nenhuma linha válida no arquivo.")
-        return LeituraDoExtrato(linhas, invalidas, layout.banco)
+        return LeituraDoExtrato(if (layout.idsSinteticos) desempatar(linhas) else linhas, invalidas, layout.banco)
+    }
+
+    /**
+     * Linhas idênticas (mesmo hash) ganham `#2`, `#3`… a partir da segunda ocorrência, na ordem do arquivo; a primeira
+     * mantém o id puro para continuar casando com importações anteriores.
+     */
+    private fun desempatar(linhas: List<LinhaDoExtrato>): List<LinhaDoExtrato> {
+        val vistos = HashMap<String, Int>()
+        return linhas.map { l ->
+            val n = vistos.merge(l.identificador, 1, Int::plus)!!
+            if (n == 1) l else l.copy(identificador = "${l.identificador}#$n")
+        }
     }
 
     private fun decodificar(bytes: ByteArray): String {

@@ -1,0 +1,13 @@
+ Extrato Conta Corrente 
+Conta ;000000000
+Período ;08/11/2026 a 10/11/2026
+Saldo ;1.000,00
+
+Data Lançamento;Histórico;Descrição;Valor;Saldo
+10/11/2026;Pix enviado ;Fulano De Tal;-30,00;1.000,00
+10/11/2026;Compra no débito;Padaria Exemplo   Cidade Bra;-6,00;1.030,00
+10/11/2026;Compra no débito;Padaria Exemplo   Cidade Bra;-6,00;1.036,00
+09/11/2026;Resgate;Cdb Porq Obj Banco Inter S A;31,68;1.042,00
+09/11/2026;Aplicação;Cdb Porq Obj Banco Inter S A;-120,00;1.010,32
+08/11/2026;Pix recebido;Beltrano Silva;1.234,56;1.130,32
+08/11/2026;Pix recebido devolvido;Beltrano Silva;-1,00;-104,24

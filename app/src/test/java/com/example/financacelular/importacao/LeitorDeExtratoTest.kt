@@ -120,4 +120,49 @@ class LeitorDeExtratoTest {
         assertEquals(3, r.linhas.size)
         assertEquals("Monitor 27\" LG", r.linhas[0].descricao)
     }
+
+    @Test fun interComPreambulo() {
+        val r = LeitorDeExtrato.ler(bytes("extrato_inter.csv"))
+        assertEquals("Inter", r.banco)
+        assertEquals(7, r.linhas.size)
+        assertTrue(r.linhasInvalidas.isEmpty())
+        val primeira = r.linhas.first()
+        assertEquals(LocalDate.of(2026, 11, 10), primeira.data)
+        assertEquals(-3000L, primeira.valorCentavos)
+        assertEquals("Pix enviado - Fulano De Tal", primeira.descricao)
+        assertEquals(7, primeira.numero)
+        assertTrue(primeira.identificador.startsWith("inter:"))
+    }
+
+    @Test fun valorComMilhar() =
+        assertEquals(123456L, LeitorDeExtrato.ler(bytes("extrato_inter.csv")).linhas[5].valorCentavos)
+
+    @Test fun comprasIguaisNoMesmoDiaTemIdsDiferentes() {
+        val ids = LeitorDeExtrato.ler(bytes("extrato_inter.csv")).linhas.map { it.identificador }
+        assertEquals(ids.size, ids.toSet().size)
+    }
+
+    @Test fun idNaoDependeDaPosicao() {
+        val linhas = String(bytes("extrato_inter.csv"), Charsets.UTF_8).lines()
+        val iCab = linhas.indexOfFirst { it.startsWith("Data Lan") }
+        // Mesmas linhas sem o preâmbulo e sem a primeira linha de dados: os demais ids não mudam.
+        val recortado = (listOf(linhas[iCab]) + linhas.drop(iCab + 2)).joinToString("\n")
+        val antes = LeitorDeExtrato.ler(bytes("extrato_inter.csv")).linhas.drop(1).map { it.identificador }
+        val depois = LeitorDeExtrato.ler(recortado.toByteArray()).linhas.map { it.identificador }
+        assertEquals(antes, depois)
+    }
+
+    @Test fun linhasTotalmenteIguaisNaoSomem() {
+        val csv = "Data Lançamento;Histórico;Descrição;Valor;Saldo\n" +
+            "10/11/2026;Compra no débito;X;-1,00;5,00\n" +
+            "10/11/2026;Compra no débito;X;-1,00;5,00\n"
+        val ids = LeitorDeExtrato.ler(csv.toByteArray()).linhas.map { it.identificador }
+        assertEquals(2, ids.toSet().size)
+        assertTrue(ids[1].startsWith(ids[0] + "#"))
+    }
+
+    @Test fun nubankComIdRepetidoNaoGanhaSufixo() {
+        val csv = "Data,Valor,Identificador,Descrição\n01/10/2026,1.00,a,um\n02/10/2026,2.00,a,dois\n"
+        assertEquals(listOf("a", "a"), LeitorDeExtrato.ler(csv.toByteArray()).linhas.map { it.identificador })
+    }
 }

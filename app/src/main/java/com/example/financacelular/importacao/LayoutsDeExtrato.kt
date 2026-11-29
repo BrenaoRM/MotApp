@@ -2,6 +2,7 @@ package com.example.financacelular.importacao
 
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.security.MessageDigest
 import java.text.Normalizer
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -39,7 +40,41 @@ internal object LayoutNubank : LayoutDeExtrato {
     }
 }
 
-internal val LAYOUTS: List<LayoutDeExtrato> = listOf(LayoutNubank)
+/**
+ * Formato do Banco Inter: Data Lançamento, Histórico, Descrição, Valor, Saldo (com linhas de apresentação
+ * antes do cabeçalho). Sem identificador: ele é um hash do conteúdo da linha, incluindo o saldo, para que a mesma
+ * linha tenha o mesmo id em exportações de períodos diferentes.
+ */
+internal object LayoutInter : LayoutDeExtrato {
+    override val banco = "Inter"
+    override val idsSinteticos = true
+
+    override fun reconhece(cabecalho: List<String>) =
+        listOf("data lancamento", "historico", "descricao", "valor", "saldo").all { it in cabecalho }
+
+    override fun linha(numero: Int, cabecalho: List<String>, campos: List<String>): LinhaDoExtrato? = try {
+        val data = parseData(campos[cabecalho.indexOf("data lancamento")].trim())
+        val valor = parseCentavos(campos[cabecalho.indexOf("valor")].trim())
+        val historico = campos[cabecalho.indexOf("historico")].trim()
+        val descricao = campos[cabecalho.indexOf("descricao")].trim()
+        val saldo = campos[cabecalho.indexOf("saldo")].trim()
+        require(historico.isNotEmpty())
+        LinhaDoExtrato(
+            numero = numero,
+            data = data,
+            valorCentavos = valor,
+            identificador = "inter:" + sha256Hex("$data|$valor|$historico|$descricao|$saldo").take(32),
+            descricao = if (descricao.isEmpty()) historico else "$historico - $descricao",
+        )
+    } catch (_: Exception) {
+        null
+    }
+}
+
+internal val LAYOUTS: List<LayoutDeExtrato> = listOf(LayoutNubank, LayoutInter)
+
+private fun sha256Hex(s: String): String =
+    MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
 private val MARCAS = Regex("\\p{M}+")
 
