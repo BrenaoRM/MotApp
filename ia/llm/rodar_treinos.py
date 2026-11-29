@@ -27,8 +27,10 @@ LORA = AQUI / "modelos" / "lora"
 GGUF = AQUI / "modelos" / "gguf"
 RESULTADOS = AQUI.parent / "resultados" / "llm"
 BASES = AQUI / "modelos" / "base"
-CONFIG_LOTE = {"0.6B": (8, 2), "1.7B": (4, 4), "4B": (1, 16), "Qwen3.5-2B": (2, 8)}  # espelha treinar_lora.CONFIG (lote, acumulação)
-MODOS = [("rapida", "0.6B"), ("media", "1.7B"), ("inteligente", "Qwen3.5-2B")]  # base curta = Qwen3-<base>; nome completo vale como está
+CONFIG_LOTE = {"0.6B": (8, 2), "1.7B": (4, 4), "4B": (1, 16), "Qwen3.5-2B": (2, 8),
+               "Qwen3.5-4B": (1, 16)}  # espelha treinar_lora.CONFIG (lote, acumulação)
+MODOS = [("rapida", "0.6B"), ("media", "1.7B"), ("inteligente", "Qwen3.5-2B"),
+         ("completa", "Qwen3.5-4B")]  # base curta = Qwen3-<base>; nome completo vale como está
 MODOS_PADRAO = "rapida,media"  # a Inteligente (Qwen3.5-2B) só roda se pedida: --modos inteligente
 PORTA_PROFESSOR = 8081
 LINHA_FINAL = re.compile(r"^\{'tentativas': \d+, 'aprovadas': \d+")

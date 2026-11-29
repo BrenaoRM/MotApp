@@ -105,8 +105,10 @@ def test_orquestracao_reconhece_linha_final_do_gerador():
     import rodar_treinos as rt
     assert rt.LINHA_FINAL.match("{'tentativas': 7000, 'aprovadas': 6500, 'rejeicoes': {}, 'fatos_pulados': 3}")
     assert not rt.LINHA_FINAL.match("[respostas] tentativas 288  aprovadas 257 (89%)")
-    assert [n for n, _ in rt.MODOS] == ["rapida", "media", "inteligente"]
-    assert dict(rt.MODOS) == {"rapida": "0.6B", "media": "1.7B", "inteligente": "Qwen3.5-2B"}
+    assert [n for n, _ in rt.MODOS] == ["rapida", "media", "inteligente", "completa"]
+    assert dict(rt.MODOS) == {"rapida": "0.6B", "media": "1.7B", "inteligente": "Qwen3.5-2B", "completa": "Qwen3.5-4B"}
+    assert tl.CONFIG["Qwen3.5-4B"] == (1, 16, True)
+    assert rt.escolher_modos("completa") == [("completa", "Qwen3.5-4B")]
 
 
 @pytest.mark.parametrize("base", sorted(tl.CONFIG))
