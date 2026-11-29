@@ -338,6 +338,22 @@ def test_periodos_entre_meses_aparecem_no_treino():
     assert any(c["ate_mes"] == "atual" for c in cs)
 
 
+def test_professor_recebe_um_estilo_por_pergunta_e_o_treino_nao(monkeypatch):
+    vistos = []
+    frase = "Em novembro você gastou R$ 10."
+    monkeypatch.setattr(gp, "completar", lambda prompt, **kw: vistos.append(prompt) or frase)
+    fato = {"ferramenta": "CONSULTAR", "periodo": "novembro", "frase": frase,
+            "itens": [{"rotulo": None, "tipo": "reais", "valor": "10"}]}
+    for n in range(60):
+        prompt, _, _ = gr._tentar("pergunta numero %d" % n, [fato], False)
+        assert not any(e and e in prompt for e in gr.ESTILOS)
+    pedidos = [e for e in gr.ESTILOS if e]
+    assert all(sum(e in p for e in pedidos) <= 1 for p in vistos)
+    assert len({e for p in vistos for e in pedidos if e in p}) >= 10
+    assert not any("gerúndio" in e for e in pedidos)
+    assert "Diga cada período do jeito que o fato diz" in vistos[0] and "Não faça contas" in vistos[0]
+
+
 def test_resposta_leva_o_contexto_do_fato_e_a_conversa():
     base = {"ferramenta": "CONSULTAR", "periodo": "novembro", "frase": "Em novembro você gastou R$ 10.",
             "itens": [{"rotulo": None, "tipo": "reais", "valor": "10"}], "chamada": {"f": "consultar"}}

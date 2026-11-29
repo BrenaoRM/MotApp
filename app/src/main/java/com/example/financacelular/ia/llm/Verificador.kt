@@ -29,6 +29,8 @@ object Verificador {
     )
     // "superando a média em R$ 80": o valor é a diferença, não o comparado
     private val E_DIFERENCA = Regex("""\bem (?:cerca de )?$""")
+    private val ULTIMOS = Regex("ultimos (3|6|12) meses")
+    private val POR_EXTENSO = mapOf("3" to "tres", "6" to "seis", "12" to "doze")
     private val REAIS = Regex("""r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)""")
     private val TERMINA_EM_VALOR = Regex("""r\$ ?[0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)? *$""")
     /** Tempo que só vale se algum fato falar dele. */
@@ -129,8 +131,13 @@ object Verificador {
         return melhor
     }
 
-    /** Um intervalo "A a B" também vale dito "A até B" ou "entre A e B". */
+    /** Um intervalo "A a B" também vale dito "A até B" ou "entre A e B"; "últimos 3 meses", por extenso. */
     private fun formas(periodo: String): List<String> {
+        ULTIMOS.matchEntire(periodo)?.let { m ->
+            val digitos = m.groupValues[1]
+            val n = POR_EXTENSO.getValue(digitos)
+            return listOf(periodo, "ultimos $n meses", "$n ultimos meses", "$digitos ultimos meses")
+        }
         if (" a " !in periodo) return listOf(periodo)
         fun com(meio: String) = periodo.replaceFirst(" a ", meio)
         return listOf(periodo, com(" ate "), com(" ate o dia "), com(" ao dia "), "entre " + com(" e "), "entre " + com(" e o dia "))

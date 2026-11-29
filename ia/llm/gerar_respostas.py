@@ -35,8 +35,21 @@ _EXTENSO = re.compile(
     re.IGNORECASE)
 
 # Só o professor vê estas instruções extras; o prompt de treino é o do contrato.
-EXTRA_PROFESSOR = (" Não repita a pergunta. Escreva só a resposta, sem listas e sem markdown. Escolha um jeito diferente de "
-                   "começar a cada resposta.")
+# períodos literais e nenhuma conta: é o que o verificador (e o app) aceita
+EXTRA_PROFESSOR = (" Não repita a pergunta. Escreva só a resposta, sem listas e sem markdown. Diga cada período do jeito que o "
+                   "fato diz (o nome do mês, \"últimos 3 meses\", o ano em número), sem trocar por \"este mês\", \"mês passado\" "
+                   "ou \"ano passado\". Cite o período na primeira frase e sempre que ele mudar. Não faça contas: use só os "
+                   "valores escritos nos fatos.")
+# Um por pergunta: cada resposta é gerada sem ver as outras, e sem isto o professor começa quase sempre igual. Pedir a
+# primeira palavra varia mais que pedir um estilo; o gerúndio solto ("Somando os ganhos...") trocava o sentido dos números.
+_ABERTURAS = ("Você", "Foram", "Ao todo,", "O total", "Pelos seus registros,", "Nos seus lançamentos,", "Até aqui,", "Bom,",
+              "Então,", "O valor", "Seu", "Olha,")
+ESTILOS = tuple(' Comece a resposta com "%s".' % a for a in _ABERTURAS) + (
+    " Comece pelo nome da categoria, da loja ou do assunto perguntado.",
+    " Termine a primeira frase com o período, em vez de começar por ele.",
+    " Comece pela comparação, se os fatos trouxerem uma; senão, pelo que foi perguntado.",
+    "",
+)
 EXTRA_SEM_ECONOMIA = " Escreva uma frase por fato, só dizendo o que o fato diz."
 _CONSELHO = re.compile(r"conselho|considere|recomend|(revise|reduza|evite|mantenha|controle|tente|procure|aproveite)", re.IGNORECASE)
 # A resposta fala com a pessoa ("você gastou"), nunca como se fosse ela
@@ -148,7 +161,8 @@ def _tentar(pergunta, fatos, deterministico, conversa=()):
     if deterministico:
         return prompt, fatos[0]["frase"], None
     sistema = contrato.carregar()["sistema_resposta"]
-    resposta = gp.completar(prompt.replace(sistema, _sistema_do_professor(sistema, fatos), 1),
+    estilo = ESTILOS[hash_estavel(pergunta) % len(ESTILOS)]
+    resposta = gp.completar(prompt.replace(sistema, _sistema_do_professor(sistema, fatos) + estilo, 1),
                             seed=hash_estavel(pergunta), temperatura=0.7, n_predict=384)
     return prompt, resposta, avaliar_resposta(resposta, fatos)
 

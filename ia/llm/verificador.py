@@ -125,8 +125,16 @@ def _periodo(texto, fatos, anterior):
     return melhor
 
 
+_ULTIMOS = re.compile(r"ultimos (3|6|12) meses")
+_POR_EXTENSO = {"3": "tres", "6": "seis", "12": "doze"}
+
+
 def _formas(periodo):
-    """Um intervalo "A a B" também vale dito "A até B" ou "entre A e B"."""
+    """Um intervalo "A a B" também vale dito "A até B" ou "entre A e B"; "últimos 3 meses", por extenso."""
+    ultimos = _ULTIMOS.fullmatch(periodo)
+    if ultimos:
+        n = _POR_EXTENSO[ultimos.group(1)]
+        return [periodo, "ultimos %s meses" % n, "%s ultimos meses" % n, "%s ultimos meses" % ultimos.group(1)]
     if " a " not in periodo:
         return [periodo]
 
