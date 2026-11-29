@@ -25,7 +25,8 @@ import verificador
 
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parents[1]
-PERGUNTAS = AQUI / "teste" / "perguntas_v2.jsonl"
+PERGUNTAS = AQUI / "teste" / "perguntas_v3.jsonl"
+REGISTROS = AQUI / "teste" / "registros.jsonl"   # perguntas reais do dono, medidas à parte
 GERADOS = AQUI / "dados" / "gerados"
 SERVIDOR = AQUI / "bin" / "llama-server.exe"
 RESULTADOS = RAIZ / "ia" / "resultados"
@@ -38,7 +39,7 @@ THINK_VAZIO = "<think>\n\n</think>\n\n"  # só com --com-think; o prompt do app 
 
 # ---------------------------------------------------------------- métricas
 
-_CAMPOS_DA_CHAVE = ("ferramenta", "mes", "categoria", "tipo", "periodo", "texto", "agrupar", "medida", "comparar_com", "valor")
+_CAMPOS_DA_CHAVE = ("ferramenta", "mes", "categoria", "tipo", "periodo", "texto", "agrupar", "medida", "comparar_com", "valor", "falta")
 
 # Publica só o modo que atingir (Design - IA que analisa)
 LIMITE_PLANO = {"rapida": 0.85, "media": 0.90, "inteligente": 0.90}
@@ -312,6 +313,19 @@ def avaliar_modelo(modelo, nome, com_think=False, limite_validacao=None, log=pri
             detalhes.append({"pergunta": q["pergunta"], "saida": texto, "exato": plano_exato(previsto, esperado)})
         resultado = resumir_planos(casos)
         log("[plano] %s" % resultado)
+        certos, erros = 0, []
+        registros = _ler_jsonl(REGISTROS) if REGISTROS.exists() else []
+        for q in registros:
+            prompt = contrato.montar_prompt_plano(q["pergunta"], q["mes_atual"], q["categorias"], q["historico"]) + sufixo
+            texto, _, _ = s.completar(prompt, contrato.gramatica_plano(q["mes_atual"], q["categorias"]), n_predict=256)
+            ok = plano_exato(plano_do_modelo(texto, q["mes_atual"], q["categorias"]),
+                             _normalizar_chamadas(q["plano_esperado"], q["mes_atual"], q["categorias"]))
+            certos += ok
+            if not ok:
+                erros.append({"pergunta": q["pergunta"], "saida": texto})
+        if registros:
+            resultado["registros_exato"], resultado["falhas_registros"] = certos / len(registros), erros
+            log("[registros] %d de %d" % (certos, len(registros)))
 
         validacao = GERADOS / "resposta_valid.jsonl"
         puladas = ambiguos = 0
@@ -412,6 +426,7 @@ def tabela():
         ("plano parcial (F1)", lambda d: pct(d["plano_parcial"])),
         ("recusa correta", lambda d: pct(d["recusa_correta"])),
         ("fidelidade", lambda d: pct(d["fidelidade"])),
+        ("registros do dono", lambda d: pct(d.get("registros_exato"))),
         ("troca de papel (menor é melhor)", lambda d: pct(d["troca_de_papel"])),
         ("tokens/s (PC, GPU compartilhada)", lambda d: "-" if d["tokens_por_s_pc"] is None else "%.0f" % d["tokens_por_s_pc"]),
         ("perguntas de plano", lambda d: str(d["n_perguntas"])),

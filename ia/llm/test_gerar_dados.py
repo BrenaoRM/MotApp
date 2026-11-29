@@ -9,7 +9,7 @@ import contrato
 import gerar_planos as gp
 import gerar_respostas as gr
 
-TESTE = Path(__file__).resolve().parent / "teste" / "perguntas_v2.jsonl"
+TESTE = Path(__file__).resolve().parent / "teste" / "perguntas_v3.jsonl"
 FATOS = gr.FATOS
 
 
@@ -47,7 +47,7 @@ def test_ler_plano_descarta_o_que_nao_vale():
     ler = lambda s: gp.ler_plano('{"chamadas":[%s]}' % s, "2026-11", cats)
     assert gp.ler_plano("lixo", "2026-11", cats) is None
     assert ler("") == []
-    for ruim in ('{"f":"xx"}', '{"f":"poupanca","mes":"2026-13"}', '{"f":"posso_gastar"}', '{"f":"consultar","periodo":"amanha"}',
+    for ruim in ('{"f":"xx"}', '{"f":"poupanca","periodo":"2026-13"}', '{"f":"perguntar","falta":"nada"}', '{"f":"posso_gastar"}', '{"f":"consultar","periodo":"amanha"}',
                  '{"f":"consultar","medida":"soma"}', '{"f":"consultar","categoria":"Outra"}'):
         assert ler(ruim) == [], ruim
     c = ler('{"f":"consultar","periodo":"anterior","categoria":"Pet \\"Rex\\""}')[0]
@@ -263,3 +263,19 @@ def test_professor_gera_respostas_verificadas(tmp_path):
     assert resultado["aprovadas"] >= 6
     linhas = [json.loads(l) for l in (tmp_path / "resposta_treino.jsonl").read_text(encoding="utf-8").splitlines()]
     assert linhas and all(l["prompt"].endswith("<|im_start|>assistant\n") and l["saida"] for l in linhas)
+
+
+def test_continuacoes_e_perguntar_estao_nos_exemplos():
+    exemplos = _exemplos()
+    depois = [e for e in exemplos if e["historico"] and '"perguntar"' in e["historico"][-1][1]]
+    sobre = [e for e in exemplos if e["historico"] and e["chamadas"] == [{"f": "atipicos", "periodo": "ultimos_6"}]]
+    assert len(depois) >= 800 and len(sobre) >= 300, (len(depois), len(sobre))
+    for e in exemplos:
+        if len(e["chamadas"]) > 1:
+            assert all(c["f"] != "perguntar" for c in e["chamadas"]), e
+    assert gp.ler_plano('{"chamadas":[{"f":"perguntar","falta":"valor"},{"f":"assinaturas"}]}', "2026-11", [])[0]["ferramenta"] == "assinaturas"
+
+
+def test_registros_do_dono_ficam_fora_do_treino():
+    guarda = gp.Guarda()
+    assert not guarda.aceita("Teve mais algum? Você disse que são dois")

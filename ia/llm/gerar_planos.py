@@ -23,9 +23,10 @@ import contrato
 
 AQUI = Path(__file__).resolve().parent
 SAIDA_PADRAO = AQUI / "dados" / "gerados"
-PERGUNTAS_TESTE = AQUI / "teste" / "perguntas_v2.jsonl"
+PERGUNTAS_TESTE = AQUI / "teste" / "perguntas_v3.jsonl"
+REGISTROS = AQUI / "teste" / "registros.jsonl"   # perguntas reais do dono
 PROFESSOR = "http://127.0.0.1:8081"
-TOTAL = 13000          # 12.000 treino + 1.000 validação
+TOTAL = 19000          # ~17.500 treino + ~1.500 validação
 VALID_A_CADA = 13      # id % 13 == 0 vai para a validação
 MES_ATUAL_MIN, MES_ATUAL_MAX = "2025-06", "2026-12"
 
@@ -274,8 +275,11 @@ PESOS_CONSULTAR = {
 }
 PESOS = {
     "consultar": 55, "explicar_mudanca": 9, "posso_gastar": 10, "projecao_mes": 5, "resumo_do_mes": 5,
-    "orcamento_restante": 5, "assinaturas": 3, "poupanca": 3, "atipicos": 3, "como_economizar": 3,
+    "orcamento_restante": 5, "assinaturas": 3, "poupanca": 5, "atipicos": 5, "como_economizar": 3, "perguntar": 6,
 }
+# período de `poupanca` e `atipicos` ("mes" = um mês nomeado)
+PESOS_DE_PERIODO_LONGO = {"atual": 8, "anterior": 4, "mes": 3, "ultimos_3": 3, "ultimos_6": 2, "ultimos_12": 1, "ano": 1}
+FALTAS = {"periodo": 3, "categoria": 4, "valor": 2, "assunto": 3}
 FRASES_DE_PERIODO = {
     "atual": MESES_ATUAL + ["", "", ""],
     "anterior": MESES_ANTERIOR,
@@ -380,6 +384,61 @@ def _mes_somar(mes, delta):
     return "%04d-%02d" % (indice // 12, indice % 12 + 1)
 
 
+MOLDES["atipicos"] = MOLDES["atipicos"] + [
+    "quais gastos são fora do padrão {m}", "o que está fora do padrão {m}", "quais foram os gastos estranhos {m}",
+    "me mostra o que saiu do normal {m}", "tem cobrança suspeita {m}", "quais gastos fugiram do padrão {m}",
+]
+MOLDES["poupanca"] = MOLDES["poupanca"] + [
+    "quanto sobrou {m}", "sobrou quanto {m}", "quanto consegui guardar {m}", "fechei no positivo {m}", "quanto faltou {m}",
+]
+MOLDES.update({
+    "perguntar_periodo": [
+        "quanto foi naquela época", "quanto gastei naquele período", "e naqueles dias, quanto foi", "quanto foi lá atrás",
+        "me mostra os gastos daquela vez", "quanto gastei daquela vez", "quanto saiu naquele tempo", "como foi aquele mês lá",
+    ],
+    "perguntar_categoria": [
+        "quanto gastei naquela categoria", "quanto foi naquilo", "quanto saiu com aquela coisa", "me mostra aquela categoria",
+        "quanto gastei nisso aí", "como está aquela parte", "quanto foi no outro negócio", "e naquele tipo de gasto",
+    ],
+    "perguntar_valor": [
+        "posso gastar isso", "dá pra comprar", "esse gasto cabe", "posso comprar aquilo", "cabe no meu bolso essa compra",
+        "rola comprar hoje", "consigo pagar isso", "posso fazer essa compra",
+    ],
+    "perguntar_assunto": [
+        "me ajuda com meu dinheiro", "e aí, como é que tá a coisa", "quero saber uma parada do meu dinheiro",
+        "me explica melhor isso do dinheiro", "quero ver minhas coisas", "me mostra os números", "fala do meu dinheiro",
+        "preciso de uma informação das minhas contas",
+    ],
+})
+# resposta curta depois de um "perguntar"
+RESPOSTAS_DE_CATEGORIA = ["{c}", "de {c}", "é {c}", "a de {c}", "falo de {c}", "estou falando de {c}", "{c} mesmo", "na {c}"]
+RESPOSTAS_DE_PERIODO = ["{m}", "falo de {m}", "é {m}", "{m} mesmo", "quero {m}", "estou falando de {m}"]
+RESPOSTAS_DE_VALOR = ["{v}", "uns {v}", "é de {v}", "custa {v}", "{v} reais", "dá uns {v}"]
+RESPOSTAS_DE_ASSUNTO = [
+    (("dos gastos", "gastos", "do que gastei", "quero os gastos"), {"f": "consultar"}),
+    (("dos ganhos", "ganhos", "do que recebi", "quero as receitas"), {"f": "consultar", "tipo": "receita"}),
+    (("do orçamento", "orçamento", "dos limites"), {"f": "orcamento_restante"}),
+    (("como economizar", "economia", "onde cortar"), {"f": "como_economizar"}),
+    (("das assinaturas", "assinaturas", "das mensalidades"), {"f": "assinaturas"}),
+]
+# continuação sobre a própria resposta: "teve mais?", "por quê?"
+MAIS_ATIPICOS = [
+    "teve mais algum", "tem mais algum", "você disse que são dois", "teve mais algum, você disse que são dois", "e o outro",
+    "e nos outros meses", "teve algum antes disso", "mostra todos", "só teve esse", "quais são os outros", "e nos meses anteriores",
+]
+PORQUE_PROJECAO = [
+    "por que esse valor", "porque o previsto é {n}", "por que o previsto é {n}", "como você chegou nisso",
+    "de onde vem esse número", "explica essa conta", "porque deu {n}", "por que a previsão é essa",
+]
+PORQUE_SOBRA = ["por que faltou tanto", "como chegou nesse valor", "por que sobrou isso", "explica esse saldo"]
+PORQUE_ORCAMENTO = ["por que sobrou só isso", "como assim", "explica esse resto", "por que deu isso"]
+PORQUE_TOTAL = ["por que tanto", "porque foi tão alto", "por que gastei isso tudo", "o que puxou esse valor"]
+MAIS_ECONOMIA = [
+    "mas em quais itens", "em qual categoria", "me dá mais detalhes", "e o que mais eu corto", "alguma categoria específica",
+    "onde exatamente", "quais itens devo diminuir",
+]
+
+
 def serializar_plano(chamadas):
     return json.dumps({"chamadas": chamadas}, ensure_ascii=False, separators=(",", ":"))
 
@@ -402,7 +461,8 @@ def ler_plano(texto, mes_atual, categorias):
         lido = _ler_chamada(c, ferramentas, mes_atual, categorias)
         if lido is not None:
             saida.append(lido)
-    return saida
+    consultas = [c for c in saida if c["ferramenta"] != "perguntar"]
+    return consultas or saida[:1]
 
 
 def _mes_valido(texto, mes_atual):
@@ -440,9 +500,20 @@ def _ler_chamada(c, ferramentas, mes_atual, categorias):
         if centavos <= 0:
             return None
         saida["valor"] = centavos
-    if f["nome"] != "consultar":
-        return saida
     valores = contrato.carregar()["valores"]
+    if f["nome"] != "consultar":
+        if "periodo" in f["campos"]:
+            v = campos.get("periodo", "atual")
+            if v in ("atual", "anterior"):
+                v = _mes_valido(v, mes_atual)
+            elif v not in valores["periodo"] and _mes_valido(v, mes_atual) is None:
+                return None
+            saida["periodo"] = v
+        if "falta" in f["campos"]:
+            if campos.get("falta") not in valores["falta"]:
+                return None
+            saida["falta"] = campos["falta"]
+        return saida
     for campo, padrao in (("tipo", "despesa"), ("agrupar", None), ("medida", "total")):
         saida[campo] = campos.get(campo, padrao)
         if saida[campo] is not None and saida[campo] not in valores[campo]:
@@ -481,7 +552,7 @@ def aceita_pela_gramatica(texto, mes_atual, categorias):
     permitidos = {
         "mes": meses | {"atual", "anterior"}, "categoria": set(categorias), "tipo": set(c2["valores"]["tipo"]),
         "periodo": meses | set(c2["valores"]["periodo"]), "agrupar": set(c2["valores"]["agrupar"]),
-        "medida": set(c2["valores"]["medida"]),
+        "medida": set(c2["valores"]["medida"]), "falta": set(c2["valores"]["falta"]),
     }
     permitidos["comparar_com"] = permitidos["periodo"]
     for c in chamadas:
@@ -537,6 +608,8 @@ def ordenar(chamada):
 def variante(c):
     """Chave de MOLDES para uma chamada do plano."""
     f = c["f"]
+    if f == "perguntar":
+        return "perguntar_" + c["falta"]
     if f != "consultar":
         return f + "_cat" if "categoria" in c and f + "_cat" in MOLDES else f
     cat = "_cat" if "categoria" in c else ""
@@ -594,8 +667,10 @@ def _campos_de_consultar(rnd, mes_atual, categorias):
     return c
 
 
-def sortear_chamada_do_plano(rnd, mes_atual, categorias):
-    f = _sortear(rnd, PESOS)
+def sortear_chamada_do_plano(rnd, mes_atual, categorias, com_perguntar=True):
+    f = _sortear(rnd, PESOS if com_perguntar else {k: v for k, v in PESOS.items() if k != "perguntar"})
+    if f == "perguntar":
+        return {"f": f, "falta": _sortear(rnd, FALTAS)}
     if f == "consultar":
         return ordenar(_campos_de_consultar(rnd, mes_atual, categorias))
     c = {"f": f}
@@ -604,6 +679,10 @@ def sortear_chamada_do_plano(rnd, mes_atual, categorias):
         mes = _sortear_periodo(rnd, mes_atual, {"atual": 6, "anterior": 3, "mes": 2})
         if mes != "atual":
             c["mes"] = mes
+    if "periodo" in campos:
+        periodo = _sortear_periodo(rnd, mes_atual, PESOS_DE_PERIODO_LONGO)
+        if periodo != "atual":
+            c["periodo"] = periodo
     if "categoria" in campos and rnd.random() < 0.4:
         c["categoria"] = rnd.choice(categorias)
     if f == "posso_gastar":
@@ -634,11 +713,11 @@ def texto_da_chamada(c, rnd, categorias_literais=False):
     return re.sub(r"\s+", " ", texto).strip()
 
 
-def _sortear_chamada(rnd, mes_atual, categorias, evitar=()):
+def _sortear_chamada(rnd, mes_atual, categorias, evitar=(), com_perguntar=False):
     """(chamada do plano, texto da pergunta)."""
-    chamada = sortear_chamada_do_plano(rnd, mes_atual, categorias)
+    chamada = sortear_chamada_do_plano(rnd, mes_atual, categorias, com_perguntar)
     if chamada in evitar:
-        return _sortear_chamada(rnd, mes_atual, categorias, evitar)
+        return _sortear_chamada(rnd, mes_atual, categorias, evitar, com_perguntar)
     if chamada["f"] == "explicar_mudanca" and set(chamada) == {"f"} and rnd.random() < 0.3:
         # "que o mês passado" é o termo de comparação: o mês pedido é o atual
         return chamada, rnd.choice(COMPARA_COM_PASSADO)
@@ -725,6 +804,60 @@ FORMAS_MES = [
 ]
 
 
+def _frase(rnd, molde):
+    return limpar(rnd.choice(["", "", "", "ah, ", "mas ", "ok, ", "certo, "]) + molde) + rnd.choice(["?", "?", ""])
+
+
+def _sobre_a_resposta(rnd, mes_atual, categorias):
+    """(histórico, pergunta, chamada): "teve mais?", "por quê?" sobre a consulta anterior."""
+    tipo = rnd.choice(["atipicos", "atipicos", "projecao", "projecao", "sobra", "orcamento", "total", "economia"])
+    if tipo == "atipicos":
+        anterior, depois, molde = {"f": "atipicos"}, {"f": "atipicos", "periodo": "ultimos_6"}, rnd.choice(MAIS_ATIPICOS)
+    elif tipo == "projecao":
+        anterior = depois = {"f": "projecao_mes"}
+        molde = rnd.choice(PORQUE_PROJECAO).replace("{n}", str(rnd.randint(200, 9900)))
+    elif tipo == "sobra":
+        anterior = depois = {"f": "poupanca"}
+        molde = rnd.choice(PORQUE_SOBRA)
+        if rnd.random() < 0.5:
+            periodo = rnd.choice(["anterior", "ultimos_3", "ultimos_6"])
+            depois = {"f": "poupanca", "periodo": periodo}
+            molde = "e " + _frase_do_periodo(periodo, rnd)
+    elif tipo == "orcamento":
+        anterior = depois = {"f": "orcamento_restante"}
+        molde = rnd.choice(PORQUE_ORCAMENTO)
+    elif tipo == "total":
+        anterior, depois, molde = {"f": "consultar"}, {"f": "explicar_mudanca"}, rnd.choice(PORQUE_TOTAL)
+    else:
+        anterior = depois = {"f": "como_economizar"}
+        molde = rnd.choice(MAIS_ECONOMIA)
+    pergunta = _juntar([texto_da_chamada(anterior, rnd)], rnd)
+    return [(pergunta, serializar_plano([anterior]))], _frase(rnd, molde), ordenar(depois)
+
+
+def _depois_de_perguntar(rnd, mes_atual, categorias):
+    """(histórico, resposta curta, chamada): a pessoa responde o que o app perguntou."""
+    falta = _sortear(rnd, FALTAS)
+    vaga = _juntar([rnd.choice(MOLDES["perguntar_" + falta])], rnd)
+    historico = [(vaga, serializar_plano([{"f": "perguntar", "falta": falta}]))]
+    if falta == "categoria":
+        nome = rnd.choice(categorias)
+        chamada = {"f": "consultar", "categoria": nome}
+        texto = rnd.choice(RESPOSTAS_DE_CATEGORIA).replace("{c}", _escrever_categoria(nome, rnd))
+    elif falta == "periodo":
+        periodo = _sortear_periodo(rnd, mes_atual, {"anterior": 4, "mes": 3, "semana": 2, "ultimos_3": 2, "ano": 1})
+        chamada = {"f": "consultar", "periodo": periodo}
+        texto = rnd.choice(RESPOSTAS_DE_PERIODO).replace("{m}", _frase_do_periodo(periodo, rnd))
+    elif falta == "valor":
+        valor = rnd.randint(5, 150) if rnd.random() < 0.6 else rnd.randint(15, 300) * 10
+        chamada = {"f": "posso_gastar", "valor": valor}
+        texto = rnd.choice(RESPOSTAS_DE_VALOR).replace("{v}", str(valor))
+    else:
+        textos, chamada = rnd.choice(RESPOSTAS_DE_ASSUNTO)
+        texto = rnd.choice(textos)
+    return historico, limpar(texto) + rnd.choice(["", "", "."]), ordenar(chamada)
+
+
 def montar_exemplo(i, rnd=None):
     """Exemplo determinístico do id i. Devolve dict com prompt, saida e metadados para paráfrase."""
     rnd = rnd or random.Random(1000 + i)
@@ -732,9 +865,9 @@ def montar_exemplo(i, rnd=None):
     ano_max, mes_max = _mes_para_tupla(MES_ATUAL_MAX)
     mes_atual = _mes_somar(MES_ATUAL_MIN, rnd.randint(0, (ano_max * 12 + mes_max) - (ano_min * 12 + mes_min)))
     categorias = sortear_categorias(rnd)
-    k = (i * 61) % 100   # categoria fixa por id: 15% fora do escopo, 14% continuação, 38% compostas, 33% simples
+    k = (i * 61) % 100   # categoria fixa por id: 14% fora do escopo, 26% continuação, 32% compostas, 28% simples
     historico = []
-    if k < 15:
+    if k < 14:
         pergunta, chamadas = _fora_de_escopo(rnd), []
         # Metade dos casos fora do escopo vem depois de 1-2 turnos de dados: sem isso o modelo aprende que
         # "tem histórico" quer dizer "é continuação" e responde a pergunta fora do escopo com um plano de economia
@@ -742,7 +875,14 @@ def montar_exemplo(i, rnd=None):
             for _ in range(rnd.choice([1, 1, 2])):
                 c, t = _sortear_chamada(rnd, mes_atual, categorias)
                 historico.append((_juntar([t], rnd), serializar_plano([c])))
-    elif k < 29:
+    elif k < 26:
+        historico, pergunta, chamada = _sobre_a_resposta(rnd, mes_atual, categorias)
+        pergunta = pergunta[0].upper() + pergunta[1:]
+        chamadas = [chamada]
+    elif k < 33:
+        historico, pergunta, chamada = _depois_de_perguntar(rnd, mes_atual, categorias)
+        chamadas = [chamada]
+    elif k < 40:
         for _ in range(rnd.choice([1, 1, 2])):
             c, t = _sortear_chamada(rnd, mes_atual, categorias)
             historico.append((_juntar([t], rnd), serializar_plano([c])))
@@ -753,7 +893,7 @@ def montar_exemplo(i, rnd=None):
         chamada, pergunta = achado
         pergunta = pergunta[0].upper() + pergunta[1:]
         chamadas = [chamada]
-    elif k < 67:
+    elif k < 72:
         n = rnd.choices([2, 3, 4], [0.6, 0.28, 0.12])[0]
         chamadas, textos = [], []
         for _ in range(n):
@@ -762,7 +902,7 @@ def montar_exemplo(i, rnd=None):
             textos.append(t)
         pergunta = _juntar(textos, rnd)
     else:
-        c, t = _sortear_chamada(rnd, mes_atual, categorias)
+        c, t = _sortear_chamada(rnd, mes_atual, categorias, com_perguntar=True)
         chamadas, pergunta = [c], _juntar([t], rnd)
     return {
         "id": i, "pergunta": pergunta, "mes_atual": mes_atual, "categorias": categorias, "historico": historico,
@@ -806,7 +946,7 @@ _CUE_PASSADO = re.compile(r"passad|anterior|ultimo")
 
 def parafrasear(ex, seed):
     """Paráfrase de pergunta de uma chamada só (ou fora do escopo); None se perdeu pedido, mês ou categoria."""
-    if len(ex["chamadas"]) > 1 or ex["historico"]:
+    if len(ex["chamadas"]) > 1 or ex["historico"] or any(c["f"] == "perguntar" for c in ex["chamadas"]):
         return None
     prompt = ("<|im_start|>system\n" + SISTEMA_PARAFRASE + "<|im_end|>\n<|im_start|>user\n" + ex["pergunta"]
               + "<|im_end|>\n<|im_start|>assistant\n")
@@ -884,9 +1024,9 @@ def _contar_linhas(caminho):
 
 def _perguntas_de_teste(caminho=None):
     caminho = Path(caminho or PERGUNTAS_TESTE)
-    if not caminho.exists():
-        return set()
-    return {normalizar(json.loads(l)["pergunta"]) for l in caminho.read_text(encoding="utf-8").splitlines() if l.strip()}
+    arquivos = [caminho] + ([REGISTROS] if caminho == PERGUNTAS_TESTE else [])
+    return {normalizar(json.loads(l)["pergunta"])
+            for a in arquivos if a.exists() for l in a.read_text(encoding="utf-8").splitlines() if l.strip()}
 
 
 def _pergunta_do_prompt(prompt):
@@ -964,7 +1104,7 @@ def gerar(limite, saida_dir, usar_professor=True, taxa_parafrase=0.6, workers=4,
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--limite", type=int, default=TOTAL, help="quantos ids gerar (padrão 13000)")
+    ap.add_argument("--limite", type=int, default=TOTAL, help="quantos ids gerar (padrão 19000)")
     ap.add_argument("--saida-dir", default=str(SAIDA_PADRAO))
     ap.add_argument("--sem-professor", action="store_true")
     a = ap.parse_args(argv)

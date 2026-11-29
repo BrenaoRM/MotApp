@@ -22,7 +22,7 @@ import verificador
 AQUI = Path(__file__).resolve().parent
 FATOS = AQUI / "dados" / "gerados" / "fatos.jsonl"
 SEM_ITENS_A_CADA = 10  # id % 10 == 0: fato sem itens, resposta = a própria frase (sem professor)
-ALVO = 6500            # ~6.000 treino + 500 validação
+ALVO = 9000            # ~8.300 treino + 700 validação
 VALID_A_CADA = 13
 
 # Valor por extenso (o verificador só confere dígitos): dezenas e centenas sempre; unidades só com moeda/escala.
@@ -84,7 +84,7 @@ def montar_caso(i, com_itens, sem_itens):
     if i % SEM_ITENS_A_CADA == 0:
         fato = rnd.choice(sem_itens)
         return pergunta_do_fato(fato, rnd), [fato], True
-    n = rnd.choices([1, 2, 3, 4], [0.5, 0.32, 0.13, 0.05])[0]
+    n = rnd.choices([1, 2, 3, 4], [0.4, 0.37, 0.16, 0.07])[0]
     escolhidos = rnd.sample(com_itens, n)
     pergunta = gp._juntar([pergunta_do_fato(f, rnd) for f in escolhidos], rnd)
     return pergunta, escolhidos, False
@@ -227,7 +227,7 @@ def gerar(limite, saida_dir, workers=4, fatos_arquivo=FATOS, log=print):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--limite", type=int, default=ALVO, help="respostas aprovadas a gerar (padrão 6500)")
+    ap.add_argument("--limite", type=int, default=ALVO, help="respostas aprovadas a gerar (padrão 9000)")
     ap.add_argument("--saida-dir", default=str(gp.SAIDA_PADRAO))
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")

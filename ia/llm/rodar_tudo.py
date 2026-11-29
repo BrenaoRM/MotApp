@@ -43,6 +43,16 @@ def main():
             subprocess.run([PY, "-u", script], cwd=str(AQUI), stdout=log, stderr=subprocess.STDOUT, env=ENV, check=True)
     # o rodar_treinos encerra o professor antes de usar a GPU
     subprocess.run([PY, "-u", "rodar_treinos.py", "--modos", "inteligente"], cwd=str(AQUI), env=ENV, check=True)
+    # o que é publicado: base (igual à de antes) + adaptador, avaliados juntos
+    gguf = AQUI / "modelos" / "gguf"
+    base, adaptador = gguf / "qwen35-2b-base-q4km.gguf", gguf / "motapp-inteligente-adaptador.gguf"
+    with open(AQUI / "modelos" / "adaptador.log", "a", encoding="utf-8") as log:
+        for cmd in ([PY, "-u", "exportar_gguf.py", "--lora", "modelos/lora/inteligente/final", "--adaptador", str(adaptador),
+                     "--base-gguf", str(base)],
+                    [PY, "-u", "avaliar_llm.py", "--modelo", str(base), "--adaptador", str(adaptador),
+                     "--nome", "inteligente-adaptador"],
+                    [PY, "-u", "avaliar_llm.py", "--tabela"]):
+            subprocess.run(cmd, cwd=str(AQUI), stdout=log, stderr=subprocess.STDOUT, env=ENV, check=True)
 
 
 if __name__ == "__main__":
