@@ -102,7 +102,8 @@ int64_t micros_desde(std::chrono::steady_clock::time_point t) {
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_example_financacelular_ia_llm_MotorLlm_nativeCarregar(JNIEnv *env, jclass, jstring caminho, jint threads, jint contexto, jboolean kvQuantizado) {
+Java_com_example_financacelular_ia_llm_MotorLlm_nativeCarregar(
+        JNIEnv *env, jclass, jstring caminho, jstring adaptador, jint threads, jint contexto, jboolean kvQuantizado) {
     // ggml foi compilado para armv8.2+dotprod+fp16: em CPU sem isso a primeira conta daria SIGILL
     const unsigned long hw = getauxval(AT_HWCAP);
     if ((hw & HWCAP_ASIMDDP) == 0 || (hw & HWCAP_ASIMDHP) == 0) {
@@ -153,6 +154,19 @@ Java_com_example_financacelular_ia_llm_MotorLlm_nativeCarregar(JNIEnv *env, jcla
         llama_model_free(model);
         delete m;
         return 0;
+    }
+    if (adaptador != nullptr) {  // o adaptador é liberado junto com o modelo
+        const char *a = env->GetStringUTFChars(adaptador, nullptr);
+        llama_adapter_lora *lora = a == nullptr ? nullptr : llama_adapter_lora_init(model, a);
+        if (a != nullptr) env->ReleaseStringUTFChars(adaptador, a);
+        float escala = 1.0f;
+        if (lora == nullptr || llama_set_adapters_lora(m->ctx, &lora, 1, &escala) != 0) {
+            __android_log_print(ANDROID_LOG_WARN, TAG, "adaptador não abriu");
+            llama_free(m->ctx);
+            llama_model_free(model);
+            delete m;
+            return 0;
+        }
     }
     return reinterpret_cast<jlong>(m);
 }

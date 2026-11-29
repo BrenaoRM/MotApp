@@ -1,0 +1,19 @@
+{
+ "contrato": 2,
+ "sequencia": 1,
+ "modelos": [
+  {
+   "modo": "MEDIA",
+   "ramMinimaBytes": 5,
+   "tempoLimiteMs": 45000,
+   "arquivos": [
+    {
+     "nome": "m-aaaaaaaa.gguf",
+     "url": "https://github.com/BrenaoRM/MotApp/releases/download/modelo-ia-v3/m-aaaaaaaa.gguf",
+     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "bytes": 10
+    }
+   ]
+  }
+ ]
+}

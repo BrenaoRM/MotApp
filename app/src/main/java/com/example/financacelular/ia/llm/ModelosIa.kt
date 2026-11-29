@@ -2,12 +2,29 @@ package com.example.financacelular.ia.llm
 
 enum class ModoIa(val titulo: String) { RAPIDA("Rápida"), MEDIA("Média"), INTELIGENTE("Inteligente") }
 
-data class ArquivoDeModelo(val nome: String, val url: String, val sha256: String, val bytes: Long)
+/** [adaptador] = ajuste LoRA aplicado sobre o primeiro arquivo (a base), em vez de um shard. */
+data class ArquivoDeModelo(val nome: String, val url: String, val sha256: String, val bytes: Long, val adaptador: Boolean = false)
 
-/** [arquivos] são os shards em ordem; todos precisam existir e o primeiro é o que o llama.cpp carrega. */
-data class ModeloDisponivel(val modo: ModoIa, val arquivos: List<ArquivoDeModelo>, val ramMinimaBytes: Long, val tempoLimiteMs: Long)
+/**
+ * [arquivos] são os shards em ordem e, se houver, o adaptador por último; todos precisam existir e o primeiro é o que o
+ * llama.cpp carrega.
+ */
+/** [contrato] = versão do contrato.json para a qual o modelo foi treinado. */
+data class ModeloDisponivel(
+    val modo: ModoIa,
+    val arquivos: List<ArquivoDeModelo>,
+    val ramMinimaBytes: Long,
+    val tempoLimiteMs: Long,
+    val contrato: Int = 1,
+)
 
 object ModelosIa {
+    /** Igual ao "contrato" de assets/ia/llm/contrato.json: só modelo deste contrato é carregado. */
+    const val CONTRATO_DO_APP = 2
+
+    /** Verifica a assinatura do catálogo; a chave privada fica só no PC do dono (ver publicar_catalogo.py). */
+    const val CHAVE_DO_CATALOGO = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEs8rnOYB/et2YRiu0V0OdYQhNuCpG1ON9nPnPMLEJ4vnYAAYXrRAHXFLkx74DAZodqsVoriXKJuT3HGvWh84Z4Q=="
+
     // Medido num S20 FE de 6 GB (o sistema enxerga 5,76 GB)
     const val RAM_MINIMA_RAPIDA = 3_500_000_000L
     const val RAM_MINIMA_MEDIA = 5_000_000_000L
@@ -18,7 +35,8 @@ object ModelosIa {
 
     // tempoLimiteMs: ~5x (Rápida) e ~3x (Média) o tempo por pergunta medido no S20 FE (5,6-6,2 s e 13,7-13,9 s).
     // O da Inteligente (Qwen3.5 2B) ainda não foi medido no aparelho: limite provisório e folgado.
-    val disponiveis: List<ModeloDisponivel> = listOf(
+    /** Os modelos das versões 1.22 e 1.23, para reconhecer quem já os tem instalados. */
+    val contrato1: List<ModeloDisponivel> = listOf(
         ModeloDisponivel(
             ModoIa.RAPIDA,
             listOf(
@@ -48,6 +66,32 @@ object ModelosIa {
                 ),
             ),
             RAM_MINIMA_INTELIGENTE, 90_000L,
+        ),
+    )
+
+    private const val DOWNLOADS = "https://github.com/BrenaoRM/MotApp/releases/download"
+
+    private fun arquivo(release: String, nome: String, sha256: String, bytes: Long, adaptador: Boolean = false) =
+        ArquivoDeModelo(nome, "$DOWNLOADS/$release/$nome", sha256, bytes, adaptador)
+
+    /**
+     * Lista embutida, usada sem catálogo guardado: a base (Qwen3.5 2B, não muda) e o adaptador do contrato do app.
+     * Nomes, hashes e tamanhos são os de `publicar_catalogo.py`.
+     */
+    val disponiveis: List<ModeloDisponivel> = listOf(
+        ModeloDisponivel(
+            ModoIa.INTELIGENTE,
+            listOf(
+                arquivo(
+                    "modelo-ia-base", "qwen35-2b-base-q4km-bbff619e.gguf",
+                    "bbff619ea4624be233dbeb5837bb45bfdfcf2024accd63ad2ef25fb115b0bd11", 1_322_975_808L,
+                ),
+                arquivo(
+                    "modelo-ia-v3", "motapp-inteligente-adaptador-79a13558.gguf",
+                    "79a13558640b60421ae3a91efc49f46d9db50b6875c927a3e24045b888fdb536", 21_837_152L, adaptador = true,
+                ),
+            ),
+            RAM_MINIMA_INTELIGENTE, 90_000L, CONTRATO_DO_APP,
         ),
     )
 }

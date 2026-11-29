@@ -39,7 +39,7 @@ class ConversaDoAssistenteTest {
         transacoes, categorias, emptyList(), emptyList(), emptyList(), emptyList(), novembro, LocalDate.of(2026, 11, 26),
     )
 
-    private val plano = """{"chamadas":[{"f":"total_mes","mes":"atual"},{"f":"gasto_categoria","mes":"atual","categoria":"Alimentação"}]}"""
+    private val plano = """{"chamadas":[{"f":"consultar"},{"f":"consultar","categoria":"Alimentação"}]}"""
     private val fraseTotal = "Em novembro você gastou R$ 1.100 no total."
     private val fraseAlimentacao = "Com Alimentação foram R$ 800."
 
@@ -82,6 +82,26 @@ class ConversaDoAssistenteTest {
         assertEquals(2, c.conversa.value.size)
         assertEquals(Mensagem(false, "$fraseTotal $fraseAlimentacao"), c.conversa.value[1])
         assertFalse(c.pensando.value)
+    }
+
+    @Test
+    fun `com a IA avancada a pergunta que a regra recusaria vai para o modelo`() = runTest {
+        val motor = MotorFalso(plano, fraseTotal)
+        val c = conversa(backgroundScope, motor)
+        c.perguntar("me explica melhor")
+        aguardar(c)
+        assertEquals(2, motor.geracoes)
+        assertTrue(c.conversa.value.last().texto, c.conversa.value.last().texto.startsWith(fraseTotal))
+    }
+
+    @Test
+    fun `sem IA avancada ou sem plano a recusa da regra continua`() = runTest {
+        for (motor in listOf(null, MotorFalso("{\"chamadas\":[{\"f\":"))) {
+            val c = conversa(backgroundScope, motor)
+            c.perguntar("me explica melhor")
+            aguardar(c)
+            assertTrue(c.conversa.value.last().texto, c.conversa.value.last().texto.startsWith("Só consigo ajudar"))
+        }
     }
 
     @Test

@@ -1,7 +1,11 @@
 package com.example.financacelular.ia.llm
 
+import com.example.financacelular.data.TipoTransacao
+import com.example.financacelular.ia.Agrupamento
+import com.example.financacelular.ia.Consulta
 import com.example.financacelular.ia.GoldenIa
 import com.example.financacelular.ia.Intencao
+import com.example.financacelular.ia.Medida
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -41,7 +45,7 @@ class ContratoLlmTest {
     @Test fun gramaticaSemCategoriasGolden() {
         val g = contrato.gramaticaPlano(nov, emptyList())
         assertEquals(GoldenIa.recurso("llm/gramatica_plano_sem_categorias.gbnf"), g)
-        assertTrue("categoria ::=" !in g && "gasto-categoria" !in g)
+        assertTrue("categoria ::=" !in g && "categoria\\\":" !in g)
     }
 
     @Test fun gramaticaNomesEspeciais() {
@@ -56,27 +60,44 @@ class ContratoLlmTest {
         assertTrue("p1" !in t && "p2" in t && "p3" in t)
     }
 
+    private fun ler(chamada: String) = contrato.lerPlano("{\"chamadas\":[$chamada]}", nov, mapa)
+
     @Test fun lerPlanoResolveMeses() {
-        val r = contrato.lerPlano(
-            "{\"chamadas\":[{\"f\":\"total_mes\",\"mes\":\"anterior\"},{\"f\":\"ranking\",\"mes\":\"2026-08\"}]}", nov, mapa,
-        )
-        assertEquals(listOf(Chamada("total_mes", YearMonth.of(2026, 10), null), Chamada("ranking", YearMonth.of(2026, 8), null)), r)
+        val r = ler("{\"f\":\"poupanca\",\"mes\":\"anterior\"},{\"f\":\"atipicos\",\"mes\":\"2026-08\"}")
+        assertEquals(listOf(Chamada("poupanca", YearMonth.of(2026, 10), null), Chamada("atipicos", YearMonth.of(2026, 8), null)), r)
     }
 
-    @Test fun lerPlanoResolveCategoriaComAspas() {
-        val r = contrato.lerPlano("{\"chamadas\":[{\"f\":\"gasto_categoria\",\"mes\":\"atual\",\"categoria\":\"Pet \\\"Rex\\\"\"}]}", nov, mapa)
-        assertEquals(listOf(Chamada("gasto_categoria", nov, 3L)), r)
+    @Test fun consultaGanhaOsPadroes() = assertEquals(
+        listOf(Chamada("consultar", null, 2L, Consulta(categoriaId = 2L, medida = Medida.MAIOR))),
+        ler("{\"f\":\"consultar\",\"categoria\":\"Lazer\",\"medida\":\"maior\"}"),
+    )
+
+    @Test fun consultaCompleta() = assertEquals(
+        Consulta(TipoTransacao.RECEITA, "ultimos_3", null, "uber", Agrupamento.NOME, Medida.QUANTIDADE, "ano_anterior"),
+        ler(
+            "{\"f\":\"consultar\",\"tipo\":\"receita\",\"periodo\":\"ultimos_3\",\"texto\":\"uber\"," +
+                "\"agrupar\":\"nome\",\"medida\":\"quantidade\",\"comparar_com\":\"ano_anterior\"}",
+        )!!.single().consulta,
+    )
+
+    @Test fun possoGastarEmCentavos() {
+        assertEquals(listOf(Chamada("posso_gastar", null, null, valorCentavos = 8000)), ler("{\"f\":\"posso_gastar\",\"valor\":80}"))
+        assertEquals(8050L, ler("{\"f\":\"posso_gastar\",\"valor\":80.50}")!!.single().valorCentavos)
     }
 
-    @Test fun categoriaInexistenteDescartaSoAquela() {
-        val r = contrato.lerPlano(
-            "{\"chamadas\":[{\"f\":\"gasto_categoria\",\"mes\":\"atual\",\"categoria\":\"Nada\"},{\"f\":\"total_mes\",\"mes\":\"atual\"}]}", nov, mapa,
-        )
-        assertEquals(listOf(Chamada("total_mes", nov, null)), r)
+    @Test fun campoInvalidoDescartaSoAquela() {
+        for (ruim in listOf(
+            "{\"f\":\"posso_gastar\"}", "{\"f\":\"consultar\",\"periodo\":\"amanha\"}",
+            "{\"f\":\"consultar\",\"categoria\":\"Nada\"}", "{\"f\":\"consultar\",\"medida\":\"soma\"}",
+        )) {
+            assertEquals(ruim, listOf(Chamada("assinaturas", null, null)), ler("$ruim,{\"f\":\"assinaturas\"}"))
+        }
     }
 
-    @Test fun categoriaObrigatoriaAusenteDescarta() =
-        assertEquals(emptyList<Chamada>(), contrato.lerPlano("{\"chamadas\":[{\"f\":\"gasto_categoria\",\"mes\":\"atual\"}]}", nov, mapa))
+    @Test fun lerPlanoResolveCategoriaComAspas() = assertEquals(
+        listOf(Chamada("orcamento_restante", nov, 3L)),
+        ler("{\"f\":\"orcamento_restante\",\"mes\":\"atual\",\"categoria\":\"Pet \\\"Rex\\\"\"}"),
+    )
 
     @Test fun listaVaziaEJsonInvalido() {
         assertEquals(emptyList<Chamada>(), contrato.lerPlano("{\"chamadas\":[]}", nov, mapa))
@@ -84,7 +105,8 @@ class ContratoLlmTest {
     }
 
     @Test fun intencaoPorFerramenta() {
-        assertEquals(Intencao.GASTO_EM_CATEGORIA, contrato.intencao("gasto_categoria"))
+        assertEquals(Intencao.CONSULTAR, contrato.intencao("consultar"))
+        assertEquals(2, contrato.versao)
         assertEquals("Só consigo falar sobre os seus gastos e receitas.", contrato.textoRecusa)
     }
 }

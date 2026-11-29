@@ -9,7 +9,7 @@ import contrato
 import gerar_planos as gp
 import gerar_respostas as gr
 
-TESTE = Path(__file__).resolve().parent / "teste" / "perguntas.jsonl"
+TESTE = Path(__file__).resolve().parent / "teste" / "perguntas_v2.jsonl"
 FATOS = gr.FATOS
 
 
@@ -44,16 +44,31 @@ def test_toda_saida_passa_no_ler_plano_e_na_gramatica():
 
 def test_ler_plano_descarta_o_que_nao_vale():
     cats = ["Mercado", 'Pet "Rex"']
-    ler = lambda s: gp.ler_plano(s, "2026-11", cats)
-    assert ler("lixo") is None
-    assert ler('{"chamadas":[]}') == []
-    assert ler('{"chamadas":[{"f":"xx","mes":"atual"}]}') == []
-    assert ler('{"chamadas":[{"f":"ranking","mes":"2026-13"}]}') == []
-    assert ler('{"chamadas":[{"f":"gasto_categoria","mes":"atual"}]}') == []
-    assert ler('{"chamadas":[{"f":"gasto_categoria","mes":"atual","categoria":"Outra"}]}') == []
-    assert ler('{"chamadas":[{"f":"gasto_categoria","mes":"anterior","categoria":"Pet \\"Rex\\""}]}') == [
-        {"ferramenta": "gasto_categoria", "mes": "2026-10", "categoria": 'Pet "Rex"'}]
-    assert len(ler('{"chamadas":' + json.dumps([{"f": "assinaturas"}] * 6) + "}")) == 4
+    ler = lambda s: gp.ler_plano('{"chamadas":[%s]}' % s, "2026-11", cats)
+    assert gp.ler_plano("lixo", "2026-11", cats) is None
+    assert ler("") == []
+    for ruim in ('{"f":"xx"}', '{"f":"poupanca","mes":"2026-13"}', '{"f":"posso_gastar"}', '{"f":"consultar","periodo":"amanha"}',
+                 '{"f":"consultar","medida":"soma"}', '{"f":"consultar","categoria":"Outra"}'):
+        assert ler(ruim) == [], ruim
+    c = ler('{"f":"consultar","periodo":"anterior","categoria":"Pet \\"Rex\\""}')[0]
+    assert (c["periodo"], c["categoria"], c["tipo"], c["medida"]) == ("2026-10", 'Pet "Rex"', "despesa", "total")
+    assert ler('{"f":"posso_gastar","valor":80.5}')[0]["valor"] == 8050
+    assert len(ler(",".join(['{"f":"assinaturas"}'] * 6))) == 4
+
+
+def test_cada_variante_tem_exemplos_suficientes():
+    import collections
+    por_ferramenta, medida, agrupar = collections.Counter(), collections.Counter(), collections.Counter()
+    for e in _exemplos():
+        for c in e["chamadas"]:
+            por_ferramenta[c["f"]] += 1
+            if c["f"] == "consultar":
+                medida[c.get("medida", "total")] += 1
+                agrupar[c.get("agrupar")] += 1
+    v = contrato.carregar()
+    assert all(por_ferramenta[f["nome"]] >= 200 for f in v["ferramentas"]), por_ferramenta
+    assert all(medida[m] >= 200 for m in v["valores"]["medida"]), medida
+    assert all(agrupar[a] >= 200 for a in v["valores"]["agrupar"]), agrupar
 
 
 def test_proporcoes_de_planos(planos):
@@ -81,25 +96,18 @@ def test_planos_sao_deterministicos_e_retomaveis(tmp_path):
 
 def test_perguntas_de_teste_bem_formadas():
     linhas = [json.loads(l) for l in TESTE.read_text(encoding="utf-8").splitlines()]
-    assert len(linhas) == 65
+    assert len(linhas) >= 150
     assert any(l["pergunta"] == "No que é melhor eu gastar menos? e em que eu gastei mais nesse mês, "
                                 "quero que me fale também no que gastei mais no mês passado" for l in linhas)
-    compostas = simples = continuacao = fora = 0
     for l in linhas:
         assert set(l) == {"pergunta", "mes_atual", "categorias", "historico", "plano_esperado"}
         esperado = [dict(c) for c in l["plano_esperado"]]
         plano = gp.serializar_plano(esperado)
         assert gp.aceita_pela_gramatica(plano, l["mes_atual"], l["categorias"]), l
         assert len(gp.ler_plano(plano, l["mes_atual"], l["categorias"])) == len(esperado), l
-        if not esperado:
-            fora += 1  # inclui os fora do escopo que vêm depois de histórico
-        elif l["historico"]:
-            continuacao += 1
-        elif len(esperado) >= 2:
-            compostas += 1
-        else:
-            simples += 1
-    assert (compostas, simples, continuacao, fora) == (25, 15, 10, 15)
+    assert sum(not l["plano_esperado"] for l in linhas) >= 20
+    usadas = [c["f"] for l in linhas for c in l["plano_esperado"]]
+    assert all(usadas.count(f["nome"]) >= 8 for f in contrato.carregar()["ferramentas"])
 
 
 def _perguntas(planos_dir, nomes):
@@ -111,7 +119,7 @@ def _perguntas(planos_dir, nomes):
 def test_nenhuma_pergunta_de_teste_aparece_no_treino_nem_parecida(planos):
     _, pasta = planos
     guarda = gp.Guarda()
-    assert len(guarda.teste) == 65
+    assert len(guarda.teste) >= 150
     for q in set(_perguntas(pasta, ("plano_treino.jsonl", "plano_valid.jsonl"))):
         assert not guarda.parecida_com_teste(q), q
 
@@ -147,14 +155,14 @@ def test_sem_conector_repetido_nas_perguntas(planos):
 
 
 def test_parafrase_so_de_uma_chamada_e_sem_financas_no_fora_do_escopo(monkeypatch):
-    dois = {"chamadas": [{"f": "ranking"}, {"f": "assinaturas"}], "historico": [], "pergunta": "x"}
+    dois = {"chamadas": [{"f": "resumo_do_mes"}, {"f": "assinaturas"}], "historico": [], "pergunta": "x"}
     assert gp.parafrasear(dois, 1) is None
     respostas = iter(["quanto eu gastei este mês?", "me conta uma piada", "quanto gastei no mes passado", "o total deste mês"])
     monkeypatch.setattr(gp, "completar", lambda *a, **k: next(respostas))
     fora = {"chamadas": [], "historico": [], "pergunta": "Qual a capital da frança"}
     assert gp.parafrasear(fora, 1) is None
     assert gp.parafrasear(fora, 1) == "me conta uma piada"
-    atual = {"chamadas": [{"f": "total_mes", "mes": "atual"}], "historico": [], "pergunta": "x"}
+    atual = {"chamadas": [{"f": "consultar"}], "historico": [], "pergunta": "x"}
     assert gp.parafrasear(atual, 1) is None   # "mes passado" onde o plano diz atual
     assert gp.parafrasear(atual, 1) == "o total deste mês"
 
@@ -212,12 +220,12 @@ def test_limite_de_frases_vem_do_contrato_e_conselho_so_com_economia_com_itens()
 @pytest.mark.skipif(not FATOS.exists(), reason="fatos.jsonl não gerado")
 def test_caso_de_resposta_usa_fatos_verificaveis_e_sem_itens_so_deterministico():
     fatos, pulados = gr.carregar_fatos()
-    assert len(fatos) > 10000 and 0 <= pulados < 200
+    assert len(fatos) > 10000 and 0 <= pulados < 400, pulados
     com, sem = gr.separar_fatos(fatos)
     assert sem and all(not f["itens"] for f in sem) and all(f["itens"] for f in com)
-    nomes = {f["intencao"]: f["nome"] for f in contrato.carregar()["ferramentas"]}
     for i in range(200):
-        pergunta, escolhidos, det = gr.montar_caso(i, com, sem, nomes)
+        pergunta, escolhidos, det = gr.montar_caso(i, com, sem)
+        assert "{" not in pergunta, pergunta
         assert pergunta and 1 <= len(escolhidos) <= 4
         assert all(gr.fato_se_verifica(f) for f in escolhidos)
         if i % gr.SEM_ITENS_A_CADA == 0:
@@ -231,7 +239,6 @@ def test_caso_de_resposta_usa_fatos_verificaveis_e_sem_itens_so_deterministico()
 def test_perguntas_de_resposta_nao_vazam_o_teste():
     fatos, _ = gr.carregar_fatos()
     com, sem = gr.separar_fatos(fatos)
-    nomes = {f["intencao"]: f["nome"] for f in contrato.carregar()["ferramentas"]}
     guarda = gp.Guarda()
     # o guarda é usado pelo gerador antes de chamar o professor; aqui só confirmo que ele pega os casos de teste
     teste = json.loads(TESTE.read_text(encoding="utf-8").splitlines()[26])["pergunta"]

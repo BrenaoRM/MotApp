@@ -1,5 +1,7 @@
 package com.example.financacelular.ia
 
+import org.junit.Assert.assertFalse
+import com.example.financacelular.ia.llm.Verificador
 import com.example.financacelular.data.Categoria
 import com.example.financacelular.data.DespesaRecorrente
 import com.example.financacelular.data.FormaPagamento
@@ -353,10 +355,39 @@ class RespondedorDePerguntasTest {
         )
         assertEquals(
             "Fora do padrão em novembro: Posto Shell, R\$ 450 (acima do comum no local, típico R\$ 150); " +
-                "iFood, R\$ 60 (possível duplicado); Mercado, R\$ 300 (local novo e caro).",
+                "iFood, R\$ 60 (possível duplicado); Mercado, R\$ 300 (local novo e caro). " +
+                "Em outros meses: Mercado, R\$ 999 em outubro (acima do comum na categoria, típico R\$ 200).",
             responder(pergunta(Intencao.ATIPICOS), transacoes, atipicos = atipicos),
         )
         assertEquals("Não vi nada fora do padrão em novembro.", responder(pergunta(Intencao.ATIPICOS), transacoes))
+    }
+
+    @Test
+    fun atipicosDeOutrosMesesAparecemQuandoOMesNaoTem() {
+        val t = gasto(134, restaurantes, outubro, descricao = "rodízio")
+        val atipicos = listOf(Atipico(t.id, 0.9, MotivoAtipico.DUPLICADO, 13400, null))
+        assertEquals(
+            "Não vi nada fora do padrão em novembro. Em outros meses: rodízio, R\$ 134 em outubro (possível duplicado).",
+            responder(pergunta(Intencao.ATIPICOS), listOf(t), atipicos = atipicos),
+        )
+        val f = RespondedorDePerguntas.fato(
+            pergunta(Intencao.ATIPICOS), listOf(t), categorias, emptyList(), emptyList(), emptyList(), atipicos, hoje,
+        )
+        assertTrue(Verificador.verificarFrase("Em outubro, o rodízio custou R\$ 134.", listOf(f), null).first)
+        assertFalse(Verificador.verificarFrase("Em novembro, o rodízio custou R\$ 134.", listOf(f), null).first)
+    }
+
+    @Test
+    fun comoEconomizarMostraODetalhe() {
+        val recs = listOf(
+            Recomendacao(CodigoRecomendacao.ASSINATURAS, Severidade.MEDIA, "Revise assinaturas", "Impacto de R\$ 120/mês.", "", 0, null),
+            Recomendacao(CodigoRecomendacao.ASSINATURAS, Severidade.MEDIA, "Defina orçamentos", "", "", 0, null),
+        )
+        val f = RespondedorDePerguntas.fato(
+            pergunta(Intencao.COMO_ECONOMIZAR), emptyList(), categorias, emptyList(), emptyList(), recs, emptyList(), hoje,
+        )
+        assertEquals("Para economizar: Revise assinaturas (Impacto de R\$ 120/mês); Defina orçamentos.", f.frase)
+        assertTrue(Verificador.verificarFrase(f.frase, listOf(f), null).first)
     }
 
     @Test

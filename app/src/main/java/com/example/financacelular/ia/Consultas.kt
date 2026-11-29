@@ -1,0 +1,213 @@
+package com.example.financacelular.ia
+
+import com.example.financacelular.data.FormaPagamento
+import com.example.financacelular.data.TipoTransacao
+import com.example.financacelular.data.Transacao
+import com.example.financacelular.ia.llm.DadosDaConversa
+import com.example.financacelular.ia.llm.Fato
+import com.example.financacelular.ia.llm.ItemDoFato
+import com.example.financacelular.ia.llm.TipoValor
+import java.time.LocalDate
+import java.util.Locale
+import kotlin.math.abs
+
+enum class Agrupamento { CATEGORIA, NOME, DIA, MES, PAGAMENTO }
+
+enum class Medida { TOTAL, QUANTIDADE, MEDIA, MAIOR, MENOR }
+
+data class Consulta(
+    val tipo: TipoTransacao = TipoTransacao.DESPESA,
+    val periodo: String = "atual",
+    val categoriaId: Long? = null,
+    val texto: String? = null,
+    val agrupar: Agrupamento? = null,
+    val medida: Medida = Medida.TOTAL,
+    val compararCom: String? = null,
+)
+
+/** A ferramenta `consultar`: filtra os lançamentos realizados, agrupa, mede e compara. */
+object Consultas {
+    private const val MAX_GRUPOS = 5
+    private const val MAX_NOME = 40
+
+    fun consultar(c: Consulta, dados: DadosDaConversa): Fato {
+        val intervalo = resolverPeriodo(c.periodo, dados.mesAtual, dados.hoje)
+            ?: return Fato(Intencao.CONSULTAR, null, "Não entendi o período pedido.", emptyList())
+        val base = RespondedorDePerguntas.Base(dados.transacoes, dados.categorias, dados.hoje)
+        val categoria = c.categoriaId?.takeIf { it in base.nomes }?.let { base.nome(it) }
+        val texto = c.texto?.trim()?.take(30)?.takeIf { it.isNotEmpty() }
+        fun nomeDe(t: Transacao) = (t.descricao?.trim()?.takeIf { it.isNotEmpty() } ?: base.nome(t.categoriaId))
+            .take(MAX_NOME).trim()
+        fun filtrar(i: Intervalo) = base.noIntervalo(c.tipo, i)
+            .filter { categoria == null || it.categoriaId == c.categoriaId }
+            .filter { texto == null || chave(texto) in chave(it.descricao ?: base.nome(it.categoriaId)) }
+
+        val receita = c.tipo == TipoTransacao.RECEITA
+        val oQue = if (receita) "ganhos" else "gastos"
+        val filtro = (categoria?.let { " em $it" } ?: "") + (texto?.let { " com \"$it\"" } ?: "")
+        val rotulo = categoria ?: texto
+        val lista = filtrar(intervalo)
+
+        val outro = c.compararCom?.let { resolverPeriodo(it, dados.mesAtual, dados.hoje) }
+        if (outro != null) return comparar(c.medida, oQue, filtro, intervalo, lista, outro, filtrar(outro))
+        if (lista.isEmpty()) {
+            return Fato(Intencao.CONSULTAR, intervalo.rotulo, "${intervalo.abertura} não encontrei $oQue$filtro.", emptyList())
+        }
+        val itens = ArrayList<ItemDoFato>()
+        fun fato(frase: String) = Fato(Intencao.CONSULTAR, intervalo.rotulo, frase, itens)
+
+        if (c.agrupar != null) {
+            val variosMeses = intervalo.meses.size > 1
+            val grupos = lista.groupBy { t ->
+                when (c.agrupar) {
+                    Agrupamento.CATEGORIA -> t.categoriaId.toString()
+                    Agrupamento.NOME -> chave(nomeDe(t))
+                    Agrupamento.DIA -> dia(t).toString()
+                    Agrupamento.MES -> mesDe(t)
+                    Agrupamento.PAGAMENTO -> t.formaPagamento.name
+                }
+            }.values.map { g ->
+                val t = g.first()
+                val nome = when (c.agrupar) {
+                    Agrupamento.CATEGORIA -> base.nome(t.categoriaId).take(MAX_NOME)
+                    Agrupamento.NOME -> nomeDe(t)
+                    Agrupamento.DIA -> dia(t).let {
+                        if (variosMeses) "${it.dayOfMonth} de ${nomeDoMes(it.monthValue)}" else "dia ${it.dayOfMonth}"
+                    }
+                    Agrupamento.MES -> mesDe(t).split('-').let { (a, m) ->
+                        nomeDoMes(m.toInt()) + if (a.toInt() == dados.hoje.year) "" else " de $a"
+                    }
+                    Agrupamento.PAGAMENTO -> when (t.formaPagamento) {
+                        FormaPagamento.DINHEIRO -> "Dinheiro"
+                        FormaPagamento.DEBITO -> "Débito"
+                        FormaPagamento.CARTAO_CREDITO -> "Crédito"
+                    }
+                }
+                nome to medir(c.medida, g)
+            }
+            val ordenados = if (c.medida == Medida.MENOR) grupos.sortedBy { it.second } else grupos.sortedByDescending { it.second }
+            val total = lista.sumOf { it.valorCentavos }
+            val contar = c.medida == Medida.QUANTIDADE
+            val comPorcento = c.agrupar == Agrupamento.CATEGORIA && c.medida == Medida.TOTAL && total > 0
+            fun parte(nome: String, valor: Long): String {
+                if (contar) {
+                    itens += numero(nome, valor)
+                    return "$nome $valor ${if (valor == 1L) "vez" else "vezes"}"
+                }
+                itens += reais(nome, valor)
+                return "$nome ${formatarReaisInteiros(valor)}"
+            }
+            val partes = ordenados.take(MAX_GRUPOS).map { (nome, valor) ->
+                val texto1 = parte(nome, valor)
+                if (!comPorcento) texto1 else {
+                    val p = Math.round(valor * 100.0 / total)
+                    itens += ItemDoFato(nome, TipoValor.PORCENTO, p.toString())
+                    "$texto1 ($p%)"
+                }
+            }.toMutableList()
+            val resto = ordenados.drop(MAX_GRUPOS)
+            if (resto.isNotEmpty() && (c.medida == Medida.TOTAL || contar)) partes += parte("outros", resto.sumOf { it.second })
+            val por = when (c.agrupar) {
+                Agrupamento.CATEGORIA -> "categoria"
+                Agrupamento.NOME -> "nome"
+                Agrupamento.DIA -> "dia"
+                Agrupamento.MES -> "mês"
+                Agrupamento.PAGAMENTO -> "forma de pagamento"
+            }
+            val medida = when (c.medida) {
+                Medida.TOTAL -> ""
+                Medida.QUANTIDADE -> ", em quantidade"
+                Medida.MEDIA -> ", média por lançamento"
+                Medida.MAIOR -> ", maior lançamento"
+                Medida.MENOR -> ", menores primeiro"
+            }
+            return fato("${intervalo.abertura}, seus $oQue$filtro por $por$medida: ${partes.joinToString("; ")}.")
+        }
+
+        val total = lista.sumOf { it.valorCentavos }
+        return when (c.medida) {
+            Medida.TOTAL -> {
+                itens += reais(rotulo, total)
+                fato("${intervalo.abertura} você ${if (receita) "recebeu" else "gastou"} ${formatarReaisInteiros(total)}$filtro.")
+            }
+            Medida.QUANTIDADE -> {
+                itens += numero(rotulo, lista.size.toLong())
+                itens += reais(rotulo, total)
+                val quantos = if (lista.size == 1) "foi 1 ${oQue.dropLast(1)}" else "foram ${lista.size} $oQue"
+                fato("${intervalo.abertura} $quantos$filtro, somando ${formatarReaisInteiros(total)}.")
+            }
+            Medida.MEDIA -> {
+                val meses = lista.map(::mesDe).distinct().size
+                val media = total / meses
+                itens += reais(rotulo, media)
+                itens += numero(rotulo, meses.toLong())
+                val palavra = if (meses == 1) "mês" else "meses"
+                fato(
+                    "${intervalo.abertura} a média por mês$filtro foi de ${formatarReaisInteiros(media)}, " +
+                        "em $meses $palavra com lançamento.",
+                )
+            }
+            Medida.MAIOR, Medida.MENOR -> {
+                val ordem = compareBy<Transacao>({ it.valorCentavos }, { -it.id })
+                val t = if (c.medida == Medida.MAIOR) lista.maxWith(ordem) else lista.minWith(ordem)
+                val nome = nomeDe(t)
+                val d = dia(t)
+                val quando = "dia ${d.dayOfMonth}" + if (intervalo.meses.size > 1) " de ${nomeDoMes(d.monthValue)}" else ""
+                itens += reais(nome, t.valorCentavos)
+                itens += numero(nome, d.dayOfMonth.toLong())
+                val qual = (if (c.medida == Medida.MAIOR) "maior " else "menor ") + if (receita) "ganho" else "gasto"
+                fato("${intervalo.abertura} seu $qual$filtro foi ${formatarReaisInteiros(t.valorCentavos)}: $nome, no $quando.")
+            }
+        }
+    }
+
+    /** Só total, quantidade e média comparam; "maior" e "menor" comparam o total. */
+    private fun comparar(
+        medida: Medida, oQue: String, filtro: String,
+        a: Intervalo, deA: List<Transacao>, b: Intervalo, deB: List<Transacao>,
+    ): Fato {
+        if (deA.isEmpty() && deB.isEmpty()) {
+            return Fato(Intencao.CONSULTAR, null, "Não encontrei $oQue$filtro em ${a.rotulo} nem em ${b.rotulo}.", emptyList())
+        }
+        val usada = if (medida == Medida.MEDIA || medida == Medida.QUANTIDADE) medida else Medida.TOTAL
+        val x = if (deA.isEmpty()) 0L else medir(usada, deA)
+        val y = if (deB.isEmpty()) 0L else medir(usada, deB)
+        val contar = usada == Medida.QUANTIDADE
+        fun item(v: Long) = if (contar) numero(null, v) else reais(null, v)
+        fun mostrar(v: Long) = if (contar) v.toString() else formatarReaisInteiros(v)
+        val diferenca = abs(x - y)
+        val sentido = if (x > y) "a mais" else if (x < y) "a menos" else "de diferença"
+        val que = when (usada) {
+            Medida.QUANTIDADE -> "a quantidade de $oQue"
+            Medida.MEDIA -> "a média por lançamento de $oQue"
+            else -> "o total de $oQue"
+        }
+        val frase = "${a.abertura}, $que$filtro foi ${mostrar(x)}; ${b.abertura.lowercase(Locale.ROOT)}, ${mostrar(y)}: " +
+            "${mostrar(diferenca)} $sentido."
+        // O outro período vira rótulo do valor dele; um ano ("2025") é só dígitos e entra como número conferido
+        val soDigitos = b.rotulo.all { it.isDigit() }
+        val doOutro = item(y).let { if (soDigitos) it else it.copy(rotulo = b.rotulo) }
+        val itens = listOfNotNull(item(x), doOutro, item(diferenca), if (soDigitos) numero(null, b.rotulo.toLong()) else null)
+        return Fato(Intencao.CONSULTAR, a.rotulo, frase, itens)
+    }
+
+    private fun medir(m: Medida, l: List<Transacao>): Long = when (m) {
+        Medida.TOTAL -> l.sumOf { it.valorCentavos }
+        Medida.QUANTIDADE -> l.size.toLong()
+        Medida.MEDIA -> l.sumOf { it.valorCentavos } / l.size
+        Medida.MAIOR -> l.maxOf { it.valorCentavos }
+        Medida.MENOR -> l.minOf { it.valorCentavos }
+    }
+
+    /** Para comparar nomes: sem acento, minúsculas, espaços simples. */
+    internal fun chave(s: String): String =
+        NormalizacaoTexto.semAcento(s.lowercase(Locale.ROOT)).replace(Regex("\\s+"), " ").trim()
+
+    private fun dia(t: Transacao): LocalDate = t.dataCompra ?: t.data
+    private fun mesDe(t: Transacao): String = t.anoMes ?: t.data.toString().take(7)
+    private fun nomeDoMes(m: Int) = Perguntas.NOMES_DOS_MESES[m - 1]
+    private fun reais(rotulo: String?, centavos: Long) =
+        ItemDoFato(rotulo, TipoValor.REAIS, formatarReaisInteiros(centavos).removePrefix("R$ "))
+
+    private fun numero(rotulo: String?, n: Long) = ItemDoFato(rotulo, TipoValor.NUMERO, n.toString())
+}

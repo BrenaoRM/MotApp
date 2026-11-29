@@ -1,0 +1,73 @@
+{
+ "plano_exato": 0.9245283018867925,
+ "plano_parcial": 0.9412997903563941,
+ "recusa_correta": 0.9565217391304348,
+ "n_perguntas": 159,
+ "n_fora_do_escopo": 23,
+ "n_planos_invalidos": 0,
+ "fidelidade": 0.9649122807017544,
+ "troca_de_papel": 0.029411764705882353,
+ "n_respostas": 513,
+ "n_respostas_puladas": 0,
+ "n_respostas_com_papeis": 68,
+ "n_fatos_ambiguos_na_troca": 0,
+ "tokens_por_s_pc": 109.29366562479822,
+ "modelo": "motapp-inteligente-q4km.gguf",
+ "nome": "inteligente",
+ "seed": 42,
+ "com_think": false,
+ "gpu_compartilhada": true,
+ "processos_na_gpu": 16,
+ "falhas_plano": [
+  {
+   "pergunta": "me fala o total do mes e quanto sobrou",
+   "saida": "{\"chamadas\":[{\"f\":\"consultar\"}]}",
+   "exato": false
+  },
+  {
+   "pergunta": "ranking de gastos de setembro, agosto e julho",
+   "saida": "{\"chamadas\":[{\"f\":\"consultar\",\"periodo\":\"ultimos_3\",\"agrupar\":\"categoria\"}]}",
+   "exato": false
+  },
+  {
+   "pergunta": "quanto gastei com lanche e com Pet \"Rex\" no mes passado, e a media mensal de saude",
+   "saida": "{\"chamadas\":[{\"f\":\"consultar\",\"periodo\":\"anterior\",\"categoria\":\"🍔 Lanche\"},{\"f\":\"consultar\",\"periodo\":\"anterior\",\"categoria\":\"Pet \\\"Rex\\\"\"},{\"f\":\"consultar\",\"categoria\":\"Saúde\",\"medida\":\"media\"}]}",
+   "exato": false
+  },
+  {
+   "pergunta": "total de outubro vs total de novembro",
+   "saida": "{\"chamadas\":[{\"f\":\"explicar_mudanca\"}]}",
+   "exato": false
+  },
+  {
+   "pergunta": "media de gasto por mes, e quanto gasto em media com streaming",
+   "saida": "{\"chamadas\":[{\"f\":\"consultar\",\"medida\":\"media\"},{\"f\":\"consultar\",\"categoria\":\"Streaming\",\"medida\":\"media\"}]}",
+   "exato": false
+  },
+  {
+   "pergunta": "quanto gastei com viagem e roupas em agosto e em julho",
+   "saida": "{\"chamadas\":[{\"f\":\"consultar\",\"periodo\":\"2026-08\",\"categoria\":\"Viagem\"},{\"f\":\"consultar\",\"periodo\":\"2026-07\",\"categoria\":\"Roupas\"}]}",
+   "exato": false
+  },
+  {
+   "pergunta": "media mensal de transporte",
+   "saida": "{\"chamadas\":[{\"f\":\"consultar\",\"categoria\":\"Transporte\",\"medida\":\"media\"}]}",
+   "exato": false
+  },
+  {
+   "pergunta": "me mostra de agosto os dois",
+   "saida": "{\"chamadas\":[{\"f\":\"poupanca\",\"mes\":\"2026-08\"}]}",
+   "exato": false
+  },
+  {
+   "pergunta": "na média, quanto vai de Comida por mês",
+   "saida": "{\"chamadas\":[{\"f\":\"consultar\",\"categoria\":\"Comida\",\"medida\":\"media\"}]}",
+   "exato": false
+  },
+  {
+   "pergunta": "resumão aí",
+   "saida": "{\"chamadas\":[]}",
+   "exato": false
+  }
+ ]
+}

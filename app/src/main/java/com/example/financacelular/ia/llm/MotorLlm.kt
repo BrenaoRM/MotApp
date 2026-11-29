@@ -128,14 +128,19 @@ class MotorLlm private constructor(handle: Long) : MotorDeTexto {
         /**
          * Abre o GGUF (leva segundos: chamar fora da Main). null se o arquivo não abrir ou a CPU não tiver dotprod/fp16.
          * `kvQuantizado` = false deixa o KV cache em f16 (só para comparar).
+         * `adaptador` = ajuste LoRA aplicado sobre o modelo; se ele não abrir, nada é carregado (a base sozinha não serve).
          */
-        fun carregar(caminho: String, threads: Int = 4, contexto: Int = 2048, kvQuantizado: Boolean = true): MotorLlm? {
+        fun carregar(
+            caminho: String, adaptador: String? = null, threads: Int = 4, contexto: Int = 2048, kvQuantizado: Boolean = true,
+        ): MotorLlm? {
             System.loadLibrary("motor_llm")
-            val h = nativeCarregar(caminho, threads, contexto, kvQuantizado)
+            val h = nativeCarregar(caminho, adaptador, threads, contexto, kvQuantizado)
             return if (h == 0L) null else MotorLlm(h)
         }
 
-        @JvmStatic private external fun nativeCarregar(caminho: String, threads: Int, contexto: Int, kvQuantizado: Boolean): Long
+        @JvmStatic private external fun nativeCarregar(
+            caminho: String, adaptador: String?, threads: Int, contexto: Int, kvQuantizado: Boolean,
+        ): Long
 
         @JvmStatic private external fun nativeCancelar(handle: Long, geracao: Long)
 

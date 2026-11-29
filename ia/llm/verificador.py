@@ -9,6 +9,8 @@ import unicodedata
 
 _FIM_DE_FRASE = re.compile(r"(?<=[.!?])[ \t\r\n]+|[\r\n]+")
 _ESPACOS = re.compile(r"[ \t\r\n\x0b\x0c]+")
+# "sobraram R$ 353", "faltaram R$ 1.199": o verbo antes do valor
+_SOBRA_OU_FALTA = re.compile(r"\b(sobr|falt)[a-z]*[^0-9.!?;:]{0,25}?r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)")
 # "R$ 1.200,00" = reais, "65%" = porcento, outro número = numero. O ponto só vale como milhar (".200").
 _NUMERO = re.compile(r"(r\$ ?)?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)( ?%)?")
 
@@ -18,10 +20,28 @@ def frases(texto):
     return [f.strip(" \t\r\n") for f in _FIM_DE_FRASE.split(texto) if f.strip(" \t\r\n")]
 
 
+# Fala interna ("nos fatos") ou "o dia foi" sem número depois: o modelo inventou o dia
+_PROIBIDA = re.compile(r"\bfatos?\b|\bdia (foi|é|era)\b(?! *[0-9])")
+
+
 def verificar_frase(frase, fatos, periodo_vigente):
     """Devolve (aprovada, novo período vigente)."""
     periodo, casamentos = _casamentos(frase, fatos, periodo_vigente)
-    return all(casamentos), periodo
+    aprovada = all(casamentos) and not _PROIBIDA.search(frase.lower()) and not _invertida(frase, fatos)
+    return aprovada, periodo
+
+
+def _sobra_ou_falta(texto):
+    return [(_canonico(m.group(2)), m.group(1)) for m in _SOBRA_OU_FALTA.finditer(_normalizar(texto))]
+
+
+def _invertida(frase, fatos):
+    """A frase diz que sobrou um valor que o fato diz que faltou, ou o contrário."""
+    ditos = {}
+    for f in fatos:
+        for valor, verbo in _sobra_ou_falta(f["frase"]):
+            ditos.setdefault(valor, set()).add(verbo)
+    return any(valor in ditos and verbo not in ditos[valor] for valor, verbo in _sobra_ou_falta(frase))
 
 
 def fatos_citados(frases_aprovadas, fatos):
