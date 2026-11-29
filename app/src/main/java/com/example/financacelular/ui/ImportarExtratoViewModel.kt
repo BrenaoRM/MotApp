@@ -43,7 +43,7 @@ sealed interface EstadoImportacao {
         val mensagemDeErro: String? = null,
         /** Linhas do arquivo que não entraram: formato inválido ou identificador repetido. */
         val linhasIgnoradas: Int = 0,
-        /** "É minha conta" está recalculando as sugestões: edições e gravação ficam bloqueadas. */
+        /** "Transferência entre minhas contas" está recalculando as sugestões: edições e gravação ficam bloqueadas. */
         val recalculando: Boolean = false,
     ) : EstadoImportacao {
         val selecionadas: Int get() = itens.count { it.marcado }
@@ -112,7 +112,7 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: FormatoInvalido) {
-                _estado.value = EstadoImportacao.Erro("Este arquivo não parece um extrato do Nubank (CSV)")
+                _estado.value = EstadoImportacao.Erro("Formatação do arquivo CSV inválida")
             } catch (e: Throwable) {
                 // Inclui falhas de inicialização (regex/modelo): mostra mensagem em vez de derrubar o app.
                 _estado.value = EstadoImportacao.Erro("Não foi possível ler o arquivo")
@@ -185,7 +185,7 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Grava (ou desfaz) "é minha conta" para a contraparte da linha e recalcula as sugestões mantendo as edições. */
+    /** Grava (ou desfaz) "transferência entre minhas contas" para a contraparte da linha e recalcula as sugestões mantendo as edições. */
     fun marcarMinhaConta(indice: Int, propria: Boolean) {
         val r = revisao() ?: return
         if (r.salvando || r.recalculando) return
