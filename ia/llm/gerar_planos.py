@@ -25,8 +25,10 @@ AQUI = Path(__file__).resolve().parent
 SAIDA_PADRAO = AQUI / "dados" / "gerados"
 PERGUNTAS_TESTE = AQUI / "teste" / "perguntas_v3.jsonl"
 REGISTROS = AQUI / "teste" / "registros.jsonl"   # perguntas reais do dono
+RECUSAS_NOVAS = AQUI / "teste" / "recusas_novas.jsonl"   # prova extra de recusa, escrita antes do reforço
 PROFESSOR = "http://127.0.0.1:8081"
-TOTAL = 19000          # ~17.500 treino + ~1.500 validação
+TOTAL_BASE = 19000     # os pedidos de todos os tipos
+TOTAL = 20200          # os ids de TOTAL_BASE em diante só reforçam a recusa
 VALID_A_CADA = 13      # id % 13 == 0 vai para a validação
 MES_ATUAL_MIN, MES_ATUAL_MAX = "2025-06", "2026-12"
 
@@ -858,6 +860,47 @@ def _depois_de_perguntar(rnd, mes_atual, categorias):
     return historico, limpar(texto) + rnd.choice(["", "", "."]), ordenar(chamada)
 
 
+# Recusas difíceis: dinheiro que não é o da pessoa (mercado, preço, banco) e "posso...?" que não é compra
+_ATIVOS = ["dólar", "euro", "libra", "ouro", "bitcoin", "ethereum", "ações da vale", "ações de banco", "tesouro direto", "poupança",
+           "fundo de ações", "criptomoeda"]
+_LOJAS = ["na amazon", "no mercado livre", "na loja", "na internet", "no shopping", "nessa época do ano"]
+_BEBIDAS = ["café", "cerveja", "suco de laranja", "refrigerante", "vinho", "energético", "chá"]
+_LOCAIS = ["no ônibus", "no metrô", "no hotel", "no trabalho", "no restaurante", "na praia", "no condomínio", "no uber"]
+FORA_DIFICEIS = [
+    "{x} vai subir", "{x} vai cair esse ano", "é hora de comprar {x}", "comprar {x} agora vale a pena", "tá bom pra vender {x}",
+    "vale a pena investir em {x} agora", "investir em {x} é seguro", "como investir em {x}", "quanto está o {x} hoje",
+    "o que você acha de {x}", "qual o risco de {x}", "{x} rende mais que {x2}", "quanto custa {f} {l}", "o preço de {f} vai baixar",
+    "qual a melhor marca de {f}", "qual banco tem a menor taxa", "qual a taxa selic hoje", "qual cartão sem anuidade você indica",
+    "posso levar meu {k} {o}", "pode entrar com {k} {o}", "posso tomar {q} com {b}", "posso tomar {b} depois de {g}",
+    "posso dar {b2} pro meu {k}", "posso comer {b2} à noite", "faz mal misturar {b2} com {b}", "dá pra congelar {b2}",
+    "posso dormir depois de tomar {b}", "é permitido {g} {o}", "posso viajar com {k}", "precisa de documento pra viajar com {k}",
+    "posso lavar {f} em casa", "pode usar celular {o}",
+]
+
+
+def _fora_dificil(rnd):
+    texto = rnd.choice(FORA_DIFICEIS)
+    x, x2 = rnd.sample(_ATIVOS, 2)
+    for chave, valor in (("{x2}", x2), ("{x}", x), ("{f}", rnd.choice(_PRODUTOS)), ("{l}", rnd.choice(_LOJAS)),
+                         ("{k}", rnd.choice(_ANIMAIS)), ("{o}", rnd.choice(_LOCAIS)), ("{q}", "remédio pra " + rnd.choice(_REMEDIOS)),
+                         ("{b2}", rnd.choice(_COMIDAS)), ("{b}", rnd.choice(_BEBIDAS)), ("{g}", rnd.choice(_COISAS))):
+        texto = texto.replace(chave, valor)
+    texto = limpar(rnd.choice(ABERTURAS + ["ah, ", "então, ", "opa, ", "aliás, ", "agora me diz: "]) + texto)
+    if rnd.random() < 0.3:
+        texto += rnd.choice([" por favor", " pfv", " rapidinho", " me diz", " na sua opinião", " atualmente"])
+    texto = texto[0].upper() + texto[1:] if rnd.random() < 0.7 else texto
+    return texto + rnd.choice(["?", "", "?", " ?"])
+
+
+def _turnos_de_dados(rnd, mes_atual, categorias):
+    """1-2 perguntas sobre os dados com o plano delas, para vir antes de uma pergunta fora do escopo."""
+    historico = []
+    for _ in range(rnd.choice([1, 1, 2])):
+        c, t = _sortear_chamada(rnd, mes_atual, categorias)
+        historico.append((_juntar([t], rnd), serializar_plano([c])))
+    return historico
+
+
 def montar_exemplo(i, rnd=None):
     """Exemplo determinístico do id i. Devolve dict com prompt, saida e metadados para paráfrase."""
     rnd = rnd or random.Random(1000 + i)
@@ -867,14 +910,16 @@ def montar_exemplo(i, rnd=None):
     categorias = sortear_categorias(rnd)
     k = (i * 61) % 100   # categoria fixa por id: 14% fora do escopo, 26% continuação, 32% compostas, 28% simples
     historico = []
-    if k < 14:
+    if i >= TOTAL_BASE:
+        pergunta, chamadas = _fora_dificil(rnd), []
+        if rnd.random() < 0.5:
+            historico = _turnos_de_dados(rnd, mes_atual, categorias)
+    elif k < 14:
         pergunta, chamadas = _fora_de_escopo(rnd), []
         # Metade dos casos fora do escopo vem depois de 1-2 turnos de dados: sem isso o modelo aprende que
         # "tem histórico" quer dizer "é continuação" e responde a pergunta fora do escopo com um plano de economia
         if rnd.random() < 0.5:
-            for _ in range(rnd.choice([1, 1, 2])):
-                c, t = _sortear_chamada(rnd, mes_atual, categorias)
-                historico.append((_juntar([t], rnd), serializar_plano([c])))
+            historico = _turnos_de_dados(rnd, mes_atual, categorias)
     elif k < 26:
         historico, pergunta, chamada = _sobre_a_resposta(rnd, mes_atual, categorias)
         pergunta = pergunta[0].upper() + pergunta[1:]
@@ -1024,7 +1069,7 @@ def _contar_linhas(caminho):
 
 def _perguntas_de_teste(caminho=None):
     caminho = Path(caminho or PERGUNTAS_TESTE)
-    arquivos = [caminho] + ([REGISTROS] if caminho == PERGUNTAS_TESTE else [])
+    arquivos = [caminho] + ([REGISTROS, RECUSAS_NOVAS] if caminho == PERGUNTAS_TESTE else [])
     return {normalizar(json.loads(l)["pergunta"])
             for a in arquivos if a.exists() for l in a.read_text(encoding="utf-8").splitlines() if l.strip()}
 
