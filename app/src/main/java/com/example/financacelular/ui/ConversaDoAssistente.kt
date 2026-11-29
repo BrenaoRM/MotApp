@@ -37,6 +37,8 @@ class ConversaDoAssistente(
     private val _pensando = MutableStateFlow(false)
     val pensando: StateFlow<Boolean> = _pensando
     private val historico = ArrayList<Pair<String, String>>()
+    /** Gasto pedido sem valor: a próxima mensagem pode completá-lo. */
+    private var gastoPendente: GastoPedido? = null
 
     internal fun historicoParaTeste(): List<Pair<String, String>> = historico.toList()
 
@@ -67,10 +69,19 @@ class ConversaDoAssistente(
     }
 
     private suspend fun responder(pergunta: String) {
+        // Vale só para a mensagem seguinte ao pedido
+        val pendente = gastoPendente
+        gastoPendente = null
         // Falha ao ler os dados não derruba a pergunta: segue o caminho normal, que trata o erro
-        val atalho = runCatching { dados()?.let { Atalhos.responder(pergunta, it.transacoes, it.categorias, it.mesAtual, it.hoje) } }.getOrNull()
+        val atalho = runCatching {
+            dados()?.let { d ->
+                pendente?.let { Atalhos.completar(it, pergunta, d.categorias, d.hoje) }
+                    ?: Atalhos.responder(pergunta, d.transacoes, d.categorias, d.mesAtual, d.hoje)
+            }
+        }.getOrNull()
         // A recusa da regra não vale antes da IA avançada ler a pergunta: ela entende o que a lista de palavras não pega
         if (atalho != null && !atalho.recusa) {
+            gastoPendente = atalho.gasto?.takeIf { it.valorCentavos == null }
             _conversa.value = _conversa.value + Mensagem(false, atalho.texto, atalho.gasto)
             return
         }

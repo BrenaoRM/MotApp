@@ -48,6 +48,42 @@ class AtalhosTest {
         assertEquals(GastoPedido("2 pastéis", 1800), r("lança 2 pastéis por 18 reais")!!.gasto)
     }
 
+    private fun completar(pendente: GastoPedido, resposta: String) =
+        Atalhos.completar(pendente, resposta, categorias, hoje)
+
+    @Test
+    fun `resposta curta completa o registro pendente`() {
+        val semNada = GastoPedido("", null)
+        assertEquals(GastoPedido("Lanche", 1200), completar(semNada, "lanche 12")!!.gasto)
+        assertEquals(GastoPedido("Lanche", 1200), completar(semNada, "Foi um lanche, 12 reais")!!.gasto)
+        assertEquals(GastoPedido("Uber", 2550), completar(semNada, "foi 25,50 no uber")!!.gasto)
+        assertEquals("Confira e confirme: Lanche, R$ 12,00.", completar(semNada, "lanche 12")!!.texto)
+        val lanche = GastoPedido("Lanche", null)
+        listOf("12", "12 reais", "foi 12 reais", "custou 12", "R$ 12,00", "uns 12 reais", "o valor é 12", "foi 12 no dinheiro")
+            .forEach { assertEquals(it, GastoPedido("Lanche", 1200), completar(lanche, it)?.gasto) }
+    }
+
+    @Test
+    fun `a data e a categoria ditas antes ou na resposta valem`() {
+        val ontem = LocalDate.of(2026, 11, 27)
+        assertEquals(GastoPedido("Lanche", 1200, ontem), completar(GastoPedido("Lanche", null), "deu 12 ontem")!!.gasto)
+        assertEquals(GastoPedido("Ração", 4000, ontem, 3), completar(GastoPedido("Ração", null, ontem, 3), "40")!!.gasto)
+    }
+
+    @Test
+    fun `pergunta ou outro assunto nao completa o registro`() {
+        listOf(
+            "quanto gastei em 2025?", "quanto gastei nos últimos 3 meses", "e nos 4 ultimos meses", "posso gastar 50",
+            "meu salário é 3000", "recebi 200", "em outubro de 2025", "obrigado", "deixa pra lá",
+            "adiciona uber 20 reais", "ontem", "o que gastei no dia 5",
+        ).forEach { assertNull(it, completar(GastoPedido("Lanche", null), it)) }
+    }
+
+    @Test
+    fun `pergunta de valor ficou curta`() {
+        assertEquals("Qual foi o valor de \"Lanche\"?", r("anota um gasto de lanche")!!.texto)
+    }
+
     @Test
     fun `porcentagem compara gasto e renda`() {
         val esperado = "Em novembro você gastou 150% do que recebeu: 50% a mais do que recebeu."
@@ -73,7 +109,7 @@ class AtalhosTest {
         listOf("Vamos anotar um gasto", "quero registrar uma despesa", "preciso lançar um gasto", "bora anotar um gasto")
             .forEach { assertEquals(it, GastoPedido("", null), gasto(it)) }
         assertEquals(
-            "O que foi e quanto custou? Escreva, por exemplo: adiciona lanche 12 reais.",
+            "O que foi e quanto custou?",
             r("Vamos anotar um gasto")!!.texto,
         )
     }

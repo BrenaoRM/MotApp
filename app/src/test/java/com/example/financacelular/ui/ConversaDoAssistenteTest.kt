@@ -1,5 +1,7 @@
 package com.example.financacelular.ui
 
+import org.junit.Assert.assertNull
+import com.example.financacelular.ia.GastoPedido
 import com.example.financacelular.data.Categoria
 import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.data.Transacao
@@ -151,6 +153,26 @@ class ConversaDoAssistenteTest {
         c.pensando.first { !it }
         assertEquals(2, c.conversa.value.size)
         assertEquals(2, motor.geracoes) // plano e resposta de uma só pergunta
+    }
+
+    @Test
+    fun `a resposta com o valor completa o gasto perguntado`() = runTest {
+        val c = conversa(backgroundScope, null)
+        c.perguntar("anota um gasto de lanche")
+        aguardar(c)
+        c.perguntar("12 reais")
+        aguardar(c)
+        assertEquals(GastoPedido("Lanche", 1200), c.conversa.value.last().gasto)
+    }
+
+    @Test
+    fun `depois de outro assunto o numero solto nao vira gasto`() = runTest {
+        val c = conversa(backgroundScope, null)
+        for (p in listOf("anota um gasto de lanche", "oi", "12 reais")) {
+            c.perguntar(p)
+            aguardar(c)
+        }
+        assertNull(c.conversa.value.last().gasto)
     }
 
     @Test
