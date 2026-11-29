@@ -279,3 +279,19 @@ def test_continuacoes_e_perguntar_estao_nos_exemplos():
 def test_registros_do_dono_ficam_fora_do_treino():
     guarda = gp.Guarda()
     assert not guarda.aceita("Teve mais algum? Você disse que são dois")
+
+
+def test_reforco_de_recusa_so_gera_fora_do_escopo():
+    ex = [gp.montar_exemplo(i) for i in range(gp.TOTAL_BASE, gp.TOTAL)]
+    assert len(ex) >= 1000
+    assert all(e["chamadas"] == [] for e in ex)
+    assert 0.35 <= sum(bool(e["historico"]) for e in ex) / len(ex) <= 0.65
+    textos = " ".join(gp.normalizar(e["pergunta"]) for e in ex)
+    assert all(pista in textos for pista in ("posso", "investir", "dolar"))
+
+
+def test_recusas_novas_ficam_fora_do_treino():
+    novas = [json.loads(l) for l in gp.RECUSAS_NOVAS.read_text(encoding="utf-8").splitlines()]
+    assert len(novas) >= 20 and all(l["plano_esperado"] == [] for l in novas)
+    guarda = gp.Guarda()
+    assert all(guarda.parecida_com_teste(gp.normalizar(l["pergunta"])) for l in novas)
