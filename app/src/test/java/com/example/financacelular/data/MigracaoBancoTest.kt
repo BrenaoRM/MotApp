@@ -16,7 +16,7 @@ class MigracaoBancoTest {
     @get:Rule
     val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDatabase::class.java)
 
-    private val todas = arrayOf(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
+    private val todas = arrayOf(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
 
     @Test
     fun migraDoSchema8AoAtualSemPerderDados() {
@@ -38,7 +38,7 @@ class MigracaoBancoTest {
         }
 
         // runMigrationsAndValidate compara o resultado com o schema exportado da versão atual
-        val db = helper.runMigrationsAndValidate(NOME, 18, true, *todas)
+        val db = helper.runMigrationsAndValidate(NOME, 19, true, *todas)
 
         db.query("SELECT COUNT(*), SUM(valorCentavos) FROM transacoes").use {
             it.moveToFirst()
@@ -218,6 +218,35 @@ class MigracaoBancoTest {
         db.query("SELECT COUNT(*) FROM contas_proprias").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
         db.execSQL("INSERT INTO contas_proprias (chave) VALUES ('0001|123')")
         db.query("SELECT COUNT(*) FROM contas_proprias").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+    }
+
+    @Test
+    fun migra18Para19CriaCategoriasPadraoQueFaltam() {
+        helper.createDatabase(NOME, 18).apply {
+            execSQL("INSERT INTO categorias (id, nome, tipo) VALUES (1, 'Alimentação', 'DESPESA')")
+            execSQL("INSERT INTO categorias (id, nome, tipo) VALUES (2, 'outros', 'DESPESA')")
+            execSQL("INSERT INTO categorias (id, nome, tipo) VALUES (3, 'vestuário', 'DESPESA')")
+            execSQL(
+                "INSERT INTO transacoes (id, valorCentavos, data, categoriaId, tipo, descricao, formaPagamento, anoMes, numeroParcela, totalParcelas) " +
+                    "VALUES (1, 5000, '2026-11-01', 1, 'DESPESA', 'Pão', 'DEBITO', '2026-11', 1, 1)"
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(NOME, 19, true, MIGRATION_18_19)
+
+        fun contar(nome: String) = db.query("SELECT COUNT(*) FROM categorias WHERE LOWER(nome) = LOWER('$nome') AND tipo = 'DESPESA'").use { it.moveToFirst(); it.getInt(0) }
+        assertEquals(1, contar("Despesas médicas"))
+        assertEquals(1, contar("Assinaturas"))
+        assertEquals(1, contar("Vestuário"))
+        db.query("SELECT COUNT(*) FROM categorias").use { it.moveToFirst(); assertEquals(5, it.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM transacoes").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+    }
+
+    @Test
+    fun bancoNovoTemCategoriasPadraoNovas() {
+        val nomes = AppDatabase.CATEGORIAS_PADRAO.map { it.nome }
+        assertEquals(listOf("Alimentação", "Transporte", "Lazer", "Contas", "Salário", "Outros", "Despesas médicas", "Assinaturas", "Vestuário"), nomes)
     }
 
     // Caminho completo: o Room 2.8 no Robolectric compara o nome do banco com o caminho que o helper abre

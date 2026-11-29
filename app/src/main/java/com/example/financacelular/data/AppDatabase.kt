@@ -50,7 +50,20 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val NOME_ARQUIVO_BANCO = "financa_celular.db"
-        const val VERSAO = 18
+        const val VERSAO = 19
+
+        /** Categorias criadas num banco novo; as 3 últimas entraram na migração 18 -> 19. */
+        val CATEGORIAS_PADRAO = listOf(
+            Categoria(nome = "Alimentação", tipo = TipoTransacao.DESPESA),
+            Categoria(nome = "Transporte", tipo = TipoTransacao.DESPESA),
+            Categoria(nome = "Lazer", tipo = TipoTransacao.DESPESA),
+            Categoria(nome = "Contas", tipo = TipoTransacao.DESPESA),
+            Categoria(nome = "Salário", tipo = TipoTransacao.RECEITA),
+            Categoria(nome = "Outros", tipo = TipoTransacao.DESPESA),
+            Categoria(nome = "Despesas médicas", tipo = TipoTransacao.DESPESA),
+            Categoria(nome = "Assinaturas", tipo = TipoTransacao.DESPESA),
+            Categoria(nome = "Vestuário", tipo = TipoTransacao.DESPESA)
+        )
 
         @Volatile
         private var INSTANCE: AppDatabase? = null
@@ -62,20 +75,13 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     NOME_ARQUIVO_BANCO
                 )
-                    .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
+                    .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)
                             CoroutineScope(Dispatchers.IO).launch {
                                 val categoriaDao = INSTANCE?.categoriaDao() ?: return@launch
-                                listOf(
-                                    Categoria(nome = "Alimentação", tipo = TipoTransacao.DESPESA),
-                                    Categoria(nome = "Transporte", tipo = TipoTransacao.DESPESA),
-                                    Categoria(nome = "Lazer", tipo = TipoTransacao.DESPESA),
-                                    Categoria(nome = "Contas", tipo = TipoTransacao.DESPESA),
-                                    Categoria(nome = "Salário", tipo = TipoTransacao.RECEITA),
-                                    Categoria(nome = "Outros", tipo = TipoTransacao.DESPESA)
-                                ).forEach { categoriaDao.inserir(it) }
+                                CATEGORIAS_PADRAO.forEach { categoriaDao.inserir(it) }
                             }
                         }
                     })

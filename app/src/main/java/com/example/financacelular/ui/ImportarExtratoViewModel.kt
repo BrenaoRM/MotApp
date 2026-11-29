@@ -156,6 +156,35 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
         atualizarItem(indice) { it.copy(categoriaId = categoriaId, categoriaAlterada = true) }
     }
 
+    /** Cria uma categoria do tipo da linha, deixa-a disponível na revisão e a escolhe nessa linha. */
+    fun criarCategoria(indice: Int, nome: String, icone: String? = null) {
+        val r = revisao() ?: return
+        if (r.salvando || r.recalculando) return
+        val item = r.itens.getOrNull(indice) ?: return
+        val nomeTratado = nome.trim()
+        if (nomeTratado.isEmpty()) return
+        val tipo = item.sugestao.tipo
+        val identificador = item.sugestao.linha.identificador
+        viewModelScope.launch {
+            try {
+                val id = withContext(Dispatchers.IO) { repo.salvarCategoria(Categoria(nome = nomeTratado, tipo = tipo, icone = icone)) }
+                val nova = Categoria(id = id, nome = nomeTratado, tipo = tipo, icone = icone)
+                categoriasEscolhidas[identificador] = id
+                val atual = revisao() ?: return@launch
+                _estado.value = atual.copy(
+                    categorias = atual.categorias + nova,
+                    itens = atual.itens.map {
+                        if (it.sugestao.linha.identificador == identificador) it.copy(categoriaId = id, categoriaAlterada = true) else it
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                revisao()?.let { _estado.value = it.copy(mensagemDeErro = "Não foi possível criar a categoria") }
+            }
+        }
+    }
+
     /** Grava (ou desfaz) "é minha conta" para a contraparte da linha e recalcula as sugestões mantendo as edições. */
     fun marcarMinhaConta(indice: Int, propria: Boolean) {
         val r = revisao() ?: return

@@ -128,6 +128,9 @@ fun ImportarExtratoScreen(
 private fun Revisao(revisao: EstadoImportacao.Revisao, viewModel: ImportarExtratoViewModel) {
     // Índice da linha cujo seletor de categoria está aberto
     var escolhendo by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Índice da linha para a qual uma categoria nova está sendo criada, e o nome digitado na busca
+    var criandoPara by rememberSaveable { mutableStateOf<Int?>(null) }
+    var nomeNovaCategoria by rememberSaveable { mutableStateOf("") }
     val formato = remember { NumberFormat.getCurrencyInstance(LocalePtBr) }
     val faltaCategoria = revisao.itens.any { it.marcado && it.categoriaId == null }
 
@@ -188,7 +191,7 @@ private fun Revisao(revisao: EstadoImportacao.Revisao, viewModel: ImportarExtrat
 
     val indiceAberto = escolhendo
     val aberto = indiceAberto?.let { revisao.itens.getOrNull(it) }
-    if (indiceAberto != null && aberto != null) {
+    if (indiceAberto != null && aberto != null && criandoPara == null) {
         FolhaTodasCategorias(
             categorias = revisao.categorias.filter { it.tipo == aberto.sugestao.tipo }.sortedBy { it.nome.lowercase() },
             selecionadaId = aberto.categoriaId,
@@ -196,7 +199,30 @@ private fun Revisao(revisao: EstadoImportacao.Revisao, viewModel: ImportarExtrat
                 viewModel.escolherCategoria(indiceAberto, it.id)
                 escolhendo = null
             },
+            aoCriar = { nomeBuscado ->
+                nomeNovaCategoria = nomeBuscado
+                criandoPara = indiceAberto
+                escolhendo = null
+            },
             aoFechar = { escolhendo = null }
+        )
+    }
+
+    val indiceCriando = criandoPara
+    val linhaCriando = indiceCriando?.let { revisao.itens.getOrNull(it) }
+    if (indiceCriando != null && linhaCriando != null) {
+        FolhaEditarCategoria(
+            item = null,
+            tipoNova = linhaCriando.sugestao.tipo,
+            nomesDoTipo = revisao.categorias.filter { it.tipo == linhaCriando.sugestao.tipo }.map { it.nome },
+            aoSalvar = { nome, icone ->
+                viewModel.criarCategoria(indiceCriando, nome, icone)
+                criandoPara = null
+            },
+            aoExcluir = {},
+            aoFechar = { criandoPara = null },
+            cor = RoxoHero,
+            nomeInicial = nomeNovaCategoria
         )
     }
 }
@@ -303,7 +329,7 @@ private fun LinhaDeRevisao(
             if (ehTransferencia) {
                 val propria = s.aviso == Aviso.MINHA_CONTA
                 Text(
-                    if (propria) "Não é minha conta" else "É minha conta",
+                    if (propria) "Não é transferência entre minhas contas" else "Transferência entre minhas contas",
                     style = MaterialTheme.typography.labelMedium,
                     color = RoxoHero,
                     fontWeight = FontWeight.SemiBold,

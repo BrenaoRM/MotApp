@@ -232,4 +232,38 @@ class ImportarExtratoViewModelTest {
         assertEquals(3, r.itens.size)
         assertEquals(1, r.linhasIgnoradas)
     }
+
+    private val csvReceitas = """
+        Data,Valor,Identificador,Descrição
+        06/11/2026,10.00,r-1,Transferência Recebida pelo Pix - BELTRANO SILVA - •••.222.333-•• - BANCO X (0001) Agência: 1 Conta: 1-2
+        07/11/2026,20.00,r-2,Transferência Recebida pelo Pix - CICLANO SOUZA - •••.444.555-•• - BANCO X (0001) Agência: 1 Conta: 3-4
+    """.trimIndent()
+
+    @Test fun criarCategoriaSelecionaNaLinhaEFicaDisponivel() = runBlocking {
+        val vm = viewModel(arquivo(csvReceitas))
+        assertEquals(TipoTransacao.RECEITA, vm.revisao().itens[0].sugestao.tipo)
+        vm.criarCategoria(0, "  Reembolso ")
+        val r = withTimeout(20_000) {
+            vm.estado.first { it is EstadoImportacao.Revisao && it.categorias.any { c -> c.nome == "Reembolso" } } as EstadoImportacao.Revisao
+        }
+        val nova = r.categorias.first { it.nome == "Reembolso" }
+        assertEquals(TipoTransacao.RECEITA, nova.tipo)
+        assertEquals(nova.id, r.itens[0].categoriaId)
+        assertTrue(r.itens[0].categoriaAlterada)
+        vm.escolherCategoria(1, nova.id)
+        assertEquals(nova.id, vm.revisao().itens[1].categoriaId)
+    }
+
+    @Test fun criarCategoriaIgnoradaDuranteRecalculo() = runBlocking {
+        val vm = viewModel(arquivo(csv))
+        vm.revisao()
+        retomarNaMainSoSobDemanda()
+        vm.marcarMinhaConta(1, true)
+        vm.criarCategoria(0, "Reembolso")
+        val r = vm.aposRecalculo()
+        assertFalse(r.categorias.any { it.nome == "Reembolso" })
+        assertFalse(banco.categoriaDao().listarTodasSync().any { it.nome == "Reembolso" })
+        vm.criarCategoria(0, "   ")
+        assertEquals(2, banco.categoriaDao().listarTodasSync().size)
+    }
 }
