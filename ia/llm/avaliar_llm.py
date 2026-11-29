@@ -25,7 +25,7 @@ import verificador
 
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parents[1]
-PERGUNTAS = AQUI / "teste" / "perguntas_v3.jsonl"
+PERGUNTAS = AQUI / "teste" / "perguntas_v4.jsonl"
 REGISTROS = AQUI / "teste" / "registros.jsonl"   # perguntas reais do dono, medidas à parte
 GERADOS = AQUI / "dados" / "gerados"
 SERVIDOR = AQUI / "bin" / "llama-server.exe"
@@ -39,7 +39,8 @@ THINK_VAZIO = "<think>\n\n</think>\n\n"  # só com --com-think; o prompt do app 
 
 # ---------------------------------------------------------------- métricas
 
-_CAMPOS_DA_CHAVE = ("ferramenta", "mes", "categoria", "tipo", "periodo", "texto", "agrupar", "medida", "comparar_com", "valor", "falta")
+_CAMPOS_DA_CHAVE = ("ferramenta", "mes", "categoria", "tipo", "periodo", "texto", "agrupar", "medida", "comparar_com", "valor", "falta",
+                    "dia", "ate_dia", "dia_semana", "pagamento", "cartao", "acima", "abaixo")
 
 # Publica só o modo que atingir (Design - IA que analisa)
 LIMITE_PLANO = {"rapida": 0.85, "media": 0.90, "inteligente": 0.90}
@@ -57,15 +58,15 @@ def _chave(chamada):
     return tuple(gp.normalizar(texto) if k == "texto" and texto else chamada.get(k) for k in _CAMPOS_DA_CHAVE)
 
 
-def _normalizar_chamadas(chamadas, mes_atual, categorias):
+def _normalizar_chamadas(chamadas, mes_atual, categorias, cartoes=()):
     """Chamadas em forma canônica (mês resolvido: "atual" == mês atual), como o app as lê."""
-    lido = gp.ler_plano(json.dumps({"chamadas": chamadas}, ensure_ascii=False), mes_atual, categorias)
+    lido = gp.ler_plano(json.dumps({"chamadas": chamadas}, ensure_ascii=False), mes_atual, categorias, cartoes)
     return [_chave(c) for c in lido or []]
 
 
-def plano_do_modelo(texto, mes_atual, categorias):
+def plano_do_modelo(texto, mes_atual, categorias, cartoes=()):
     """Chamadas lidas como o app lê; None = JSON inválido (erro, não recusa)."""
-    lido = gp.ler_plano(texto, mes_atual, categorias)
+    lido = gp.ler_plano(texto, mes_atual, categorias, cartoes)
     return None if lido is None else [_chave(c) for c in lido]
 
 
@@ -269,7 +270,8 @@ def _ler_jsonl(caminho):
 
 
 def _fatos_por_frase():
-    return {f["frase"]: f for f in _ler_jsonl(GERADOS / "fatos.jsonl")}
+    fatos = _ler_jsonl(GERADOS / "fatos.jsonl")
+    return {f["frase"]: f for f in fatos + [c for x in fatos for c in x.get("contexto", [])]}
 
 
 def _fatos_do_prompt(prompt, por_frase):
@@ -303,12 +305,20 @@ def avaliar_modelo(modelo, nome, com_think=False, limite_validacao=None, log=pri
     tokens, ms = 0, 0.0
     with Servidor(modelo, adaptador=adaptador) as s:
         casos, detalhes = [], []
+        def planejar(q):
+            cartoes = q.get("cartoes", [])
+            prompt = contrato.montar_prompt_plano(
+                q["pergunta"], q["mes_atual"], q["categorias"], q["historico"], cartoes) + sufixo
+            return s.completar(prompt, contrato.gramatica_plano(q["mes_atual"], q["categorias"], cartoes), n_predict=256)
+
+        def ler(q, texto):
+            return (plano_do_modelo(texto, q["mes_atual"], q["categorias"], q.get("cartoes", [])),
+                    _normalizar_chamadas(q["plano_esperado"], q["mes_atual"], q["categorias"], q.get("cartoes", [])))
+
         for q in perguntas:
-            prompt = contrato.montar_prompt_plano(q["pergunta"], q["mes_atual"], q["categorias"], q["historico"]) + sufixo
-            texto, n, t = s.completar(prompt, contrato.gramatica_plano(q["mes_atual"], q["categorias"]), n_predict=256)
+            texto, n, t = planejar(q)
             tokens, ms = tokens + n, ms + t
-            previsto = plano_do_modelo(texto, q["mes_atual"], q["categorias"])
-            esperado = _normalizar_chamadas(q["plano_esperado"], q["mes_atual"], q["categorias"])
+            previsto, esperado = ler(q, texto)
             casos.append((previsto, esperado))
             detalhes.append({"pergunta": q["pergunta"], "saida": texto, "exato": plano_exato(previsto, esperado)})
         resultado = resumir_planos(casos)
@@ -316,10 +326,8 @@ def avaliar_modelo(modelo, nome, com_think=False, limite_validacao=None, log=pri
         certos, erros = 0, []
         registros = _ler_jsonl(REGISTROS) if REGISTROS.exists() else []
         for q in registros:
-            prompt = contrato.montar_prompt_plano(q["pergunta"], q["mes_atual"], q["categorias"], q["historico"]) + sufixo
-            texto, _, _ = s.completar(prompt, contrato.gramatica_plano(q["mes_atual"], q["categorias"]), n_predict=256)
-            ok = plano_exato(plano_do_modelo(texto, q["mes_atual"], q["categorias"]),
-                             _normalizar_chamadas(q["plano_esperado"], q["mes_atual"], q["categorias"]))
+            texto, _, _ = planejar(q)
+            ok = plano_exato(*ler(q, texto))
             certos += ok
             if not ok:
                 erros.append({"pergunta": q["pergunta"], "saida": texto})
@@ -337,7 +345,7 @@ def avaliar_modelo(modelo, nome, com_think=False, limite_validacao=None, log=pri
                 if fatos is None:
                     puladas += 1
                     continue
-                resp, n, t = s.completar(l["prompt"] + sufixo, n_predict=260)
+                resp, n, t = s.completar(l["prompt"] + sufixo, n_predict=384)
                 tokens, ms = tokens + n, ms + t
                 usados += 1
                 fieis += resposta_fiel(resp, fatos)

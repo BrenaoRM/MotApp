@@ -35,7 +35,8 @@ _EXTENSO = re.compile(
     re.IGNORECASE)
 
 # Só o professor vê estas instruções extras; o prompt de treino é o do contrato.
-EXTRA_PROFESSOR = " Não repita a pergunta. Escreva só a resposta, sem listas e sem markdown."
+EXTRA_PROFESSOR = (" Não repita a pergunta. Escreva só a resposta, sem listas e sem markdown. Escolha um jeito diferente de "
+                   "começar a cada resposta.")
 EXTRA_SEM_ECONOMIA = " Escreva uma frase por fato, só dizendo o que o fato diz."
 _CONSELHO = re.compile(r"conselho|considere|recomend|(revise|reduza|evite|mantenha|controle|tente|procure|aproveite)", re.IGNORECASE)
 # A resposta fala com a pessoa ("você gastou"), nunca como se fosse ela
@@ -92,7 +93,18 @@ def montar_caso(i, com_itens, sem_itens):
     n = rnd.choices([1, 2, 3, 4], [0.4, 0.37, 0.16, 0.07])[0]
     escolhidos = rnd.sample(com_itens, n)
     pergunta = gp._juntar([pergunta_do_fato(f, rnd) for f in escolhidos], rnd)
-    return pergunta, escolhidos, False
+    # como no app: a média e o conselho calculados vêm depois dos fatos pedidos
+    extras = [c for f in escolhidos for c in f.get("contexto", [])]
+    return pergunta, escolhidos + extras, False
+
+
+def conversa_do_caso(i, com_itens):
+    """Em 1 a cada 4 casos, a troca anterior vai no prompt: [(pergunta, resposta)]."""
+    if i % 4 != 1:
+        return []
+    rnd = random.Random(9000 + i)
+    fato = rnd.choice(com_itens)
+    return [(gp._juntar([pergunta_do_fato(fato, rnd)], rnd), fato["frase"])]
 
 
 def _tem_economia(fatos):
@@ -131,13 +143,13 @@ def _sistema_do_professor(sistema, fatos):
     return sistema.replace(" e 1 conselho se houver fato de economia", "") + EXTRA_PROFESSOR + EXTRA_SEM_ECONOMIA
 
 
-def _tentar(pergunta, fatos, deterministico):
-    prompt = contrato.montar_prompt_resposta(pergunta, fatos)
+def _tentar(pergunta, fatos, deterministico, conversa=()):
+    prompt = contrato.montar_prompt_resposta(pergunta, fatos, conversa)
     if deterministico:
         return prompt, fatos[0]["frase"], None
     sistema = contrato.carregar()["sistema_resposta"]
     resposta = gp.completar(prompt.replace(sistema, _sistema_do_professor(sistema, fatos), 1),
-                            seed=hash_estavel(pergunta), temperatura=0.6, n_predict=260)
+                            seed=hash_estavel(pergunta), temperatura=0.7, n_predict=384)
     return prompt, resposta, avaliar_resposta(resposta, fatos)
 
 
@@ -146,7 +158,7 @@ def hash_estavel(texto):
 
 
 def _pergunta_da_resposta(prompt):
-    return prompt.split("Pergunta: ", 1)[1].split("\nFatos:", 1)[0]
+    return prompt.rsplit("Pergunta: ", 1)[1].split("\nFatos:", 1)[0]
 
 
 def gerar(limite, saida_dir, workers=4, fatos_arquivo=FATOS, log=print):
@@ -204,7 +216,7 @@ def gerar(limite, saida_dir, workers=4, fatos_arquivo=FATOS, log=print):
                     guarda.usar(pergunta)
                 casos.append((i, pergunta, escolhidos, det))
             validos = [c for c in casos if c[0] not in motivo_previo]
-            resultados = dict(zip((c[0] for c in validos), pool.map(lambda c: _tentar(c[1], c[2], c[3]), validos)))
+            resultados = dict(zip((c[0] for c in validos), pool.map(lambda c: _tentar(c[1], c[2], c[3], conversa_do_caso(c[0], com_itens)), validos)))
             for i, pergunta, escolhidos, det in casos:
                 if i in motivo_previo:
                     motivo = motivo_previo[i]

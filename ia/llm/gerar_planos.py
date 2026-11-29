@@ -23,12 +23,12 @@ import contrato
 
 AQUI = Path(__file__).resolve().parent
 SAIDA_PADRAO = AQUI / "dados" / "gerados"
-PERGUNTAS_TESTE = AQUI / "teste" / "perguntas_v3.jsonl"
+PERGUNTAS_TESTE = AQUI / "teste" / "perguntas_v4.jsonl"
 REGISTROS = AQUI / "teste" / "registros.jsonl"   # perguntas reais do dono
 RECUSAS_NOVAS = AQUI / "teste" / "recusas_novas.jsonl"   # prova extra de recusa, escrita antes do reforço
 PROFESSOR = "http://127.0.0.1:8081"
-TOTAL_BASE = 19000     # os pedidos de todos os tipos
-TOTAL = 20200          # os ids de TOTAL_BASE em diante só reforçam a recusa
+TOTAL_BASE = 26000     # os pedidos de todos os tipos
+TOTAL = 27500          # os ids de TOTAL_BASE em diante só reforçam a recusa
 VALID_A_CADA = 13      # id % 13 == 0 vai para a validação
 MES_ATUAL_MIN, MES_ATUAL_MAX = "2025-06", "2026-12"
 
@@ -413,6 +413,64 @@ MOLDES.update({
     ],
 })
 # resposta curta depois de um "perguntar"
+# contrato 4: {d}/{d2} = dias, {ds} = dia da semana, {pg} = forma de pagamento, {k} = cartão, {l} = limite, {a} = ano
+MOLDES.update({
+    "no_dia": ["quanto gastei no dia {d} {m}", "o que gastei dia {d} {m}", "gastos do dia {d} {m}", "no dia {d} {m} saiu quanto",
+               "me mostra o dia {d} {m}", "quanto foi dia {d} {m}", "teve gasto no dia {d} {m}", "qual o total do dia {d} {m}"],
+    "entre_dias": ["quanto gastei do dia {d} ao dia {d2} {m}", "gastos entre os dias {d} e {d2} {m}",
+                   "do dia {d} até o {d2} {m} gastei quanto", "soma de {d} a {d2} {m}", "o que saiu entre {d} e {d2} {m}",
+                   "me diz o total do dia {d} ao {d2} {m}"],
+    "no_dia_semana": ["quanto gastei {ds} {m}", "gastos {ds} {m}", "o que costumo gastar {ds} {m}", "quanto sai {ds} {m}",
+                      "me mostra o que gastei {ds} {m}", "total {ds} {m}"],
+    "na_forma": ["quanto gastei {pg} {m}", "gastos {pg} {m}", "quanto saiu {pg} {m}", "o que paguei {pg} {m}",
+                 "total {pg} {m}", "me diz quanto foi {pg} {m}", "quanto passei {pg} {m}"],
+    "no_cartao": ["quanto gastei no cartão {k} {m}", "gastos no {k} {m}", "o que passei no {k} {m}", "quanto foi no {k} {m}",
+                  "me mostra as compras do {k} {m}", "quanto usei do {k} {m}"],
+    "acima_de": ["quais gastos acima de {l} {m}", "o que passou de {l} {m}", "compras maiores que {l} {m}",
+                 "lista o que custou mais de {l} {m}", "tem gasto acima de {l} {m}", "quanto gastei em compras acima de {l} {m}"],
+    "abaixo_de": ["quais gastos abaixo de {l} {m}", "o que custou menos de {l} {m}", "compras menores que {l} {m}",
+                  "lista o que ficou abaixo de {l} {m}", "quanto gastei em coisas de menos de {l} {m}",
+                  "gastos pequenos, abaixo de {l} {m}"],
+    "num_ano": ["quanto gastei em {a}", "total de gastos de {a}", "gastos do ano de {a}", "em {a} gastei quanto",
+                "me mostra o ano de {a}", "soma de tudo em {a}"],
+    "lancamento": ["me lista os gastos {m}", "quais foram os lançamentos {m}", "mostra compra por compra {m}",
+                   "quero ver cada gasto {m}", "lista o que comprei com data {m}", "quais as últimas compras {m}",
+                   "me mostra os lançamentos um a um {m}"],
+    "dia_semana": ["em que dia da semana gasto mais {m}", "gastos por dia da semana {m}", "qual dia da semana pesa mais {m}",
+                   "separa por dia da semana {m}", "gasto mais no fim de semana ou durante a semana {m}",
+                   "meus gastos divididos pelos dias da semana {m}"],
+    "fatura": ["quanto está a fatura {m}", "valor da fatura {m}", "quando vence a fatura {m}", "a fatura {m} já foi paga",
+               "me fala da minha fatura {m}", "quanto vem de cartão na fatura {m}", "quando fecha a fatura {m}"],
+    "fatura_cartao": ["quanto está a fatura do {k} {m}", "fatura do {k} {m}", "quando vence o {k} {m}",
+                      "o {k} já fechou {m}", "valor do cartão {k} {m}", "quanto devo no {k} {m}"],
+    "fatura_proxima": ["quanto vem na próxima fatura", "qual o valor da fatura do mês que vem", "como está a próxima fatura",
+                       "o que já tem na fatura que vem", "próxima fatura está em quanto"],
+    "fatura_proxima_cartao": ["quanto vem na próxima fatura do {k}", "fatura do {k} do mês que vem", "próxima fatura do {k}",
+                              "o que já tem no {k} pro mês que vem"],
+    "parcelas": ["quais parcelas faltam pagar", "tenho compras parceladas", "quanto falta das parcelas",
+                 "me mostra os parcelamentos", "quando acabam minhas parcelas", "quanto pago de parcela por mês",
+                 "o que ainda estou parcelando", "lista minhas compras parceladas"],
+    "divergencias": ["alguma categoria fugiu da média {m}", "onde gastei diferente do normal {m}",
+                     "compara cada categoria com a média {m}", "que categoria subiu em relação ao costume {m}",
+                     "onde estou acima da minha média {m}", "tem divergência nos meus gastos {m}",
+                     "o que mudou comparando com a média dos meses {m}"],
+    "divergencias_cat": ["{c} está acima da média {m}", "como está {c} comparado com o normal {m}",
+                         "gasto de {c} fugiu da média {m}", "{c} está dentro do costume {m}",
+                         "compara {c} com a média dos meses {m}"],
+    "metas": ["como estão minhas metas", "quanto falta pra minha meta", "andamento das metas", "já alcancei alguma meta",
+              "quando consigo bater minha meta", "me mostra meus objetivos", "quanto já juntei pra meta"],
+    "investimentos": ["quanto tenho investido", "como estão meus investimentos", "quanto já apliquei",
+                      "meus investimentos por tipo", "quanto investi esse mês", "me mostra minhas aplicações",
+                      "onde está meu dinheiro investido"],
+    "agenda": ["o que tenho na agenda", "quais meus afazeres", "tem alguma coisa atrasada", "o que preciso fazer",
+               "meus compromissos pendentes", "me lembra o que tem pra fazer", "próximos afazeres"],
+})
+PESOS_CONSULTAR.update({
+    "no_dia": 6, "entre_dias": 5, "no_dia_semana": 5, "na_forma": 8, "no_cartao": 7, "acima_de": 5, "abaixo_de": 3,
+    "num_ano": 3, "lancamento": 6, "dia_semana": 7,
+})
+PESOS.update({"consultar": 75, "fatura": 7, "parcelas": 4, "divergencias": 7, "metas": 4, "investimentos": 4, "agenda": 4})
+
 RESPOSTAS_DE_CATEGORIA = ["{c}", "de {c}", "é {c}", "a de {c}", "falo de {c}", "estou falando de {c}", "{c} mesmo", "na {c}"]
 RESPOSTAS_DE_PERIODO = ["{m}", "falo de {m}", "é {m}", "{m} mesmo", "quero {m}", "estou falando de {m}"]
 RESPOSTAS_DE_VALOR = ["{v}", "uns {v}", "é de {v}", "custa {v}", "{v} reais", "dá uns {v}"]
@@ -445,7 +503,7 @@ def serializar_plano(chamadas):
     return json.dumps({"chamadas": chamadas}, ensure_ascii=False, separators=(",", ":"))
 
 
-def ler_plano(texto, mes_atual, categorias):
+def ler_plano(texto, mes_atual, categorias, cartoes=()):
     """Espelho de ContratoLlm.lerPlano: None = JSON inválido; [] = fora do escopo.
 
     Chamada com ferramenta desconhecida, mês inválido, categoria desconhecida ou categoria obrigatória
@@ -460,7 +518,7 @@ def ler_plano(texto, mes_atual, categorias):
     ferramentas = {f["nome"]: f for f in contrato.carregar()["ferramentas"]}
     saida = []
     for c in chamadas[:contrato.MAX_CHAMADAS]:
-        lido = _ler_chamada(c, ferramentas, mes_atual, categorias)
+        lido = _ler_chamada(c, ferramentas, mes_atual, categorias, cartoes)
         if lido is not None:
             saida.append(lido)
     consultas = [c for c in saida if c["ferramenta"] != "perguntar"]
@@ -472,12 +530,31 @@ def _mes_valido(texto, mes_atual):
         return mes_atual
     if texto == "anterior":
         return _mes_somar(mes_atual, -1)
+    if texto == "proximo":
+        return _mes_somar(mes_atual, 1)
     if isinstance(texto, str) and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", texto):
         return texto
     return None
 
 
-def _ler_chamada(c, ferramentas, mes_atual, categorias):
+def _centavos(valor):
+    try:
+        centavos = int(round(float(valor) * 100))
+    except (TypeError, ValueError):
+        return None
+    return centavos if centavos > 0 else None
+
+
+def _periodo_lido(v, mes_atual, valores):
+    """O período como o app aceita ("atual"/"anterior" saem como AAAA-MM); None se inválido."""
+    if v in ("atual", "anterior"):
+        return _mes_valido(v, mes_atual)
+    if v in valores["periodo"] or (isinstance(v, str) and re.fullmatch(r"\d{4}", v)):
+        return v
+    return v if v != "proximo" and _mes_valido(v, mes_atual) is not None else None
+
+
+def _ler_chamada(c, ferramentas, mes_atual, categorias, cartoes=()):
     """Espelho de ContratoLlm.lerChamada. Mês e período "atual"/"anterior" saem como AAAA-MM."""
     if not isinstance(c, dict) or c.get("f") not in ferramentas:
         return None
@@ -495,22 +572,19 @@ def _ler_chamada(c, ferramentas, mes_atual, categorias):
             return None
         saida["categoria"] = campos["categoria"]
     if "valor" in campos:
-        try:
-            centavos = int(round(float(campos["valor"]) * 100))
-        except (TypeError, ValueError):
+        saida["valor"] = _centavos(campos["valor"])
+        if saida["valor"] is None:
             return None
-        if centavos <= 0:
+    if "cartao" in campos:
+        if campos["cartao"] not in cartoes:
             return None
-        saida["valor"] = centavos
+        saida["cartao"] = campos["cartao"]
     valores = contrato.carregar()["valores"]
     if f["nome"] != "consultar":
         if "periodo" in f["campos"]:
-            v = campos.get("periodo", "atual")
-            if v in ("atual", "anterior"):
-                v = _mes_valido(v, mes_atual)
-            elif v not in valores["periodo"] and _mes_valido(v, mes_atual) is None:
+            saida["periodo"] = _periodo_lido(campos.get("periodo", "atual"), mes_atual, valores)
+            if saida["periodo"] is None:
                 return None
-            saida["periodo"] = v
         if "falta" in f["campos"]:
             if campos.get("falta") not in valores["falta"]:
                 return None
@@ -523,11 +597,27 @@ def _ler_chamada(c, ferramentas, mes_atual, categorias):
     for campo, padrao in (("periodo", "atual"), ("comparar_com", None)):
         v = campos.get(campo, padrao)
         if v is not None:
-            if v in ("atual", "anterior"):
-                v = _mes_valido(v, mes_atual)
-            elif v not in valores["periodo"] and _mes_valido(v, mes_atual) is None:
+            v = _periodo_lido(v, mes_atual, valores)
+            if v is None:
                 return None
         saida[campo] = v
+    for campo in ("dia", "ate_dia"):
+        v = campos.get(campo)
+        if v is not None and (not str(v).isdigit() or not 1 <= int(v) <= 31):
+            return None
+        saida[campo] = None if v is None else int(v)
+    if saida["dia"] is None:
+        saida["ate_dia"] = None
+    for campo in ("dia_semana", "pagamento"):
+        saida[campo] = campos.get(campo)
+        if saida[campo] is not None and saida[campo] not in valores[campo]:
+            return None
+    for campo in ("acima", "abaixo"):
+        saida[campo] = None
+        if campo in campos:
+            saida[campo] = _centavos(campos[campo])
+            if saida[campo] is None:
+                return None
     texto = campos.get("texto")
     if texto is not None:
         texto = str(texto).strip()
@@ -537,7 +627,7 @@ def _ler_chamada(c, ferramentas, mes_atual, categorias):
     return saida
 
 
-def aceita_pela_gramatica(texto, mes_atual, categorias):
+def aceita_pela_gramatica(texto, mes_atual, categorias, cartoes=()):
     """Confere a saída contra as regras da gramática: JSON compacto, chaves na ordem, valores permitidos."""
     try:
         dados = json.loads(texto)
@@ -553,8 +643,11 @@ def aceita_pela_gramatica(texto, mes_atual, categorias):
     meses = set(contrato._meses_ate(mes_atual))
     permitidos = {
         "mes": meses | {"atual", "anterior"}, "categoria": set(categorias), "tipo": set(c2["valores"]["tipo"]),
-        "periodo": meses | set(c2["valores"]["periodo"]), "agrupar": set(c2["valores"]["agrupar"]),
-        "medida": set(c2["valores"]["medida"]), "falta": set(c2["valores"]["falta"]),
+        "periodo": meses | set(c2["valores"]["periodo"])
+        | {str(int(mes_atual[:4]) - i) for i in range(contrato.ANOS_NA_GRAMATICA)},
+        "agrupar": set(c2["valores"]["agrupar"]), "medida": set(c2["valores"]["medida"]), "falta": set(c2["valores"]["falta"]),
+        "pagamento": set(c2["valores"]["pagamento"]), "dia_semana": set(c2["valores"]["dia_semana"]),
+        "cartao": set(cartoes), "dia": set(range(1, 32)), "ate_dia": set(range(1, 32)),
     }
     permitidos["comparar_com"] = permitidos["periodo"]
     for c in chamadas:
@@ -564,6 +657,8 @@ def aceita_pela_gramatica(texto, mes_atual, categorias):
         if list(c) != ["f"] + [k for k in f["campos"] if k in c] or any(k not in c for k in f["obrigatorios"]):
             return False
         for k, v in c.items():
+            if k == "mes" and f["nome"] == "fatura" and v == "proximo":
+                continue
             if k in permitidos and v not in permitidos[k]:
                 return False
             if k == "texto" and not re.fullmatch(r'[^"\\\x00-\x1f]{1,30}', v):
@@ -577,6 +672,24 @@ def sortear_categorias(rnd):
     return nomes[:rnd.randint(3, 8)]
 
 
+CARTOES = ["Inter", "Nubank", "Itaú", "C6", "Santander", "Caixa", "Bradesco", "PicPay", "Will Bank", "Cartão da loja"]
+DIAS_DA_SEMANA = {
+    "segunda": ["às segundas", "na segunda-feira", "de segunda"], "terca": ["às terças", "na terça", "de terça"],
+    "quarta": ["às quartas", "na quarta", "de quarta"], "quinta": ["às quintas", "na quinta", "de quinta"],
+    "sexta": ["às sextas", "na sexta", "de sexta"], "sabado": ["aos sábados", "no sábado", "de sábado"],
+    "domingo": ["aos domingos", "no domingo", "de domingo"],
+}
+FORMAS_DE_PAGAR = {
+    "debito": ["no débito", "no debito", "pagando no débito", "com o cartão de débito"],
+    "credito": ["no crédito", "no credito", "no cartão de crédito", "parcelado ou à vista no crédito"],
+    "dinheiro": ["em dinheiro", "no dinheiro", "em espécie", "em dinheiro vivo"],
+}
+
+
+def sortear_cartoes(rnd):
+    return rnd.sample(CARTOES, rnd.choices([0, 1, 2, 3], [0.1, 0.35, 0.35, 0.2])[0])
+
+
 def _escrever_categoria(nome, rnd):
     if nome.isascii() and rnd.random() < 0.25:
         return nome.lower()
@@ -587,6 +700,10 @@ def _frase_do_periodo(periodo, rnd):
     """Texto de um código de período ou de um mês AAAA-MM."""
     if periodo in FRASES_DE_PERIODO:
         return rnd.choice(FRASES_DE_PERIODO[periodo])
+    if periodo == "proximo":
+        return rnd.choice(["do mês que vem", "do próximo mês"])
+    if len(periodo) == 4:
+        return "em " + periodo
     ano, numero = _mes_para_tupla(periodo)
     nome = _MESES_ACENTO[numero - 1]
     return rnd.choice(["em %s" % nome, "em %s de %d" % (nome, ano), "em %s" % nome])
@@ -613,7 +730,16 @@ def variante(c):
     if f == "perguntar":
         return "perguntar_" + c["falta"]
     if f != "consultar":
+        if f == "fatura":
+            prefixo = "fatura_proxima" if c.get("mes") == "proximo" else "fatura"
+            return prefixo + "_cartao" if "cartao" in c else prefixo
         return f + "_cat" if "categoria" in c and f + "_cat" in MOLDES else f
+    for campo, nome in (("ate_dia", "entre_dias"), ("dia", "no_dia"), ("dia_semana", "no_dia_semana"),
+                        ("pagamento", "na_forma"), ("cartao", "no_cartao"), ("acima", "acima_de"), ("abaixo", "abaixo_de")):
+        if campo in c:
+            return nome
+    if re.fullmatch(r"\d{4}", c.get("periodo", "")):
+        return "num_ano"
     cat = "_cat" if "categoria" in c else ""
     if "comparar_com" in c:
         if c.get("tipo") == "receita":
@@ -630,12 +756,31 @@ def variante(c):
     return "cat" if cat else "total"
 
 
-def _campos_de_consultar(rnd, mes_atual, categorias):
-    v = _sortear(rnd, PESOS_CONSULTAR)
+def _campos_de_consultar(rnd, mes_atual, categorias, cartoes=()):
+    v = _sortear(rnd, PESOS_CONSULTAR if cartoes else {k: p for k, p in PESOS_CONSULTAR.items() if k != "no_cartao"})
     c = {"f": "consultar"}
     periodo = _sortear_periodo(rnd, mes_atual)
     if v.endswith("_cat") or v == "cat":
         c["categoria"] = rnd.choice(categorias)
+    if v in ("no_dia", "entre_dias"):
+        periodo = _sortear_periodo(rnd, mes_atual, {"atual": 6, "anterior": 3, "mes": 2})
+        c["dia"] = rnd.randint(1, 28 if v == "no_dia" else 20)
+        if v == "entre_dias":
+            c["ate_dia"] = c["dia"] + rnd.randint(2, 10)
+    elif v == "no_dia_semana":
+        c["dia_semana"] = rnd.choice(list(DIAS_DA_SEMANA))
+    elif v == "na_forma":
+        c["pagamento"] = rnd.choice(list(FORMAS_DE_PAGAR))
+    elif v == "no_cartao":
+        c["cartao"] = rnd.choice(list(cartoes))
+    elif v in ("acima_de", "abaixo_de"):
+        c["acima" if v == "acima_de" else "abaixo"] = rnd.choice([rnd.randint(2, 20) * 5, rnd.randint(1, 20) * 50])
+        if rnd.random() < 0.6:
+            c["agrupar"] = "lancamento"
+    elif v == "num_ano":
+        periodo = str(int(mes_atual[:4]) - rnd.randint(0, 2))
+    elif v in ("lancamento", "dia_semana"):
+        c["agrupar"] = v
     if v in ("texto", "texto_vezes", "comparar_texto"):
         usados = {normalizar(x) for x in categorias}
         c["texto"] = rnd.choice([t for t in NOMES_DE_GASTO if normalizar(t) not in usados])
@@ -669,16 +814,19 @@ def _campos_de_consultar(rnd, mes_atual, categorias):
     return c
 
 
-def sortear_chamada_do_plano(rnd, mes_atual, categorias, com_perguntar=True):
+def sortear_chamada_do_plano(rnd, mes_atual, categorias, com_perguntar=True, cartoes=()):
     f = _sortear(rnd, PESOS if com_perguntar else {k: v for k, v in PESOS.items() if k != "perguntar"})
     if f == "perguntar":
         return {"f": f, "falta": _sortear(rnd, FALTAS)}
     if f == "consultar":
-        return ordenar(_campos_de_consultar(rnd, mes_atual, categorias))
+        return ordenar(_campos_de_consultar(rnd, mes_atual, categorias, cartoes))
     c = {"f": f}
     campos = next(x["campos"] for x in contrato.carregar()["ferramentas"] if x["nome"] == f)
+    if "cartao" in campos and cartoes and rnd.random() < 0.5:
+        c["cartao"] = rnd.choice(list(cartoes))
     if "mes" in campos:
-        mes = _sortear_periodo(rnd, mes_atual, {"atual": 6, "anterior": 3, "mes": 2})
+        pesos = {"atual": 6, "anterior": 3, "mes": 2, **({"proximo": 4} if f == "fatura" else {})}
+        mes = _sortear_periodo(rnd, mes_atual, pesos)
         if mes != "atual":
             c["mes"] = mes
     if "periodo" in campos:
@@ -702,24 +850,35 @@ def texto_da_chamada(c, rnd, categorias_literais=False):
     if "{c}" in texto:
         nome = c["categoria"]
         texto = texto.replace("{c}", nome if categorias_literais else _escrever_categoria(nome, rnd))
-    texto = texto.replace("{t}", c.get("texto", ""))
+    texto = texto.replace("{t}", c.get("texto", "")).replace("{k}", c.get("cartao", ""))
+    texto = texto.replace("{d2}", str(c.get("ate_dia", ""))).replace("{d}", str(c.get("dia", "")))
+    if "{ds}" in texto:
+        texto = texto.replace("{ds}", rnd.choice(DIAS_DA_SEMANA[c["dia_semana"]]))
+    if "{pg}" in texto:
+        texto = texto.replace("{pg}", rnd.choice(FORMAS_DE_PAGAR[c["pagamento"]]))
+    limite = c.get("acima", c.get("abaixo"))
+    if "{l}" in texto:
+        texto = texto.replace("{l}", rnd.choice(["%s reais", "R$ %s", "%s"]) % limite)
+    if "{a}" in texto:
+        texto = texto.replace("{a}", c["periodo"])
     if "valor" in c:
         n = ("%.2f" % c["valor"]).replace(".", ",") if isinstance(c["valor"], float) else str(c["valor"])
         texto = texto.replace("{v}", rnd.choice(["%s reais", "R$ %s", "%s", "%s conto"]) % n)
     if "{x" in texto:
         em, um = rnd.choice(COMPRAS)
         texto = texto.replace("{x2}", um).replace("{x}", em)
-    # comparação e análise sem {m} no molde: o período entra no fim
-    if "{m}" not in forma and ("periodo" in c or "mes" in c) and "comparar_com" not in c:
+    # comparação e análise sem {m} no molde: o período entra no fim ({a} e fatura do mês que vem já o dizem)
+    if "{m}" not in forma and ("periodo" in c or "mes" in c) and "comparar_com" not in c and "{a}" not in forma \
+            and c.get("mes") != "proximo":
         texto += " " + _frase_do_periodo(periodo, rnd)
     return re.sub(r"\s+", " ", texto).strip()
 
 
-def _sortear_chamada(rnd, mes_atual, categorias, evitar=(), com_perguntar=False):
+def _sortear_chamada(rnd, mes_atual, categorias, evitar=(), com_perguntar=False, cartoes=()):
     """(chamada do plano, texto da pergunta)."""
-    chamada = sortear_chamada_do_plano(rnd, mes_atual, categorias, com_perguntar)
+    chamada = sortear_chamada_do_plano(rnd, mes_atual, categorias, com_perguntar, cartoes)
     if chamada in evitar:
-        return _sortear_chamada(rnd, mes_atual, categorias, evitar, com_perguntar)
+        return _sortear_chamada(rnd, mes_atual, categorias, evitar, com_perguntar, cartoes)
     if chamada["f"] == "explicar_mudanca" and set(chamada) == {"f"} and rnd.random() < 0.3:
         # "que o mês passado" é o termo de comparação: o mês pedido é o atual
         return chamada, rnd.choice(COMPARA_COM_PASSADO)
@@ -908,6 +1067,7 @@ def montar_exemplo(i, rnd=None):
     ano_max, mes_max = _mes_para_tupla(MES_ATUAL_MAX)
     mes_atual = _mes_somar(MES_ATUAL_MIN, rnd.randint(0, (ano_max * 12 + mes_max) - (ano_min * 12 + mes_min)))
     categorias = sortear_categorias(rnd)
+    cartoes = sortear_cartoes(rnd)
     k = (i * 61) % 100   # categoria fixa por id: 14% fora do escopo, 26% continuação, 32% compostas, 28% simples
     historico = []
     if i >= TOTAL_BASE:
@@ -942,21 +1102,23 @@ def montar_exemplo(i, rnd=None):
         n = rnd.choices([2, 3, 4], [0.6, 0.28, 0.12])[0]
         chamadas, textos = [], []
         for _ in range(n):
-            c, t = _sortear_chamada(rnd, mes_atual, categorias, chamadas)
+            c, t = _sortear_chamada(rnd, mes_atual, categorias, chamadas, cartoes=cartoes)
             chamadas.append(c)
             textos.append(t)
         pergunta = _juntar(textos, rnd)
     else:
-        c, t = _sortear_chamada(rnd, mes_atual, categorias, com_perguntar=True)
+        c, t = _sortear_chamada(rnd, mes_atual, categorias, com_perguntar=True, cartoes=cartoes)
         chamadas, pergunta = [c], _juntar([t], rnd)
     return {
         "id": i, "pergunta": pergunta, "mes_atual": mes_atual, "categorias": categorias, "historico": historico,
+        "cartoes": cartoes,
         "chamadas": chamadas, "saida": serializar_plano(chamadas),
     }
 
 
 def prompt_do_exemplo(ex, pergunta=None):
-    return contrato.montar_prompt_plano(pergunta or ex["pergunta"], ex["mes_atual"], ex["categorias"], ex["historico"])
+    return contrato.montar_prompt_plano(
+        pergunta or ex["pergunta"], ex["mes_atual"], ex["categorias"], ex["historico"], ex["cartoes"])
 
 
 # ---------------------------------------------------------------- professor
@@ -1008,7 +1170,21 @@ def parafrasear(ex, seed):
         return None
     if "valor" in c and str(int(c["valor"])) not in norm:
         return None
+    for campo in ("dia", "ate_dia", "acima", "abaixo"):
+        if campo in c and not re.search(r"\b%d\b" % c[campo], norm):
+            return None
+    if "cartao" in c and normalizar(c["cartao"]) not in norm:
+        return None
+    pistas = {"debito": "debito", "credito": "credito", "dinheiro": "dinheiro|especie"}
+    if "pagamento" in c and not re.search(pistas[c["pagamento"]], norm):
+        return None
+    if "dia_semana" in c and c["dia_semana"] not in norm:
+        return None
     periodo = c.get("periodo", c.get("mes"))
+    if periodo == "proximo":
+        return texto if re.search(r"proxim|que vem", norm) else None
+    if periodo and re.fullmatch(r"\d{4}", periodo):
+        return texto if periodo in norm else None
     if periodo in ("hoje", "ontem") and periodo not in norm:
         return None
     if periodo and periodo.startswith("semana") and "semana" not in norm:

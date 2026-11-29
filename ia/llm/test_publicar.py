@@ -22,12 +22,12 @@ def test_monta_assina_e_nao_envia_sem_publicar(tmp_path, monkeypatch):
     pc.main(["--criar-chave"], chave_em=chave)
     for esperado in (1, 2):
         pc.main(["--modos", "MEDIA"], chave_em=chave, saida=tmp_path / "s", gguf=tmp_path / "g")
-        corpo = (tmp_path / "s" / "catalogo-c3.json").read_bytes()
+        corpo = (tmp_path / "s" / "catalogo-c4.json").read_bytes()
         dados = json.loads(corpo)
-        assert dados["sequencia"] == esperado and dados["contrato"] == 3
+        assert dados["sequencia"] == esperado and dados["contrato"] == 4
     a = dados["modelos"][0]["arquivos"][0]
     assert a["bytes"] == 6 and a["nome"].endswith(a["sha256"][:8] + ".gguf") and a["url"].startswith(pc.BASE)
-    pc.carregar_chave(chave).public_key().verify((tmp_path / "s" / "catalogo-c3.sig").read_bytes(), corpo, ec.ECDSA(hashes.SHA256()))
+    pc.carregar_chave(chave).public_key().verify((tmp_path / "s" / "catalogo-c4.sig").read_bytes(), corpo, ec.ECDSA(hashes.SHA256()))
     with pytest.raises(SystemExit):
         pc.main(["--criar-chave"], chave_em=chave)
 
@@ -62,7 +62,7 @@ def test_inteligente_sai_como_base_mais_adaptador(tmp_path, monkeypatch):
 
     monkeypatch.setattr(pc.subprocess, "run", proibido)
     pc.main([], **_arquivos_da_inteligente(tmp_path))
-    modelos = json.loads((tmp_path / "s" / "catalogo-c3.json").read_bytes())["modelos"]
+    modelos = json.loads((tmp_path / "s" / "catalogo-c4.json").read_bytes())["modelos"]
     assert [m["modo"] for m in modelos] == ["INTELIGENTE"]
     base, ajuste = modelos[0]["arquivos"]
     assert "/modelo-ia-base/" in base["url"] and not base.get("adaptador")

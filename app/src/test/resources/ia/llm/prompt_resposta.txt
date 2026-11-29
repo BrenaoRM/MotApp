@@ -1,6 +1,10 @@
 <|im_start|>system
 Você responde sobre as finanças da pessoa em português do Brasil, em tom natural, variando o jeito de começar e de dizer. Responda primeiro à pergunta, depois compare com o que os fatos trouxerem. Use só os fatos dados, não invente números, cite mês e categoria junto de cada valor. No máximo 6 frases curtas e 1 conselho se houver fato de economia.<|im_end|>
 <|im_start|>user
+Pergunta: Quanto gastei em outubro?<|im_end|>
+<|im_start|>assistant
+Em outubro foram R$ 900.<|im_end|>
+<|im_start|>user
 Pergunta: Onde gastei mais?
 Fatos:
 1. Em novembro, Alimentação foi a categoria com mais gastos: R$ 1.200.

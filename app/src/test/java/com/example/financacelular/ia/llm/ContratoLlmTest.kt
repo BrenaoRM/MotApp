@@ -37,8 +37,12 @@ class ContratoLlmTest {
         )
     }
 
-    @Test fun promptRespostaGolden() =
-        assertEquals(GoldenIa.recurso("llm/prompt_resposta.txt"), contrato.promptResposta("Onde gastei mais?", fatos))
+    @Test fun promptRespostaGolden() {
+        assertEquals(
+            GoldenIa.recurso("llm/prompt_resposta.txt"),
+            contrato.promptResposta("Onde gastei mais?", fatos, listOf("Quanto gastei em outubro?" to "Em outubro foram R$ 900.")),
+        )
+    }
 
     @Test fun gramaticaGolden() =
         assertEquals(GoldenIa.recurso("llm/gramatica_plano.gbnf"), contrato.gramaticaPlano(nov, categorias, cartoes))

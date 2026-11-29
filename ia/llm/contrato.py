@@ -43,11 +43,17 @@ def montar_prompt_plano(pergunta, mes_atual, categorias, historico, cartoes=()) 
     return texto + _turno("user", usuario) + "<|im_start|>assistant\n"
 
 
-def montar_prompt_resposta(pergunta, fatos) -> str:
+MAX_RESPOSTA_NA_CONVERSA = 300
+
+
+def montar_prompt_resposta(pergunta, fatos, conversa=()) -> str:
+    """conversa = [(pergunta, resposta mostrada)] das trocas anteriores; só as 2 últimas entram, cortadas."""
     linhas = "".join(str(i + 1) + ". " + f["frase"] + "\n" for i, f in enumerate(fatos))
     usuario = "Pergunta: " + pergunta + "\nFatos:\n" + linhas.rstrip("\n")
+    antes = "".join(_turno("user", "Pergunta: " + p) + _turno("assistant", r[:MAX_RESPOSTA_NA_CONVERSA])
+                    for p, r in list(conversa)[-2:])
     return (_turno("system", carregar()["sistema_resposta"])
-            + _turno("user", usuario) + "<|im_start|>assistant\n")
+            + antes + _turno("user", usuario) + "<|im_start|>assistant\n")
 
 
 def _gbnf(literal: str) -> str:

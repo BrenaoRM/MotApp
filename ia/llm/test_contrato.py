@@ -45,7 +45,7 @@ def test_prompt_plano_golden(request):
 
 
 def test_prompt_resposta_golden(request):
-    texto = contrato.montar_prompt_resposta("Onde gastei mais?", FATOS)
+    texto = contrato.montar_prompt_resposta("Onde gastei mais?", FATOS, [("Quanto gastei em outubro?", "Em outubro foram R$ 900.")])
     confere("prompt_resposta.txt", texto, request)
 
 

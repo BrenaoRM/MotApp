@@ -9,7 +9,7 @@ import contrato
 import gerar_planos as gp
 import gerar_respostas as gr
 
-TESTE = Path(__file__).resolve().parent / "teste" / "perguntas_v3.jsonl"
+TESTE = Path(__file__).resolve().parent / "teste" / "perguntas_v4.jsonl"
 FATOS = gr.FATOS
 
 
@@ -36,8 +36,8 @@ def _exemplos():
 
 def test_toda_saida_passa_no_ler_plano_e_na_gramatica():
     for e in _exemplos():
-        assert gp.aceita_pela_gramatica(e["saida"], e["mes_atual"], e["categorias"]), e
-        lido = gp.ler_plano(e["saida"], e["mes_atual"], e["categorias"])
+        assert gp.aceita_pela_gramatica(e["saida"], e["mes_atual"], e["categorias"], e["cartoes"]), e
+        lido = gp.ler_plano(e["saida"], e["mes_atual"], e["categorias"], e["cartoes"])
         assert lido is not None and len(lido) == len(e["chamadas"]), e
         assert [c["f"] for c in e["chamadas"]] == [c["ferramenta"] for c in lido]
 
@@ -100,11 +100,12 @@ def test_perguntas_de_teste_bem_formadas():
     assert any(l["pergunta"] == "No que é melhor eu gastar menos? e em que eu gastei mais nesse mês, "
                                 "quero que me fale também no que gastei mais no mês passado" for l in linhas)
     for l in linhas:
-        assert set(l) == {"pergunta", "mes_atual", "categorias", "historico", "plano_esperado"}
+        assert set(l) - {"cartoes"} == {"pergunta", "mes_atual", "categorias", "historico", "plano_esperado"}
+        cartoes = l.get("cartoes", [])
         esperado = [dict(c) for c in l["plano_esperado"]]
         plano = gp.serializar_plano(esperado)
-        assert gp.aceita_pela_gramatica(plano, l["mes_atual"], l["categorias"]), l
-        assert len(gp.ler_plano(plano, l["mes_atual"], l["categorias"])) == len(esperado), l
+        assert gp.aceita_pela_gramatica(plano, l["mes_atual"], l["categorias"], cartoes), l
+        assert len(gp.ler_plano(plano, l["mes_atual"], l["categorias"], cartoes)) == len(esperado), l
     assert sum(not l["plano_esperado"] for l in linhas) >= 20
     usadas = [c["f"] for l in linhas for c in l["plano_esperado"]]
     assert all(usadas.count(f["nome"]) >= 8 for f in contrato.carregar()["ferramentas"])
@@ -204,17 +205,17 @@ def test_avaliar_resposta():
 
 
 def test_limite_de_frases_vem_do_contrato_e_conselho_so_com_economia_com_itens():
-    assert gr.MAX_FRASES == 4
+    assert gr.MAX_FRASES == 6
     fato = {"ferramenta": "TOTAL_DO_MES", "periodo": None, "frase": "x", "itens": [{"rotulo": None, "tipo": "numero", "valor": "7"}]}
-    cinco = "Gastou 7. Gastou 7. Gastou 7. Gastou 7. Gastou 7."
-    assert gr.avaliar_resposta(cinco, [fato]) == "tamanho"
-    assert gr.avaliar_resposta("Gastou 7. Gastou 7. Gastou 7. Gastou 7.", [fato]) is None
+    seis = " ".join(["Gastou 7."] * 6)
+    assert gr.avaliar_resposta(seis + " Gastou 7.", [fato]) == "tamanho"
+    assert gr.avaliar_resposta(seis, [fato]) is None
     vazio = {"ferramenta": "COMO_ECONOMIZAR", "periodo": None, "frase": "Não vi nada para ajustar.", "itens": []}
     cheio = {"ferramenta": "COMO_ECONOMIZAR", "periodo": None, "frase": "Revise 7 assinaturas.",
              "itens": [{"rotulo": None, "tipo": "numero", "valor": "7"}]}
     assert not gr._tem_economia([vazio]) and gr._tem_economia([cheio])
     assert gr.avaliar_resposta("Gastou 7. Conselho: revise as assinaturas.", [fato]) == "meta"
-    assert gr.avaliar_resposta("Gastou 7. Gastou 7. Gastou 7. Gastou 7. Conselho: revise as assinaturas.", [fato, cheio]) is None
+    assert gr.avaliar_resposta(seis + " Conselho: revise as assinaturas.", [fato, cheio]) is None
 
 
 @pytest.mark.skipif(not FATOS.exists(), reason="fatos.jsonl não gerado")
@@ -226,7 +227,8 @@ def test_caso_de_resposta_usa_fatos_verificaveis_e_sem_itens_so_deterministico()
     for i in range(200):
         pergunta, escolhidos, det = gr.montar_caso(i, com, sem)
         assert "{" not in pergunta, pergunta
-        assert pergunta and 1 <= len(escolhidos) <= 4
+        # até 4 fatos pedidos; a média e o conselho do app vêm além deles
+        assert pergunta and 1 <= sum("chamada" in f for f in escolhidos) <= 4
         assert all(gr.fato_se_verifica(f) for f in escolhidos)
         if i % gr.SEM_ITENS_A_CADA == 0:
             assert det and len(escolhidos) == 1 and not escolhidos[0]["itens"]
@@ -295,3 +297,31 @@ def test_recusas_novas_ficam_fora_do_treino():
     assert len(novas) >= 20 and all(l["plano_esperado"] == [] for l in novas)
     guarda = gp.Guarda()
     assert all(guarda.parecida_com_teste(gp.normalizar(l["pergunta"])) for l in novas)
+
+
+def test_recortes_do_contrato_4_aparecem_e_a_pergunta_os_diz():
+    import collections
+    vistos = collections.Counter()
+    for e in _exemplos():
+        for c in e["chamadas"]:
+            vistos.update(k for k in ("dia", "ate_dia", "dia_semana", "pagamento", "cartao", "acima", "abaixo") if k in c)
+            texto = gp.normalizar(e["pergunta"])
+            if "cartao" in c:
+                assert c["cartao"] in e["cartoes"]
+                assert gp.normalizar(c["cartao"]) in texto, e
+            if "dia" in c and not e["historico"]:
+                assert str(c["dia"]) in texto, e
+    assert all(vistos[k] >= 150 for k in ("dia", "ate_dia", "dia_semana", "pagamento", "cartao", "acima", "abaixo")), vistos
+
+
+def test_resposta_leva_o_contexto_do_fato_e_a_conversa():
+    base = {"ferramenta": "CONSULTAR", "periodo": "novembro", "frase": "Em novembro você gastou R$ 10.",
+            "itens": [{"rotulo": None, "tipo": "reais", "valor": "10"}], "chamada": {"f": "consultar"}}
+    extra = {"ferramenta": "CONSULTAR", "periodo": None, "frase": "Para comparar, a média foi de R$ 8.",
+             "itens": [{"rotulo": None, "tipo": "reais", "valor": "8"}]}
+    _, fatos, _ = gr.montar_caso(1, [dict(base, contexto=[extra])] * 5, [base])
+    assert extra in fatos
+    conversa = gr.conversa_do_caso(1, [base])
+    assert conversa and not gr.conversa_do_caso(2, [base])
+    prompt = contrato.montar_prompt_resposta("agora", [base], conversa)
+    assert gr._pergunta_da_resposta(prompt) == "agora"
