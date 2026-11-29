@@ -1,7 +1,10 @@
 package com.example.financacelular.ia.llm
 
 import com.example.financacelular.data.CartaoEntity
+import com.example.financacelular.data.AfazerEntity
 import com.example.financacelular.data.Categoria
+import com.example.financacelular.data.InvestimentoEntity
+import com.example.financacelular.data.Meta
 import com.example.financacelular.data.DespesaRecorrente
 import com.example.financacelular.data.Orcamento
 import com.example.financacelular.data.TipoTransacao
@@ -15,6 +18,7 @@ import com.example.financacelular.ia.Consultas
 import com.example.financacelular.ia.Intencao
 import com.example.financacelular.ia.Pergunta
 import com.example.financacelular.ia.Perguntas
+import com.example.financacelular.ia.Planejamento
 import com.example.financacelular.ia.Recomendacao
 import com.example.financacelular.ia.RespondedorDePerguntas
 import kotlinx.coroutines.CancellationException
@@ -39,6 +43,9 @@ data class DadosDaConversa(
     val mesAtual: YearMonth,
     val hoje: LocalDate,
     val cartoes: List<CartaoEntity> = emptyList(),
+    val metas: List<Meta> = emptyList(),
+    val investimentos: List<InvestimentoEntity> = emptyList(),
+    val afazeres: List<AfazerEntity> = emptyList(),
 )
 
 /** Uma pergunta e o que foi mostrado como resposta. [planoJson] nulo = o modelo não planejou esta troca. */
@@ -233,6 +240,9 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
         "fatura" -> Carteira.fatura(c.mes ?: dados.mesAtual, c.cartaoId, dados)
         "parcelas" -> Carteira.parcelas(dados)
         "divergencias" -> Carteira.divergencias(c.mes ?: dados.mesAtual, c.categoriaId, dados)
+        "metas" -> Planejamento.metas(dados)
+        "investimentos" -> Planejamento.investimentos(dados)
+        "agenda" -> Planejamento.agenda(dados)
         "explicar_mudanca" -> Analises.explicarMudanca(c.mes ?: dados.mesAtual, c.categoriaId, dados)
         "posso_gastar" -> Analises.possoGastar(c.valorCentavos ?: 0L, c.categoriaId, dados)
         "projecao_mes" -> Analises.projecaoDoMes(dados)
@@ -251,7 +261,10 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
 
         /** Respostas em que reescrever muda o sentido dos números: saem com a frase calculada pelo app. */
         private val FRASE_DO_APP =
-            setOf("posso_gastar", "projecao_mes", "como_economizar", "fatura", "parcelas", "divergencias")
+            setOf(
+                "posso_gastar", "projecao_mes", "como_economizar", "fatura", "parcelas", "divergencias", "metas",
+                "investimentos", "agenda",
+            )
         private const val PLANO_DE_PERGUNTA = "\"f\":\"perguntar\""
         private val PERGUNTAS_DO_APP = mapOf(
             "periodo" to "De qual período você quer saber? Por exemplo: este mês, mês passado ou últimos 3 meses.",

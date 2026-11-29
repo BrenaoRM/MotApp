@@ -15,6 +15,9 @@
     {"nome": "fatura", "intencao": "FATURA", "campos": ["mes", "cartao"], "obrigatorios": [], "descricao": "valor, fechamento, vencimento e situação da fatura do cartão"},
     {"nome": "parcelas", "intencao": "PARCELAS", "campos": [], "obrigatorios": [], "descricao": "compras parceladas em andamento e quanto falta pagar"},
     {"nome": "divergencias", "intencao": "DIVERGENCIAS", "campos": ["mes", "categoria"], "obrigatorios": [], "descricao": "categorias que fogem da média dos meses anteriores"},
+    {"nome": "metas", "intencao": "METAS", "campos": [], "obrigatorios": [], "descricao": "andamento das metas e quanto falta"},
+    {"nome": "investimentos", "intencao": "INVESTIMENTOS", "campos": [], "obrigatorios": [], "descricao": "quanto está investido, por tipo, e os aportes do mês"},
+    {"nome": "agenda", "intencao": "AGENDA", "campos": [], "obrigatorios": [], "descricao": "afazeres atrasados e próximos"},
     {"nome": "perguntar", "intencao": "PERGUNTAR", "campos": ["falta"], "obrigatorios": ["falta"], "descricao": "a pergunta é sobre as finanças mas falta algo para escolher a consulta"}
   ],
   "sistema_plano": "Você traduz a pergunta da pessoa em chamadas de ferramentas financeiras. Responda só com o JSON das ferramentas. Use perguntar quando faltar o período, a categoria, o valor ou o assunto. Use lista vazia se a pergunta não for sobre as finanças da pessoa. No máximo 4 chamadas.",

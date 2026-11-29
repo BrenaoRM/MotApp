@@ -1,5 +1,5 @@
 root ::= "{\"chamadas\":[" (chamada ("," chamada){0,3})? "]}"
-chamada ::= c-consultar | c-explicar-mudanca | c-posso-gastar | c-projecao-mes | c-resumo-do-mes | c-orcamento-restante | c-assinaturas | c-poupanca | c-atipicos | c-como-economizar | c-fatura | c-parcelas | c-divergencias | c-perguntar
+chamada ::= c-consultar | c-explicar-mudanca | c-posso-gastar | c-projecao-mes | c-resumo-do-mes | c-orcamento-restante | c-assinaturas | c-poupanca | c-atipicos | c-como-economizar | c-fatura | c-parcelas | c-divergencias | c-metas | c-investimentos | c-agenda | c-perguntar
 c-consultar ::= "{\"f\":\"consultar\"" (",\"tipo\":" tipo)? (",\"periodo\":" periodo)? (",\"dia\":" dia)? (",\"ate_dia\":" dia)? (",\"dia_semana\":" dia-semana)? (",\"categoria\":" categoria)? (",\"texto\":" texto)? (",\"pagamento\":" pagamento)? (",\"cartao\":" cartao)? (",\"acima\":" valor)? (",\"abaixo\":" valor)? (",\"agrupar\":" agrupar)? (",\"medida\":" medida)? (",\"comparar_com\":" periodo)? "}"
 c-explicar-mudanca ::= "{\"f\":\"explicar_mudanca\"" (",\"mes\":" mes)? (",\"categoria\":" categoria)? "}"
 c-posso-gastar ::= "{\"f\":\"posso_gastar\"" ",\"valor\":" valor (",\"categoria\":" categoria)? "}"
@@ -13,6 +13,9 @@ c-como-economizar ::= "{\"f\":\"como_economizar\"" "}"
 c-fatura ::= "{\"f\":\"fatura\"" (",\"mes\":" mes-fatura)? (",\"cartao\":" cartao)? "}"
 c-parcelas ::= "{\"f\":\"parcelas\"" "}"
 c-divergencias ::= "{\"f\":\"divergencias\"" (",\"mes\":" mes)? (",\"categoria\":" categoria)? "}"
+c-metas ::= "{\"f\":\"metas\"" "}"
+c-investimentos ::= "{\"f\":\"investimentos\"" "}"
+c-agenda ::= "{\"f\":\"agenda\"" "}"
 c-perguntar ::= "{\"f\":\"perguntar\"" ",\"falta\":" falta "}"
 mes ::= "\"atual\"" | "\"anterior\"" | "\"2026-11\"" | "\"2026-10\"" | "\"2026-09\"" | "\"2026-08\"" | "\"2026-07\"" | "\"2026-06\"" | "\"2026-05\"" | "\"2026-04\"" | "\"2026-03\"" | "\"2026-02\"" | "\"2026-01\"" | "\"2025-12\"" | "\"2025-11\"" | "\"2025-10\"" | "\"2025-09\"" | "\"2025-08\"" | "\"2025-07\"" | "\"2025-06\"" | "\"2025-05\"" | "\"2025-04\"" | "\"2025-03\"" | "\"2025-02\"" | "\"2025-01\"" | "\"2024-12\""
 mes-fatura ::= "\"proximo\"" | mes

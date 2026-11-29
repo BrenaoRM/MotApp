@@ -76,7 +76,11 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
     val categorias: StateFlow<List<Categoria>> = categoriasCompartilhadas
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val cartoes: StateFlow<List<CartaoEntity>> = repository.listarTodosCartoes()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    // só a IA lê, pelo valor atual: precisam estar carregados mesmo sem tela coletando
+    private val metas = repository.listarMetas().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val investimentos = repository.listarInvestimentos().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val afazeres = repository.listarAfazeres().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val estado: StateFlow<EstadoAssistente> = combine(
@@ -244,6 +248,7 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         return DadosDaConversa(
             e.transacoes, e.categorias, e.recorrentes, e.orcamentos,
             pronto?.recomendacoes.orEmpty(), analise.atipicos, e.mes, LocalDate.now(), cartoes.value,
+            metas.value, investimentos.value, afazeres.value,
         )
     }
 

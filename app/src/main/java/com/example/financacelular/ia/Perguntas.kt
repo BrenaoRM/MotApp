@@ -11,6 +11,7 @@ enum class Intencao {
     ASSINATURAS, POUPANCA, RECEITAS, MEDIA_MENSAL, ATIPICOS, COMO_ECONOMIZAR, DESCONHECIDA,
     // Só da IA avançada: o classificador básico nunca as escolhe
     CONSULTAR, EXPLICAR_MUDANCA, POSSO_GASTAR, PROJECAO_MES, RESUMO_DO_MES, PERGUNTAR, FATURA, PARCELAS, DIVERGENCIAS,
+    METAS, INVESTIMENTOS, AGENDA,
 }
 
 /** O que a pessoa perguntou: a [intencao], quão segura ela é, o [mes] pedido e a categoria citada (se houver). */
