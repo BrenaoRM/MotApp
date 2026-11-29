@@ -99,7 +99,7 @@ class ImportarExtratoViewModelTest {
     @Test fun arquivoInvalidoMostraMensagem() = runBlocking {
         val vm = viewModel(arquivo("isto,nao,e,extrato\n1,2,3,4"))
         val e = withTimeout(20_000) { vm.estado.first { it is EstadoImportacao.Erro } } as EstadoImportacao.Erro
-        assertEquals("Este arquivo não parece um extrato do Nubank (CSV)", e.mensagem)
+        assertEquals("Formatação do arquivo CSV inválida", e.mensagem)
         val vm2 = viewModel(Uri.fromFile(File(app.cacheDir, "nao-existe.csv")))
         val e2 = withTimeout(20_000) { vm2.estado.first { it is EstadoImportacao.Erro } } as EstadoImportacao.Erro
         assertEquals("Não foi possível ler o arquivo", e2.mensagem)
