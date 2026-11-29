@@ -243,7 +243,7 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         val pronto = analise.estado as? EstadoAssistente.Pronto
         return DadosDaConversa(
             e.transacoes, e.categorias, e.recorrentes, e.orcamentos,
-            pronto?.recomendacoes.orEmpty(), analise.atipicos, e.mes, LocalDate.now(),
+            pronto?.recomendacoes.orEmpty(), analise.atipicos, e.mes, LocalDate.now(), cartoes.value,
         )
     }
 

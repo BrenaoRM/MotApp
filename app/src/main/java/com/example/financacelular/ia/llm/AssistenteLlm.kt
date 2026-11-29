@@ -1,5 +1,6 @@
 package com.example.financacelular.ia.llm
 
+import com.example.financacelular.data.CartaoEntity
 import com.example.financacelular.data.Categoria
 import com.example.financacelular.data.DespesaRecorrente
 import com.example.financacelular.data.Orcamento
@@ -36,6 +37,7 @@ data class DadosDaConversa(
     val atipicos: List<Atipico>,
     val mesAtual: YearMonth,
     val hoje: LocalDate,
+    val cartoes: List<CartaoEntity> = emptyList(),
 )
 
 /** Uma pergunta e o que foi mostrado como resposta. [planoJson] nulo = o modelo não planejou esta troca. */

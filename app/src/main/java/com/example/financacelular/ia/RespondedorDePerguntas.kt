@@ -7,7 +7,9 @@ import com.example.financacelular.data.Orcamento
 import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.data.Transacao
 import com.example.financacelular.data.conjuntoFaturasPagas
+import com.example.financacelular.data.SituacaoLancamento
 import com.example.financacelular.data.estaRealizada
+import com.example.financacelular.data.situacao
 import com.example.financacelular.data.idDaCategoriaFatura
 import com.example.financacelular.ia.llm.Fato
 import com.example.financacelular.ia.llm.ItemDoFato
@@ -135,6 +137,15 @@ object RespondedorDePerguntas {
         /** Realizadas (a regra de [estaRealizada] já deixa de fora pagamento de fatura) e fora da categoria Fatura. */
         private val validas = transacoes.filter { it.categoriaId != faturaId && it.estaRealizada(pagas, hoje) }
 
+        /** Compras no cartão de faturas ainda não pagas; só entram quando se pergunta por crédito ou cartão. */
+        private val faturaAberta by lazy {
+            transacoes.filter {
+                it.categoriaId != faturaId && it.situacao(pagas, hoje) == SituacaoLancamento.NA_FATURA_EM_ABERTO
+            }
+        }
+
+        fun estaEmAberto(t: Transacao): Boolean = t.situacao(pagas, hoje) == SituacaoLancamento.NA_FATURA_EM_ABERTO
+
         fun despesas(mes: YearMonth): List<Transacao> = deTipo(TipoTransacao.DESPESA, mes)
         fun receitas(mes: YearMonth): List<Transacao> = deTipo(TipoTransacao.RECEITA, mes)
 
@@ -162,9 +173,10 @@ object RespondedorDePerguntas {
                 .groupBy { it.categoriaId }.mapValues { (_, l) -> l.sumOf { it.valorCentavos } }
 
         /** Realizados do [tipo] no intervalo: por data da compra (dias) ou por mês de competência. */
-        fun noIntervalo(tipo: TipoTransacao, i: Intervalo): List<Transacao> {
+        fun noIntervalo(tipo: TipoTransacao, i: Intervalo, comFaturaAberta: Boolean = false): List<Transacao> {
             val meses = i.meses.map { it.toString() }.toSet()
-            return validas.filter {
+            val fonte = if (comFaturaAberta) validas + faturaAberta else validas
+            return fonte.filter {
                 it.tipo == tipo && if (i.porDia) (it.dataCompra ?: it.data) in i.inicio..i.fim else mesDe(it) in meses
             }
         }
