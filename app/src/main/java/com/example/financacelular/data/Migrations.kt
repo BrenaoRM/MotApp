@@ -205,3 +205,24 @@ val MIGRATION_16_17 = object : Migration(16, 17) {
         db.execSQL("CREATE TABLE IF NOT EXISTS `ia_alerta_dispensado` (`transacaoId` INTEGER NOT NULL, `dispensadoEm` INTEGER NOT NULL, PRIMARY KEY(`transacaoId`))")
     }
 }
+
+/** 17 -> 18: identificador do lançamento no extrato importado (`identificadorExterno`) e contas próprias (`contas_proprias`). */
+val MIGRATION_17_18 = object : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `transacoes` ADD COLUMN `identificadorExterno` TEXT")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transacoes_identificadorExterno` ON `transacoes` (`identificadorExterno`)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `contas_proprias` (`chave` TEXT NOT NULL, PRIMARY KEY(`chave`))")
+    }
+}
+
+/** 18 -> 19: só dados. Insere "Despesas médicas", "Assinaturas" e "Vestuário" se ainda não houver categoria com o nome (sem distinguir maiúsculas). */
+val MIGRATION_18_19 = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        listOf("Despesas médicas", "Assinaturas", "Vestuário").forEach { nome ->
+            db.execSQL(
+                "INSERT INTO categorias (nome, tipo) SELECT ?, 'DESPESA' WHERE NOT EXISTS (SELECT 1 FROM categorias WHERE LOWER(nome) = LOWER(?))",
+                arrayOf<Any>(nome, nome)
+            )
+        }
+    }
+}

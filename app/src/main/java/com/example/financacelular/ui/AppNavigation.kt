@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
+import android.net.Uri
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -130,6 +131,8 @@ private const val ROTA_CARTAO = "cartao"
 private const val ROTA_EXTRATO = "extrato"
 private const val ROTA_INVESTIMENTO = "investimento"
 private const val ROTA_CONFIGURACOES = "configuracoes"
+private const val ROTA_IMPORTAR_EXTRATO_BASE = "importar_extrato"
+private const val ROTA_IMPORTAR_EXTRATO = "importar_extrato?uri={uri}"
 private const val ROTA_PARCELADOS = "parcelados"
 private const val ROTA_CATEGORIAS = "categorias"
 private const val ROTA_PERMISSOES = "permissoes"
@@ -249,7 +252,8 @@ fun AppNavigation(configuracoesViewModel: ConfiguracoesViewModel) {
     val emTelaOrcamento = currentDestination?.route == ROTA_ORCAMENTO
     val emTelaCategorias = currentDestination?.route == ROTA_CATEGORIAS
     val emTelaConfiguracoes = currentDestination?.route == ROTA_CONFIGURACOES ||
-        currentDestination?.route == ROTA_PERMISSOES
+        currentDestination?.route == ROTA_PERMISSOES ||
+        currentDestination?.route == ROTA_IMPORTAR_EXTRATO
     val abaAtual = DestinoPrincipal.values().firstOrNull { it.rota == currentDestination?.route }
     // Telas com o cabeçalho fixo fora do NavHost: as 4 abas e as 5 internas (Cartões, Recorrentes, Parcelados, Metas, Orçamento)
     val rotaAtual = currentDestination?.route
@@ -551,8 +555,19 @@ fun AppNavigation(configuracoesViewModel: ConfiguracoesViewModel) {
                             viewModel = configuracoesViewModel,
                             aoAbrirCategorias = { navController.navigate(ROTA_CATEGORIAS) { launchSingleTop = true } },
                             aoAbrirPermissoes = { navController.navigate(ROTA_PERMISSOES) { launchSingleTop = true } },
+                            aoImportarExtrato = { uri ->
+                                navController.navigate("$ROTA_IMPORTAR_EXTRATO_BASE?uri=${Uri.encode(uri.toString())}") {
+                                    launchSingleTop = true
+                                }
+                            },
                             aoVoltar = { navController.navigateUp() }
                         )
+                    }
+                    composable(
+                        route = ROTA_IMPORTAR_EXTRATO,
+                        arguments = listOf(navArgument("uri") { type = NavType.StringType; defaultValue = "" })
+                    ) {
+                        ImportarExtratoScreen(aoVoltar = { navController.navigateUp() })
                     }
                     composable(ROTA_PERMISSOES) {
                         PermissoesScreen(aoVoltar = { navController.navigateUp() })

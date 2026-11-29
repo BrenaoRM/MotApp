@@ -327,7 +327,7 @@ private fun LinhaDaCategoria(
     categoria: Categoria,
     selecionada: Boolean,
     aoEscolher: () -> Unit,
-    aoEditar: () -> Unit
+    aoEditar: (() -> Unit)?
 ) {
     Row(
         modifier = Modifier
@@ -378,26 +378,28 @@ private fun LinhaDaCategoria(
                 )
             }
         }
-        IconButton(onClick = aoEditar, modifier = Modifier.size(Tamanho.toque)) {
-            Icon(
-                Icons.Outlined.Edit,
-                contentDescription = "Editar ${categoria.nome}",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(Tamanho.icone)
-            )
+        if (aoEditar != null) {
+            IconButton(onClick = aoEditar, modifier = Modifier.size(Tamanho.toque)) {
+                Icon(
+                    Icons.Outlined.Edit,
+                    contentDescription = "Editar ${categoria.nome}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(Tamanho.icone)
+                )
+            }
         }
     }
 }
 
 /** Lista completa de categorias do tipo, com busca. Escolher fecha o sheet. */
 @Composable
-private fun FolhaTodasCategorias(
+internal fun FolhaTodasCategorias(
     categorias: List<Categoria>,
     selecionadaId: Long?,
     aoEscolher: (Categoria) -> Unit,
-    aoEditar: (Categoria) -> Unit,
-    aoCriar: (nomeBuscado: String) -> Unit,
-    aoFechar: () -> Unit
+    aoFechar: () -> Unit,
+    aoEditar: ((Categoria) -> Unit)? = null,
+    aoCriar: ((nomeBuscado: String) -> Unit)? = null
 ) {
     var busca by rememberSaveable { mutableStateOf("") }
     val termo = semAcentoMinusculo(busca.trim())
@@ -418,7 +420,7 @@ private fun FolhaTodasCategorias(
                 categoria = categoria,
                 selecionada = categoria.id == selecionadaId,
                 aoEscolher = { aoEscolher(categoria) },
-                aoEditar = { aoEditar(categoria) }
+                aoEditar = aoEditar?.let { editar -> { editar(categoria) } }
             )
         }
         if (filtradas.isEmpty()) {
@@ -429,29 +431,32 @@ private fun FolhaTodasCategorias(
                 modifier = Modifier.padding(vertical = 16.dp)
             )
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(Tamanho.toque + 4.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(role = Role.Button) { aoCriar(busca.trim()) },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
+        val criar = aoCriar
+        if (criar != null) {
+            Row(
                 modifier = Modifier
-                    .size(40.dp)
-                    .background(RoxoHero.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .height(Tamanho.toque + 4.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(role = Role.Button) { criar(busca.trim()) },
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Outlined.Add, contentDescription = null, tint = RoxoHero, modifier = Modifier.size(Tamanho.icone))
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(RoxoHero.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, tint = RoxoHero, modifier = Modifier.size(Tamanho.icone))
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    "Criar categoria",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = RoxoHero
+                )
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                "Criar categoria",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = RoxoHero
-            )
         }
         Spacer(modifier = Modifier.height(8.dp))
     }

@@ -39,4 +39,7 @@ interface EstabelecimentoCategoriaDao {
 
     @Query("UPDATE estabelecimento_categoria SET categoriaId = :para WHERE categoriaId = :de")
     suspend fun moverPorCategoria(de: Long, para: Long)
+
+    @Query("SELECT * FROM estabelecimento_categoria")
+    suspend fun listarTodas(): List<EstabelecimentoCategoria>
 }
