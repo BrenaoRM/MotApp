@@ -11,6 +11,16 @@ _FIM_DE_FRASE = re.compile(r"(?<=[.!?])[ \t\r\n]+|[\r\n]+")
 _ESPACOS = re.compile(r"[ \t\r\n\x0b\x0c]+")
 # "sobraram R$ 353", "faltaram R$ 1.199": o verbo antes do valor
 _SOBRA_OU_FALTA = re.compile(r"\b(sobr|falt)[a-z]*[^0-9.!?;:]{0,25}?r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)")
+# "R$ 150 sobrando", "R$ 150 faltando": o verbo depois do valor
+_VALOR_SOBRANDO = re.compile(r"r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?) +(sobr|falt)ando\b")
+# "acima da média de R$ 700", "mais alto que o valor de R$ 910": o valor depois é o comparado
+_COMPARA = re.compile(r"\b(?:(acima d|maior (?:do )?que|mais alto (?:do )?que|superior ao?)|"
+                      r"(abaixo d|menor (?:do )?que|mais baixo (?:do )?que|inferior ao?))"
+                      r"[^0-9.!?;:]{0,40}?r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)")
+_REAIS = re.compile(r"r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)")
+_TERMINA_EM_VALOR = re.compile(r"r\$ ?[0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)? *$")
+# tempo que só vale se algum fato falar dele
+_TEMPOS = ("semana", "ontem")
 # "R$ 1.200,00" = reais, "65%" = porcento, outro número = numero. O ponto só vale como milhar (".200").
 _NUMERO = re.compile(r"(r\$ ?)?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)( ?%)?")
 
@@ -27,12 +37,35 @@ _PROIBIDA = re.compile(r"\bfatos?\b|\bdia (foi|é|era)\b(?! *[0-9])")
 def verificar_frase(frase, fatos, periodo_vigente):
     """Devolve (aprovada, novo período vigente)."""
     periodo, casamentos = _casamentos(frase, fatos, periodo_vigente)
-    aprovada = all(casamentos) and not _PROIBIDA.search(frase.lower()) and not _invertida(frase, fatos)
+    aprovada = (all(casamentos) and not _PROIBIDA.search(frase.lower()) and not _invertida(frase, fatos)
+                and not _comparacao_errada(frase) and not _tempo_inventado(frase, fatos))
     return aprovada, periodo
 
 
 def _sobra_ou_falta(texto):
-    return [(_canonico(m.group(2)), m.group(1)) for m in _SOBRA_OU_FALTA.finditer(_normalizar(texto))]
+    t = _normalizar(texto)
+    return ([(_canonico(m.group(2)), m.group(1)) for m in _SOBRA_OU_FALTA.finditer(t)]
+            + [(_canonico(m.group(1)), m.group(2)) for m in _VALOR_SOBRANDO.finditer(t)])
+
+
+def _comparacao_errada(frase):
+    """A frase diz "acima de B" sem nenhum valor maior que B antes (ou "abaixo de B" sem nenhum menor)."""
+    texto = _normalizar(frase)
+    for m in _COMPARA.finditer(texto):
+        antes = texto[:m.start()]
+        valores = [float(_canonico(v)) for v in _REAIS.findall(antes)]
+        # "R$ 210 acima da média": o valor colado é a diferença, não o comparado
+        if not valores or _TERMINA_EM_VALOR.search(antes):
+            continue
+        outro = float(_canonico(m.group(3)))
+        if not any(v > outro if m.group(1) else v < outro for v in valores):
+            return True
+    return False
+
+
+def _tempo_inventado(frase, fatos):
+    texto = _normalizar(frase)
+    return any(_posicao(t, texto) >= 0 and not any(_posicao(t, _normalizar(f["frase"])) >= 0 for f in fatos) for t in _TEMPOS)
 
 
 def _invertida(frase, fatos):

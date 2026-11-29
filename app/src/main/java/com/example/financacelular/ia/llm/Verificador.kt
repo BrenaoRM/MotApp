@@ -14,6 +14,18 @@ object Verificador {
     // "sobraram R$ 353", "faltaram R$ 1.199": o verbo antes do valor
     private val SOBRA_OU_FALTA =
         Regex("""\b(sobr|falt)[a-z]*[^0-9.!?;:]{0,25}?r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)""")
+    // "R$ 150 sobrando", "R$ 150 faltando": o verbo depois do valor
+    private val VALOR_SOBRANDO = Regex("""r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?) +(sobr|falt)ando\b""")
+    // "acima da média de R$ 700", "mais alto que o valor de R$ 910": o valor depois é o comparado
+    private val COMPARA = Regex(
+        """\b(?:(acima d|maior (?:do )?que|mais alto (?:do )?que|superior ao?)|""" +
+            """(abaixo d|menor (?:do )?que|mais baixo (?:do )?que|inferior ao?))""" +
+            """[^0-9.!?;:]{0,40}?r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)""",
+    )
+    private val REAIS = Regex("""r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)""")
+    private val TERMINA_EM_VALOR = Regex("""r\$ ?[0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)? *$""")
+    /** Tempo que só vale se algum fato falar dele. */
+    private val TEMPOS = listOf("semana", "ontem")
     // "R$ 1.200,00" = reais, "65%" = porcento, outro número = numero. O ponto só vale como milhar (".200").
     private val NUMERO = Regex("""(r\$ ?)?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)( ?%)?""")
 
@@ -25,12 +37,34 @@ object Verificador {
     fun verificarFrase(frase: String, fatos: List<Fato>, periodoVigente: String?): Pair<Boolean, String?> {
         val (periodo, casamentos) = casamentos(frase, fatos, periodoVigente)
         val aprovada = casamentos.all { it.isNotEmpty() } && !PROIBIDA.containsMatchIn(frase.lowercase()) &&
-            !invertida(frase, fatos)
+            !invertida(frase, fatos) && !comparacaoErrada(frase) && !tempoInventado(frase, fatos)
         return aprovada to periodo
     }
 
-    private fun sobraOuFalta(texto: String): List<Pair<String, String>> =
-        SOBRA_OU_FALTA.findAll(normalizar(texto)).map { canonico(it.groupValues[2]) to it.groupValues[1] }.toList()
+    private fun sobraOuFalta(texto: String): List<Pair<String, String>> {
+        val t = normalizar(texto)
+        return SOBRA_OU_FALTA.findAll(t).map { canonico(it.groupValues[2]) to it.groupValues[1] }.toList() +
+            VALOR_SOBRANDO.findAll(t).map { canonico(it.groupValues[1]) to it.groupValues[2] }.toList()
+    }
+
+    /** A frase diz "acima de B" sem nenhum valor maior que B antes (ou "abaixo de B" sem nenhum menor). */
+    private fun comparacaoErrada(frase: String): Boolean {
+        val texto = normalizar(frase)
+        return COMPARA.findAll(texto).any { m ->
+            val antes = texto.substring(0, m.range.first)
+            val valores = REAIS.findAll(antes).map { canonico(it.groupValues[1]).toBigDecimal() }.toList()
+            // "R$ 210 acima da média": o valor colado é a diferença, não o comparado
+            if (valores.isEmpty() || TERMINA_EM_VALOR.containsMatchIn(antes)) return@any false
+            val outro = canonico(m.groupValues[3]).toBigDecimal()
+            val acima = m.groups[1] != null
+            valores.none { if (acima) it > outro else it < outro }
+        }
+    }
+
+    private fun tempoInventado(frase: String, fatos: List<Fato>): Boolean {
+        val texto = normalizar(frase)
+        return TEMPOS.any { t -> posicao(t, texto) >= 0 && fatos.none { posicao(t, normalizar(it.frase)) >= 0 } }
+    }
 
     /** A frase diz que sobrou um valor que o fato diz que faltou, ou o contrário. */
     private fun invertida(frase: String, fatos: List<Fato>): Boolean {
