@@ -64,7 +64,7 @@ object LeitorDeExtrato {
     private fun decodificar(bytes: ByteArray): String {
         val utf8 = String(bytes, Charsets.UTF_8)
         val texto = if (utf8.contains('�')) String(bytes, charset("windows-1252")) else utf8
-        return texto.removePrefix("﻿")
+        return texto.removePrefix("\uFEFF")
     }
 
     private fun normalizar(s: String): String =
