@@ -66,7 +66,10 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
 
     /** O que a geração (coroutine filha) passa para quem emite os eventos. */
     private sealed interface Interno {
-        class Plano(val json: String, val chamadas: List<Chamada>, val fatos: List<Fato>) : Interno
+        /** [anteriores] = números das trocas passadas, que a resposta também pode citar. */
+        class Plano(
+            val json: String, val chamadas: List<Chamada>, val fatos: List<Fato>, val anteriores: List<Fato> = emptyList(),
+        ) : Interno
         class Pedaco(val texto: String) : Interno
         data object Terminou : Interno
     }
@@ -77,12 +80,14 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
         dados: DadosDaConversa,
         /** Os números que o app calculou para esta pergunta, antes da primeira frase. */
         aoCalcular: (List<Fato>) -> Unit = {},
+        /** Trocas anteriores com resposta e números; só entram na escrita quando a pergunta é continuação. */
+        memoria: List<Troca> = emptyList(),
     ): Flow<EventoResposta> = flow {
         coroutineScope {
             val canal = Channel<Interno>(Channel.UNLIMITED)
             val geracao = launch {
                 try {
-                    withTimeoutOrNull(tempoLimiteMs) { gerar(pergunta, historico, dados, canal) }
+                    withTimeoutOrNull(tempoLimiteMs) { gerar(pergunta, historico, memoria, dados, canal) }
                 } finally {
                     canal.close() // fechar sem Terminou = falha ou tempo esgotado
                 }
@@ -111,7 +116,7 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                         while (true) {
                             val (frase, fim) = proximaFrase(visivel, consumido) ?: break
                             consumido = fim
-                            val (ok, novo) = Verificador.verificarFrase(frase, fatos, periodo)
+                            val (ok, novo) = Verificador.verificarFrase(frase, fatos + citaveis(plano.anteriores, frase), periodo)
                             if (!ok) {
                                 interrompida = true
                                 break@leitura
@@ -154,7 +159,8 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                         // frase sem pontuação pode ter sido cortada no meio (o fato dela entra com a frase pronta).
                         val resto = semPensamento(bruto.toString())?.substring(consumido)?.trim()
                         if (!resto.isNullOrEmpty() && resto.last() in ".!?" && aprovadas.size < maxFrases(p.fatos) &&
-                            Verificador.verificarFrase(resto, p.fatos, periodo).first && emitidas.add(normalizada(resto))
+                            Verificador.verificarFrase(resto, p.fatos + citaveis(p.anteriores, resto), periodo).first &&
+                            emitidas.add(normalizada(resto))
                         ) {
                             aprovadas += resto
                             emit(EventoResposta.Frase(resto))
@@ -168,7 +174,10 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
     }
 
     /** Roda na coroutine filha: plano, fatos e o texto em pedaços. Erro (fora cancelamento) só fecha o canal. */
-    private suspend fun gerar(pergunta: String, historico: List<Pair<String, String>>, dados: DadosDaConversa, canal: Channel<Interno>) {
+    private suspend fun gerar(
+        pergunta: String, historico: List<Pair<String, String>>, memoria: List<Troca>, dados: DadosDaConversa,
+        canal: Channel<Interno>,
+    ) {
         try {
             val faturaId = idDaCategoriaFatura(dados.categorias)
             val despesas = dados.categorias.filter { it.tipo == TipoTransacao.DESPESA && it.id != faturaId }
@@ -187,7 +196,8 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
             // continuação e cola fatos da conversa anterior numa pergunta fora do escopo
             // depois de um "perguntar", a próxima mensagem é a resposta dele
             val respondendo = historico.lastOrNull()?.second?.contains(PLANO_DE_PERGUNTA) == true
-            val (json, lido) = planejar(if (respondendo || ehContinuacao(pergunta)) historico else emptyList())
+            val continua = respondendo || ehContinuacao(pergunta)
+            val (json, lido) = planejar(if (continua) historico else emptyList())
             val chamadas = lido ?: return
             // lista vazia porque todas as chamadas foram descartadas não é recusa: sistema atual
             if (chamadas.isEmpty() && JSONObject(json).getJSONArray("chamadas").length() > 0) return
@@ -195,13 +205,18 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                 canal.send(Interno.Plano(json, chamadas, emptyList()))
                 return
             }
-            val fatos = chamadas.distinct().map { executar(it, dados) }
-            canal.send(Interno.Plano(json, chamadas, fatos))
-            if (chamadas.isEmpty() || chamadas.any { it.ferramenta in FRASE_DO_APP }) return
+            val pedidos = chamadas.distinct()
+            val doApp = chamadas.any { it.ferramenta in FRASE_DO_APP }
+            val contexto = if (doApp) emptyList() else pedidos.flatMap { c -> c.consulta?.let { Consultas.contexto(it, dados) }.orEmpty() }
+            val fatos = pedidos.map { executar(it, dados) } + contexto.distinct()
+            val conversa = if (continua) memoria.takeLast(TROCAS_NA_ESCRITA) else emptyList()
+            canal.send(Interno.Plano(json, chamadas, fatos, conversa.flatMap { it.fatos }))
+            if (chamadas.isEmpty() || doApp) return
             // aoPedaco roda na thread do motor: trySend no canal sem limite nunca bloqueia
             // dois fatos sem itens com a mesma frase (ex.: dois meses sem dados) entram uma vez só no prompt
             val fatosDoPrompt = fatos.filterIndexed { n, f -> f.itens.isNotEmpty() || fatos.indexOfFirst { it.itens.isEmpty() && it.frase == f.frase } == n }
-            motor.gerar(contrato.promptResposta(pergunta, fatosDoPrompt), null, MAX_TOKENS_RESPOSTA, contrato.prefixoResposta) { canal.trySend(Interno.Pedaco(it)) }
+            val prompt = contrato.promptResposta(pergunta, fatosDoPrompt, conversa.map { it.pergunta to it.resposta })
+            motor.gerar(prompt, null, MAX_TOKENS_RESPOSTA, contrato.prefixoResposta) { canal.trySend(Interno.Pedaco(it)) }
             canal.send(Interno.Terminou)
         } catch (e: CancellationException) {
             throw e
@@ -244,10 +259,11 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
             "valor" to "Qual é o valor?",
             "assunto" to "Não entendi bem. Você quer saber dos gastos, dos ganhos, do orçamento ou como economizar?",
         )
-        private const val MAX_TOKENS_RESPOSTA = 256
+        private const val MAX_TOKENS_RESPOSTA = 384
+        private const val TROCAS_NA_ESCRITA = 2
 
-        /** "No máximo 4 frases curtas e 1 conselho se houver fato de economia" (sistema_resposta; igual ao gerar_respostas.py). */
-        private const val MAX_FRASES = 4
+        /** "No máximo 6 frases curtas e 1 conselho se houver fato de economia" (sistema_resposta; igual ao gerar_respostas.py). */
+        private const val MAX_FRASES = 6
 
         private val ABREVIACOES = setOf("sr", "sra", "dr", "dra", "prof", "aprox", "obs")
 
@@ -286,6 +302,13 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
 
         /** Para comparar frases repetidas: sem espaços nas pontas, em minúsculas e sem a pontuação final. */
         internal fun normalizada(frase: String) = frase.trim().lowercase().trimEnd('.', '!', '?', ' ')
+
+        /**
+         * Fatos de trocas passadas que a [frase] pode citar: só os do período que ela nomeia. Entram sem período, porque a
+         * frase de comparação ("em novembro R$ 910, acima dos R$ 800 de outubro") começa pelo período atual.
+         */
+        private fun citaveis(anteriores: List<Fato>, frase: String): List<Fato> =
+            anteriores.filter { it.periodo == null || it.periodo.lowercase() in frase.lowercase() }.map { it.copy(periodo = null) }
 
         private fun maxFrases(fatos: List<Fato>): Int =
             MAX_FRASES + if (fatos.any { it.ferramenta == Intencao.COMO_ECONOMIZAR && it.itens.isNotEmpty() }) 1 else 0

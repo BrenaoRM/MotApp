@@ -71,10 +71,14 @@ class ContratoLlm(json: String) {
         return texto.append(turno("user", usuario)).append("<|im_start|>assistant\n").toString()
     }
 
-    fun promptResposta(pergunta: String, fatos: List<Fato>): String {
+    /** [conversa] = (pergunta, resposta mostrada) das trocas anteriores; só as 2 últimas entram, cortadas. */
+    fun promptResposta(pergunta: String, fatos: List<Fato>, conversa: List<Pair<String, String>> = emptyList()): String {
         val linhas = fatos.withIndex().joinToString("") { (i, f) -> "${i + 1}. ${f.frase}\n" }
         val usuario = "Pergunta: $pergunta\nFatos:\n" + linhas.trimEnd('\n')
-        return prefixoResposta + turno("user", usuario) + "<|im_start|>assistant\n"
+        val antes = conversa.takeLast(2).joinToString("") { (p, r) ->
+            turno("user", "Pergunta: $p") + turno("assistant", r.take(MAX_RESPOSTA_NA_CONVERSA))
+        }
+        return prefixoResposta + antes + turno("user", usuario) + "<|im_start|>assistant\n"
     }
 
     fun gramaticaPlano(mesAtual: YearMonth, categorias: List<String>, cartoes: List<String> = emptyList()): String {
@@ -216,6 +220,7 @@ class ContratoLlm(json: String) {
     companion object {
         private const val MAX_CHAMADAS = 4
         private const val MESES_NA_GRAMATICA = 24
+        private const val MAX_RESPOSTA_NA_CONVERSA = 300
         private const val ANOS_NA_GRAMATICA = 3
         private const val REGRA_DIA = "dia ::= \"3\" [0-1] | [1-2] [0-9] | [1-9]"
         private val ANO = Regex("\\d{4}")

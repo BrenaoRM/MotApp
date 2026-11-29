@@ -9,6 +9,7 @@ import com.example.financacelular.ia.llm.ItemDoFato
 import com.example.financacelular.ia.llm.TipoValor
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 import kotlin.math.abs
 
@@ -39,6 +40,7 @@ data class Consulta(
 object Consultas {
     private const val MAX_GRUPOS = 5
     private const val MAX_NOME = 40
+    private const val MESES_DA_MEDIA = 3L
     private val NOS_DIAS = mapOf(
         DayOfWeek.MONDAY to "às segundas", DayOfWeek.TUESDAY to "às terças", DayOfWeek.WEDNESDAY to "às quartas",
         DayOfWeek.THURSDAY to "às quintas", DayOfWeek.FRIDAY to "às sextas", DayOfWeek.SATURDAY to "aos sábados",
@@ -231,6 +233,40 @@ object Consultas {
                 fato("${intervalo.abertura} seu $qual$filtro foi ${formatarReaisInteiros(t.valorCentavos)}: $nome, no $quando.")
             }
         }
+    }
+
+    /**
+     * Números que enriquecem a resposta de um total do mês: a média dos meses anteriores e, acima dela, quanto um corte
+     * economizaria. Vazio para qualquer outro recorte.
+     */
+    fun contexto(c: Consulta, dados: DadosDaConversa): List<Fato> {
+        val simples = Consulta(periodo = c.periodo, categoriaId = c.categoriaId)
+        if (c != simples) return emptyList()
+        val intervalo = resolverPeriodo(c.periodo, dados.mesAtual, dados.hoje) ?: return emptyList()
+        val mes = intervalo.meses.singleOrNull()?.takeUnless { intervalo.porDia } ?: return emptyList()
+        val base = RespondedorDePerguntas.Base(dados.transacoes, dados.categorias, dados.hoje)
+        fun gastos(m: YearMonth) = base.noIntervalo(TipoTransacao.DESPESA, Intervalo(m.atDay(1), m.atEndOfMonth(), false, ""))
+        val anteriores = (1..MESES_DA_MEDIA).map { gastos(mes.minusMonths(it)) }.filter { it.isNotEmpty() }
+        if (anteriores.isEmpty()) return emptyList()
+        fun daCategoria(l: List<Transacao>) = l.filter { c.categoriaId == null || it.categoriaId == c.categoriaId }
+        val media = daCategoria(anteriores.flatten()).sumOf { it.valorCentavos } / anteriores.size
+        val atual = daCategoria(gastos(mes)).sumOf { it.valorCentavos }
+        if (media <= 0 || atual <= 0) return emptyList()
+        val nome = c.categoriaId?.takeIf { it in base.nomes }?.let { base.nome(it) }
+        val em = nome?.let { " em $it" }.orEmpty()
+        val meses = anteriores.size
+        val nosMeses = if (meses == 1) "no mês anterior" else "nos $meses meses anteriores"
+        val comparacao = Fato(
+            Intencao.CONSULTAR, null, "Para comparar, a média$em $nosMeses foi de ${formatarReaisInteiros(media)}.",
+            listOfNotNull(reais(nome, media), numero(null, meses.toLong()).takeIf { meses > 1 }),
+        )
+        if (nome == null || atual * 10 <= media * 11) return listOf(comparacao)
+        val corte = atual / 10
+        val conselho = Fato(
+            Intencao.CONSULTAR, null, "Cortar 10% do que foi gasto em $nome economizaria ${formatarReaisInteiros(corte)}.",
+            listOf(ItemDoFato(nome, TipoValor.PORCENTO, "10"), reais(nome, corte)),
+        )
+        return listOf(comparacao, conselho)
     }
 
     /** Só total, quantidade e média comparam; "maior" e "menor" comparam o total. */

@@ -247,8 +247,13 @@ Java_com_example_financacelular_ia_llm_MotorLlm_nativeGerar(
             return nullptr;
         }
         llama_sampler_chain_add(amostrador, sg);
+        llama_sampler_chain_add(amostrador, llama_sampler_init_greedy());
+    } else {
+        // a escrita varia de uma vez para outra; os números continuam conferidos pelo app
+        llama_sampler_chain_add(amostrador, llama_sampler_init_top_p(0.9f, 1));
+        llama_sampler_chain_add(amostrador, llama_sampler_init_temp(0.6f));
+        llama_sampler_chain_add(amostrador, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     }
-    llama_sampler_chain_add(amostrador, llama_sampler_init_greedy());
 
     llama_batch_ext *lote = llama_batch_ext_init(m->ctx);
     std::string texto;      // tudo o que foi gerado

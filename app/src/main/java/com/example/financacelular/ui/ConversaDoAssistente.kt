@@ -109,7 +109,7 @@ class ConversaDoAssistente(
             val assistente = llm()
             val d = dados()
             if (assistente != null && d != null) {
-                assistente.responder(pergunta, historico.toList(), d, aoCalcular).flowOn(contexto).collect { evento ->
+                assistente.responder(pergunta, historico.toList(), d, aoCalcular, memoria.toList()).flowOn(contexto).collect { evento ->
                     when (evento) {
                         is EventoResposta.Frase -> {
                             colocar(evento.texto, anexar = mostrou)
