@@ -27,6 +27,17 @@ class RegrasDeNaturezaKotlinTest {
             RegrasDeNatureza.identificar("Pix enviado - Resgate Comercio Ltda", -100).natureza,
         )
 
+    @Test fun palavraNoMeioDoTextoNaoViraInvestimento() {
+        assertEquals(
+            NaturezaContabil.NAO_IDENTIFICADA,
+            RegrasDeNatureza.identificar("Pagamento - Resgate Bar", -100).natureza,
+        )
+        assertEquals(
+            NaturezaContabil.NAO_IDENTIFICADA,
+            RegrasDeNatureza.identificar("Recarga - Aplicação Celular Ltda", -2500).natureza,
+        )
+    }
+
     @Test fun aplicacaoComSinalTrocadoFicaInconsistente() =
         assertTrue(RegrasDeNatureza.identificar("Aplicação - Cdb", 12000).sinalInconsistente)
 }

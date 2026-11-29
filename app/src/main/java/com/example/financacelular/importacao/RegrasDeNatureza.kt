@@ -43,11 +43,12 @@ object RegrasDeNatureza {
 
     /**
      * Sem equivalente no Python; só roda se nenhuma regra portada casar, então o golden não muda.
-     * Cobre aplicação/resgate sem "RDB" (ex.: CDB do Banco Inter).
+     * Cobre aplicação/resgate sem "RDB" (ex.: CDB do Banco Inter). Só no início do texto: a palavra no meio
+     * (ex.: nome de loja) não pode travar a linha como investimento.
      */
     private val REGRAS_SO_KOTLIN = listOf(
-        Regra(r("\\baplica[cç][aã]o\\b"), NaturezaContabil.INVESTIMENTO_APLICACAO, Tratamento.INVESTIMENTO, false),
-        Regra(r("\\bresgate\\b"), NaturezaContabil.INVESTIMENTO_RESGATE, Tratamento.INVESTIMENTO, true),
+        Regra(r("^aplica[cç][aã]o\\b"), NaturezaContabil.INVESTIMENTO_APLICACAO, Tratamento.INVESTIMENTO, false),
+        Regra(r("^resgate\\b"), NaturezaContabil.INVESTIMENTO_RESGATE, Tratamento.INVESTIMENTO, true),
     )
 
     private val ESPACOS = ClassesPython.regex("\\s+")
