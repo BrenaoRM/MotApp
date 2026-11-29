@@ -18,10 +18,17 @@ object Verificador {
     private val VALOR_SOBRANDO = Regex("""r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?) +(sobr|falt)ando\b""")
     // "acima da média de R$ 700", "mais alto que o valor de R$ 910": o valor depois é o comparado
     private val COMPARA = Regex(
-        """\b(?:(acima d|maior (?:do )?que|mais alto (?:do )?que|superior ao?)|""" +
+        """\b(?:(acima d|maior (?:do )?que|mais alto (?:do )?que|superior ao?|""" +
+            """supera(?:ndo|m)?\b|superou\b|ultrapass(?:a|ando|ou|am)\b)|""" +
             """(abaixo d|menor (?:do )?que|mais baixo (?:do )?que|inferior ao?))""" +
             """[^0-9.!?;:]{0,40}?r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)""",
     )
+    // "…de R$ 700 e até o valor de R$ 910": o segundo valor herda a comparação anterior
+    private val CADEIA = Regex(
+        """,? e (?:ate|inclusive|mesmo) (?:mesmo )?d?[oa]s? (?:(?:valor|total) (?:de )?)?r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)""",
+    )
+    // "superando a média em R$ 80": o valor é a diferença, não o comparado
+    private val E_DIFERENCA = Regex("""\bem (?:cerca de )?$""")
     private val REAIS = Regex("""r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)""")
     private val TERMINA_EM_VALOR = Regex("""r\$ ?[0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)? *$""")
     /** Tempo que só vale se algum fato falar dele. */
@@ -55,9 +62,11 @@ object Verificador {
             val valores = REAIS.findAll(antes).map { canonico(it.groupValues[1]).toBigDecimal() }.toList()
             // "R$ 210 acima da média": o valor colado é a diferença, não o comparado
             if (valores.isEmpty() || TERMINA_EM_VALOR.containsMatchIn(antes)) return@any false
-            val outro = canonico(m.groupValues[3]).toBigDecimal()
+            val cifrao = texto.lastIndexOf("r$", m.groups[3]!!.range.first)
+            if (E_DIFERENCA.containsMatchIn(texto.substring(m.range.first, cifrao))) return@any false
             val acima = m.groups[1] != null
-            valores.none { if (acima) it > outro else it < outro }
+            val outros = listOfNotNull(m.groupValues[3], CADEIA.matchAt(texto, m.range.last + 1)?.groupValues?.get(1))
+            outros.map { canonico(it).toBigDecimal() }.any { outro -> valores.none { if (acima) it > outro else it < outro } }
         }
     }
 
@@ -111,10 +120,8 @@ object Verificador {
         var melhor = anterior
         var posicao = -1
         for (p in fatos.mapNotNull { it.periodo }.distinct()) {
-            val i = posicao(normalizar(p), texto)
-            if (i >= 0 && (posicao < 0 || i < posicao ||
-                    (i == posicao && normalizar(p).length > normalizar(melhor!!).length))
-            ) {
+            val i = formas(normalizar(p)).map { posicao(it, texto) }.filter { it >= 0 }.minOrNull() ?: continue
+            if (posicao < 0 || i < posicao || (i == posicao && normalizar(p).length > normalizar(melhor!!).length)) {
                 melhor = p
                 posicao = i
             }
@@ -122,12 +129,19 @@ object Verificador {
         return melhor
     }
 
+    /** Um intervalo "A a B" também vale dito "A até B" ou "entre A e B". */
+    private fun formas(periodo: String): List<String> {
+        if (" a " !in periodo) return listOf(periodo)
+        fun com(meio: String) = periodo.replaceFirst(" a ", meio)
+        return listOf(periodo, com(" ate "), com(" ate o dia "), com(" ao dia "), "entre " + com(" e "), "entre " + com(" e o dia "))
+    }
+
     /**
      * Regra 2: apaga da frase os períodos ("outubro de 2025") e os rótulos com letra ("Carro 2") que têm dígito.
      * Rótulo só de dígitos ("99") não é apagado: os números dele são conferidos como qualquer outro.
      */
     private fun mascarar(texto: String, fatos: List<Fato>): String {
-        val rotulos = fatos.mapNotNull { it.periodo }.map { normalizar(it) }.toSet() +
+        val rotulos = fatos.mapNotNull { it.periodo }.flatMap { formas(normalizar(it)) }.toSet() +
             fatos.flatMap { f -> f.itens.mapNotNull { it.rotulo } }.map { normalizar(it) }.filter { r -> r.any { it.isLetter() } }
         var saida = texto
         for (r in rotulos.filter { r -> r.any { it.isDigit() } }.sortedWith(compareBy({ -it.length }, { it }))) {

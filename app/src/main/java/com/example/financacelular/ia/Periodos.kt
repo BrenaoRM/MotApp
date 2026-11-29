@@ -16,14 +16,13 @@ data class Intervalo(val inicio: LocalDate, val fim: LocalDate, val porDia: Bool
             rotulo == "hoje" || rotulo == "ontem" || rotulo == "esta semana" -> rotulo.replaceFirstChar { it.uppercase() }
             rotulo == "semana passada" -> "Na $rotulo"
             rotulo.startsWith("últimos") -> "Nos $rotulo"
+            " a " in rotulo -> "De $rotulo"
             porDia && UM_DIA.containsMatchIn(rotulo) -> "No dia $rotulo"
-            porDia && VARIOS_DIAS.containsMatchIn(rotulo) -> "De $rotulo"
             else -> "Em $rotulo"
         }
 
     private companion object {
         val UM_DIA = Regex("^\\d{1,2} de ")
-        val VARIOS_DIAS = Regex("^\\d{1,2} a ")
     }
 }
 
@@ -38,6 +37,26 @@ fun Intervalo.recortarDias(dia: Int?, ateDia: Int?, hoje: LocalDate): Intervalo 
     val ate = (ateDia ?: de).coerceIn(de, mes.lengthOfMonth())
     val nome = Perguntas.NOMES_DOS_MESES[mes.monthValue - 1] + if (mes.year == hoje.year) "" else " de ${mes.year}"
     return Intervalo(mes.atDay(de), mes.atDay(ate), true, if (de == ate) "$de de $nome" else "$de a $ate de $nome")
+}
+
+/**
+ * Do mês do intervalo, a partir de [dia], até o mês [ateMes], até [ateDia]. Sem nenhum dia, os meses inteiros, por
+ * competência; com algum, pela data da compra (a ponta sem dia vai ao começo ou ao fim do mês). Pontas trocadas são
+ * ordenadas. Sem [ateMes], ou com o mesmo mês nas duas pontas, vale como [recortarDias].
+ */
+fun Intervalo.recortar(dia: Int?, ateMes: YearMonth?, ateDia: Int?, hoje: LocalDate): Intervalo {
+    if (ateMes == null || porDia || meses.size != 1) return recortarDias(dia, ateDia, hoje)
+    val primeiro = meses.single()
+    if (primeiro == ateMes) return recortarDias(dia ?: ateDia?.let { 1 }, ateDia, hoje)
+    val (de, ate) = listOf(primeiro to dia, ateMes to ateDia).sortedBy { it.first }
+    fun nome(m: YearMonth) = Perguntas.NOMES_DOS_MESES[m.monthValue - 1] + if (m.year == hoje.year) "" else " de ${m.year}"
+    if (dia == null && ateDia == null) {
+        return Intervalo(de.first.atDay(1), ate.first.atEndOfMonth(), false, "${nome(de.first)} a ${nome(ate.first)}")
+    }
+    val inicio = de.first.atDay((de.second ?: 1).coerceIn(1, de.first.lengthOfMonth()))
+    val fim = ate.first.atDay((ate.second ?: 31).coerceIn(1, ate.first.lengthOfMonth()))
+    val rotulo = "${inicio.dayOfMonth} de ${nome(de.first)} a ${fim.dayOfMonth} de ${nome(ate.first)}"
+    return Intervalo(inicio, fim, true, rotulo)
 }
 
 /** Códigos do contrato 2. Dias contam a partir de [hoje]; meses, a partir de [mesAtual] (o mês aberto no app). */

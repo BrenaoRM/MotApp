@@ -1,6 +1,6 @@
 root ::= "{\"chamadas\":[" (chamada ("," chamada){0,3})? "]}"
 chamada ::= c-consultar | c-explicar-mudanca | c-posso-gastar | c-projecao-mes | c-resumo-do-mes | c-orcamento-restante | c-assinaturas | c-poupanca | c-atipicos | c-como-economizar | c-fatura | c-parcelas | c-divergencias | c-metas | c-investimentos | c-agenda | c-perguntar
-c-consultar ::= "{\"f\":\"consultar\"" (",\"tipo\":" tipo)? (",\"periodo\":" periodo)? (",\"dia\":" dia)? (",\"ate_dia\":" dia)? (",\"dia_semana\":" dia-semana)? (",\"categoria\":" categoria)? (",\"texto\":" texto)? (",\"pagamento\":" pagamento)? (",\"cartao\":" cartao)? (",\"acima\":" valor)? (",\"abaixo\":" valor)? (",\"agrupar\":" agrupar)? (",\"medida\":" medida)? (",\"comparar_com\":" periodo)? "}"
+c-consultar ::= "{\"f\":\"consultar\"" (",\"tipo\":" tipo)? (",\"periodo\":" periodo)? (",\"dia\":" dia)? (",\"ate_mes\":" mes)? (",\"ate_dia\":" dia)? (",\"dia_semana\":" dia-semana)? (",\"categoria\":" categoria)? (",\"texto\":" texto)? (",\"pagamento\":" pagamento)? (",\"cartao\":" cartao)? (",\"acima\":" valor)? (",\"abaixo\":" valor)? (",\"agrupar\":" agrupar)? (",\"medida\":" medida)? (",\"comparar_com\":" periodo)? "}"
 c-explicar-mudanca ::= "{\"f\":\"explicar_mudanca\"" (",\"mes\":" mes)? (",\"categoria\":" categoria)? "}"
 c-posso-gastar ::= "{\"f\":\"posso_gastar\"" ",\"valor\":" valor (",\"categoria\":" categoria)? "}"
 c-projecao-mes ::= "{\"f\":\"projecao_mes\"" "}"

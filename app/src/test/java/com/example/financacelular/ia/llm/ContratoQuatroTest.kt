@@ -49,6 +49,18 @@ class ContratoQuatroTest {
         assertNull(ler("""{"f":"consultar","ate_dia":10}""").single().consulta!!.ateDia)
     }
 
+    @Test fun consultaDeUmMesAOutro() {
+        val c = ler("""{"f":"consultar","periodo":"2026-10","dia":4,"ate_mes":"atual","ate_dia":6}""").single().consulta!!
+        assertEquals(mes, c.ateMes)
+        assertEquals(listOf(4, 6), listOf(c.dia, c.ateDia))
+        val semInicio = ler("""{"f":"consultar","periodo":"2026-08","ate_mes":"2026-10","ate_dia":6}""").single().consulta!!
+        assertEquals(6, semInicio.ateDia)
+        // sem um mês de partida, o fim não vale
+        assertNull(ler("""{"f":"consultar","periodo":"ano","ate_mes":"2026-10"}""").single().consulta!!.ateMes)
+        assertTrue(ler("""{"f":"consultar","ate_mes":"ontem"}""").isEmpty())
+        assertTrue("ate_mes" in contrato.gramaticaPlano(mes, listOf("Lazer")))
+    }
+
     @Test fun ferramentasNovasSaoLidas() {
         val fatura = ler("""{"f":"fatura","mes":"proximo","cartao":"Nubank"}""").single()
         assertEquals(YearMonth.of(2026, 12), fatura.mes)

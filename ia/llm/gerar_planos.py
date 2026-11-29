@@ -467,8 +467,15 @@ MOLDES.update({
 })
 PESOS_CONSULTAR.update({
     "no_dia": 6, "entre_dias": 5, "no_dia_semana": 5, "na_forma": 8, "no_cartao": 7, "acima_de": 5, "abaixo_de": 3,
-    "num_ano": 3, "lancamento": 6, "dia_semana": 7,
+    "num_ano": 3, "lancamento": 6, "dia_semana": 7, "intervalo": 14,
 })
+MOLDES.update({
+    "entre_meses": ["quanto gastei {iv}", "gastos {iv}", "soma o que saiu {iv}", "me mostra quanto foi {iv}",
+                    "qual o total {iv}", "o que eu gastei {iv}", "{iv} gastei quanto", "quanto saiu {iv}"],
+    "entre_meses_cat": ["quanto gastei em {c} {iv}", "gastos com {c} {iv}", "{c} {iv}, quanto deu", "total de {c} {iv}",
+                        "{iv} quanto foi em {c}"],
+})
+MOLDES["entre_datas"], MOLDES["entre_datas_cat"] = MOLDES["entre_meses"], MOLDES["entre_meses_cat"]
 PESOS.update({"consultar": 75, "fatura": 7, "parcelas": 4, "divergencias": 7, "metas": 4, "investimentos": 4, "agenda": 4})
 
 RESPOSTAS_DE_CATEGORIA = ["{c}", "de {c}", "é {c}", "a de {c}", "falo de {c}", "estou falando de {c}", "{c} mesmo", "na {c}"]
@@ -606,7 +613,16 @@ def _ler_chamada(c, ferramentas, mes_atual, categorias, cartoes=()):
         if v is not None and (not str(v).isdigit() or not 1 <= int(v) <= 31):
             return None
         saida[campo] = None if v is None else int(v)
-    if saida["dia"] is None:
+    ate, quando = campos.get("ate_mes"), campos.get("periodo", "atual")
+    if ate is not None:
+        ate = _mes_valido(ate, mes_atual)
+        if ate is None:
+            return None
+        # o fim em outro mês só vale quando o período de partida é um mês
+        if quando == "proximo" or _mes_valido(quando, mes_atual) is None:
+            ate = None
+    saida["ate_mes"] = ate
+    if saida["dia"] is None and ate is None:
         saida["ate_dia"] = None
     for campo in ("dia_semana", "pagamento"):
         saida[campo] = campos.get(campo)
@@ -648,6 +664,7 @@ def aceita_pela_gramatica(texto, mes_atual, categorias, cartoes=()):
         "agrupar": set(c2["valores"]["agrupar"]), "medida": set(c2["valores"]["medida"]), "falta": set(c2["valores"]["falta"]),
         "pagamento": set(c2["valores"]["pagamento"]), "dia_semana": set(c2["valores"]["dia_semana"]),
         "cartao": set(cartoes), "dia": set(range(1, 32)), "ate_dia": set(range(1, 32)),
+        "ate_mes": meses | {"atual", "anterior"},
     }
     permitidos["comparar_com"] = permitidos["periodo"]
     for c in chamadas:
@@ -709,6 +726,34 @@ def _frase_do_periodo(periodo, rnd):
     return rnd.choice(["em %s" % nome, "em %s de %d" % (nome, ano), "em %s" % nome])
 
 
+def _frase_do_intervalo(c, rnd):
+    """ "de 4 de outubro até 6 de novembro", "entre agosto e outubro", "desde setembro"."""
+    d, d2, ate = c.get("dia"), c.get("ate_dia"), c["ate_mes"]
+    ano, numero = _mes_para_tupla(c["periodo"])
+    com_ano = rnd.random() < 0.15
+    a = _MESES_ACENTO[numero - 1] + (" de %d" % ano if com_ano else "")
+    inicio = a if d is None else "%d de %s" % (d, a)
+    if ate == "atual":
+        if d2 is not None:
+            return rnd.choice(["de %s até o dia %d deste mês", "desde %s até o dia %d desse mês",
+                               "entre %s e o dia %d deste mês"]) % (inicio, d2)
+        formas = ["de %s até agora", "de %s até hoje", "desde %s", "de %s pra cá"]
+        if d is not None:
+            formas = ["desde o dia %s", "de %s até hoje", "do dia %s até agora", "desde %s", "do dia %s pra cá"]
+        return rnd.choice(formas) % inicio
+    ano2, numero2 = _mes_para_tupla(ate)
+    b = _MESES_ACENTO[numero2 - 1] + (" de %d" % ano2 if com_ano else "")
+    fim = b if d2 is None else "%d de %s" % (d2, b)
+    if d is not None and d2 is not None:
+        formas = ["de %s até %s" % (inicio, fim), "de %s a %s" % (inicio, fim), "entre %s e %s" % (inicio, fim),
+                  "do dia %s ao dia %s" % (inicio, fim), "do dia %s até %s" % (inicio, fim)]
+        if not com_ano:
+            curto = "%d/%d" % (d, numero), "%d/%d" % (d2, numero2)
+            formas += ["de %s a %s" % curto, "de %s até %s" % curto, "entre %s e %s" % curto]
+        return rnd.choice(formas)
+    return rnd.choice(["de %s até %s", "de %s a %s", "entre %s e %s", "desde %s até %s"]) % (inicio, fim)
+
+
 def _sortear(rnd, pesos):
     return rnd.choices(list(pesos), list(pesos.values()))[0]
 
@@ -734,6 +779,9 @@ def variante(c):
             prefixo = "fatura_proxima" if c.get("mes") == "proximo" else "fatura"
             return prefixo + "_cartao" if "cartao" in c else prefixo
         return f + "_cat" if "categoria" in c and f + "_cat" in MOLDES else f
+    if "ate_mes" in c:
+        nome = "entre_datas" if "dia" in c or "ate_dia" in c else "entre_meses"
+        return nome + "_cat" if "categoria" in c else nome
     for campo, nome in (("ate_dia", "entre_dias"), ("dia", "no_dia"), ("dia_semana", "no_dia_semana"),
                         ("pagamento", "na_forma"), ("cartao", "no_cartao"), ("acima", "acima_de"), ("abaixo", "abaixo_de")):
         if campo in c:
@@ -760,6 +808,21 @@ def _campos_de_consultar(rnd, mes_atual, categorias, cartoes=()):
     v = _sortear(rnd, PESOS_CONSULTAR if cartoes else {k: p for k, p in PESOS_CONSULTAR.items() if k != "no_cartao"})
     c = {"f": "consultar"}
     periodo = _sortear_periodo(rnd, mes_atual)
+    if v == "intervalo":
+        # começa até 11 meses atrás: dentro de um ano o nome do mês basta
+        inicio = rnd.randint(1, 11)
+        fim = rnd.randint(0, inicio - 1)
+        periodo = _mes_somar(mes_atual, -inicio)
+        c["ate_mes"] = "atual" if fim == 0 else _mes_somar(mes_atual, -fim)
+        r = rnd.random()
+        if r < 0.45:
+            c["dia"], c["ate_dia"] = rnd.randint(1, 28), rnd.randint(1, 28)
+        elif r < 0.55:
+            c["dia"] = rnd.randint(1, 28)
+        elif r < 0.65:
+            c["ate_dia"] = rnd.randint(1, 28)
+        if rnd.random() < 0.3:
+            c["categoria"] = rnd.choice(categorias)
     if v.endswith("_cat") or v == "cat":
         c["categoria"] = rnd.choice(categorias)
     if v in ("no_dia", "entre_dias"):
@@ -847,6 +910,8 @@ def texto_da_chamada(c, rnd, categorias_literais=False):
     forma = rnd.choice(MOLDES[v])
     periodo = c.get("periodo", c.get("mes", "atual"))
     texto = forma.replace("{m}", _frase_do_periodo(periodo, rnd))
+    if "{iv}" in texto:
+        texto = texto.replace("{iv}", _frase_do_intervalo(c, rnd))
     if "{c}" in texto:
         nome = c["categoria"]
         texto = texto.replace("{c}", nome if categorias_literais else _escrever_categoria(nome, rnd))
@@ -869,6 +934,7 @@ def texto_da_chamada(c, rnd, categorias_literais=False):
         texto = texto.replace("{x2}", um).replace("{x}", em)
     # comparação e análise sem {m} no molde: o período entra no fim ({a} e fatura do mês que vem já o dizem)
     if "{m}" not in forma and ("periodo" in c or "mes" in c) and "comparar_com" not in c and "{a}" not in forma \
+            and "{iv}" not in forma \
             and c.get("mes") != "proximo":
         texto += " " + _frase_do_periodo(periodo, rnd)
     return re.sub(r"\s+", " ", texto).strip()
@@ -1172,6 +1238,10 @@ def parafrasear(ex, seed):
         return None
     for campo in ("dia", "ate_dia", "acima", "abaixo"):
         if campo in c and not re.search(r"\b%d\b" % c[campo], norm):
+            return None
+    if "ate_mes" in c:
+        pontas = [c["periodo"]] + ([] if c["ate_mes"] == "atual" else [c["ate_mes"]])
+        if any(normalizar(_MESES_ACENTO[int(m[5:]) - 1]) not in norm for m in pontas):
             return None
     if "cartao" in c and normalizar(c["cartao"]) not in norm:
         return None

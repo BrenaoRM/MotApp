@@ -14,9 +14,14 @@ _SOBRA_OU_FALTA = re.compile(r"\b(sobr|falt)[a-z]*[^0-9.!?;:]{0,25}?r\$ ?([0-9]+
 # "R$ 150 sobrando", "R$ 150 faltando": o verbo depois do valor
 _VALOR_SOBRANDO = re.compile(r"r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?) +(sobr|falt)ando\b")
 # "acima da média de R$ 700", "mais alto que o valor de R$ 910": o valor depois é o comparado
-_COMPARA = re.compile(r"\b(?:(acima d|maior (?:do )?que|mais alto (?:do )?que|superior ao?)|"
+_COMPARA = re.compile(r"\b(?:(acima d|maior (?:do )?que|mais alto (?:do )?que|superior ao?|"
+                      r"supera(?:ndo|m)?\b|superou\b|ultrapass(?:a|ando|ou|am)\b)|"
                       r"(abaixo d|menor (?:do )?que|mais baixo (?:do )?que|inferior ao?))"
                       r"[^0-9.!?;:]{0,40}?r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)")
+# "…de R$ 700 e até o valor de R$ 910": o segundo valor herda a comparação anterior
+_CADEIA = re.compile(r",? e (?:ate|inclusive|mesmo) (?:mesmo )?d?[oa]s? (?:(?:valor|total) (?:de )?)?r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)")
+# "superando a média em R$ 80": o valor é a diferença, não o comparado
+_E_DIFERENCA = re.compile(r"\bem (?:cerca de )?$")
 _REAIS = re.compile(r"r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)")
 _TERMINA_EM_VALOR = re.compile(r"r\$ ?[0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)? *$")
 # tempo que só vale se algum fato falar dele
@@ -57,9 +62,13 @@ def _comparacao_errada(frase):
         # "R$ 210 acima da média": o valor colado é a diferença, não o comparado
         if not valores or _TERMINA_EM_VALOR.search(antes):
             continue
-        outro = float(_canonico(m.group(3)))
-        if not any(v > outro if m.group(1) else v < outro for v in valores):
-            return True
+        if _E_DIFERENCA.search(texto[m.start():texto.rfind("r$", 0, m.start(3))]):
+            continue
+        cadeia = _CADEIA.match(texto, m.end())
+        for dito in [m.group(3)] + ([cadeia.group(1)] if cadeia else []):
+            outro = float(_canonico(dito))
+            if not any(v > outro if m.group(1) else v < outro for v in valores):
+                return True
     return False
 
 
@@ -109,11 +118,22 @@ def _periodo(texto, fatos, anterior):
     """Regra 1: o primeiro período dos fatos citado na frase; empate na posição fica com o mais longo."""
     melhor, posicao = anterior, -1
     for p in dict.fromkeys(f["periodo"] for f in fatos if f["periodo"] is not None):
-        i = _posicao(_normalizar(p), texto)
+        i = min((j for j in (_posicao(x, texto) for x in _formas(_normalizar(p))) if j >= 0), default=-1)
         if i >= 0 and (posicao < 0 or i < posicao
                        or (i == posicao and len(_normalizar(p)) > len(_normalizar(melhor)))):
             melhor, posicao = p, i
     return melhor
+
+
+def _formas(periodo):
+    """Um intervalo "A a B" também vale dito "A até B" ou "entre A e B"."""
+    if " a " not in periodo:
+        return [periodo]
+
+    def com(meio):
+        return periodo.replace(" a ", meio, 1)
+
+    return [periodo, com(" ate "), com(" ate o dia "), com(" ao dia "), "entre " + com(" e "), "entre " + com(" e o dia ")]
 
 
 def _mascarar(texto, fatos):
@@ -121,7 +141,7 @@ def _mascarar(texto, fatos):
 
     Rótulo só de dígitos ("99") não é apagado: os números dele são conferidos como qualquer outro.
     """
-    rotulos = {_normalizar(f["periodo"]) for f in fatos if f["periodo"] is not None}
+    rotulos = {x for f in fatos if f["periodo"] is not None for x in _formas(_normalizar(f["periodo"]))}
     rotulos |= {r for r in (_normalizar(i["rotulo"]) for f in fatos for i in f["itens"] if i["rotulo"] is not None)
                 if any(c.isalpha() for c in r)}
     for r in sorted((r for r in rotulos if any(c.isdigit() for c in r)), key=lambda r: (-len(r), r)):

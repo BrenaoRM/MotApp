@@ -1,5 +1,7 @@
 import difflib
 import json
+import random
+import re
 from pathlib import Path
 
 import pytest
@@ -149,7 +151,8 @@ def test_sem_conector_repetido_nas_perguntas(planos):
     for q in _perguntas(pasta, ("plano_treino.jsonl", "plano_valid.jsonl")):
         palavras = q.split()
         for k in range(len(palavras) - 1):
-            assert palavras[k] != palavras[k + 1], q
+            # "4/4" vira "4 4" na normalização: é uma data, não palavra repetida
+            assert palavras[k] != palavras[k + 1] or palavras[k].isdigit(), q
         for k in range(len(palavras) - 3):
             assert palavras[k:k + 2] != palavras[k + 2:k + 4], q
     assert gp.limpar("Quero saber quero saber quanto, e agora agora") == "Quero saber quanto, e agora"
@@ -312,6 +315,27 @@ def test_recortes_do_contrato_4_aparecem_e_a_pergunta_os_diz():
             if "dia" in c and not e["historico"]:
                 assert str(c["dia"]) in texto, e
     assert all(vistos[k] >= 150 for k in ("dia", "ate_dia", "dia_semana", "pagamento", "cartao", "acima", "abaixo")), vistos
+
+
+def test_periodo_entre_meses_diz_as_duas_pontas():
+    rnd = random.Random(3)
+    dias = {"f": "consultar", "periodo": "2026-10", "dia": 4, "ate_mes": "2026-11", "ate_dia": 6}
+    meses = {"f": "consultar", "periodo": "2025-12", "ate_mes": "2026-02"}
+    for _ in range(60):
+        cru = gp.texto_da_chamada(dias, rnd)
+        t = gp.normalizar(cru)
+        assert re.search(r"\b4\b", t) and re.search(r"\b6\b", t), t
+        assert ("outubro" in t and "novembro" in t) or ("4/10" in cru and "6/11" in cru), cru
+        t = gp.normalizar(gp.texto_da_chamada(meses, rnd))
+        assert "dezembro" in t and "fevereiro" in t, t
+
+
+def test_periodos_entre_meses_aparecem_no_treino():
+    cs = [c for e in _exemplos() for c in e["chamadas"] if "ate_mes" in c]
+    assert len(cs) >= 300
+    assert sum("dia" in c and "ate_dia" in c for c in cs) >= 100
+    assert sum("dia" not in c and "ate_dia" not in c for c in cs) >= 80
+    assert any(c["ate_mes"] == "atual" for c in cs)
 
 
 def test_resposta_leva_o_contexto_do_fato_e_a_conversa():

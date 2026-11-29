@@ -215,8 +215,17 @@ class ExportarFatosParaTreino {
     /** Os recortes do contrato 4, com as chaves na ordem do contrato. */
     private fun recorte(rnd: Random, categorias: List<String>, cartoes: List<String>): JSONObject {
         val c = chamada("consultar")
-        val v = rnd.nextInt(8)
-        if (v < 2) {
+        val v = rnd.nextInt(10)
+        if (v >= 8) {
+            // entre meses: 8 inteiros, 9 de um dia a outro
+            val atual = YearMonth.of(2026, 11)
+            val inicio = rnd.nextInt(1, 6)
+            c.put("periodo", atual.minusMonths(inicio.toLong()).toString())
+            if (v == 9) c.put("dia", rnd.nextInt(1, 28))
+            val fim = rnd.nextInt(0, inicio)
+            c.put("ate_mes", if (fim == 0) "atual" else atual.minusMonths(fim.toLong()).toString())
+            if (v == 9) c.put("ate_dia", rnd.nextInt(1, 28))
+        } else if (v < 2) {
             if (rnd.nextBoolean()) c.put("periodo", "anterior")
             val dia = rnd.nextInt(1, 20)
             c.put("dia", dia)

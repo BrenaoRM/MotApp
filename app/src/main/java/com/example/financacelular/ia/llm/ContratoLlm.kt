@@ -183,6 +183,9 @@ class ContratoLlm(json: String) {
         val pagamento = campo("pagamento")?.let { FORMAS[it] ?: return null }
         val acima = campo("acima")?.let { emCentavos(it) ?: return null }
         val abaixo = campo("abaixo")?.let { emCentavos(it) ?: return null }
+        // o fim em outro mês só vale quando o período de partida é um mês
+        val ateMes = campo("ate_mes")?.let { lerMes(it, mesAtual) ?: return null }
+            ?.takeIf { quando == "atual" || quando == "anterior" || runCatching { YearMonth.parse(quando) }.isSuccess }
         val consulta = Consulta(
             tipo = if (tipo == "receita") TipoTransacao.RECEITA else TipoTransacao.DESPESA,
             periodo = quando,
@@ -192,7 +195,8 @@ class ContratoLlm(json: String) {
             medida = Medida.valueOf(medida!!.uppercase(Locale.ROOT)),
             compararCom = comparar,
             dia = dia("dia"),
-            ateDia = dia("ate_dia")?.takeIf { dia("dia") != null },
+            ateDia = dia("ate_dia")?.takeIf { dia("dia") != null || ateMes != null },
+            ateMes = ateMes,
             diaSemana = diaSemana,
             pagamento = pagamento,
             cartaoId = cartaoId,
@@ -225,7 +229,7 @@ class ContratoLlm(json: String) {
         private const val REGRA_DIA = "dia ::= \"3\" [0-1] | [1-2] [0-9] | [1-9]"
         private val ANO = Regex("\\d{4}")
         private val REGRA_DO_CAMPO = mapOf(
-            "comparar_com" to "periodo", "ate_dia" to "dia", "dia_semana" to "dia-semana", "acima" to "valor", "abaixo" to "valor",
+            "comparar_com" to "periodo", "ate_mes" to "mes", "ate_dia" to "dia", "dia_semana" to "dia-semana", "acima" to "valor", "abaixo" to "valor",
         )
         private val FORMAS = mapOf(
             "debito" to FormaPagamento.DEBITO, "credito" to FormaPagamento.CARTAO_CREDITO, "dinheiro" to FormaPagamento.DINHEIRO,

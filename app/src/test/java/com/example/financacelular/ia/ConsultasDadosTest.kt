@@ -72,6 +72,44 @@ class ConsultasDadosTest {
         assertTrue(r.frase, "28 de fevereiro" in r.frase)
     }
 
+    private val nov = YearMonth.of(2026, 11)
+
+    @Test fun mesesInteirosDeUmAoOutro() {
+        val r = f(Consulta(periodo = "2026-10", ateMes = nov))
+        assertEquals(listOf("410"), r.reais())
+        assertTrue(r.frase, r.frase.startsWith("De outubro a novembro"))
+    }
+
+    @Test fun deUmDiaDeUmMesAUmDiaDeOutro() {
+        val r = f(Consulta(periodo = "2026-10", dia = 5, ateMes = nov, ateDia = 14))
+        assertEquals(listOf("180"), r.reais())
+        assertTrue(r.frase, r.frase.startsWith("De 5 de outubro a 14 de novembro"))
+    }
+
+    @Test fun pontaSemDiaVaiAoComecoOuAoFimDoMes() {
+        val ate = f(Consulta(periodo = "2026-10", ateMes = nov, ateDia = 7))
+        assertEquals(listOf("120"), ate.reais())
+        assertTrue(ate.frase, ate.frase.startsWith("De 1 de outubro a 7 de novembro"))
+        val desde = f(Consulta(periodo = "2026-10", dia = 6, ateMes = nov))
+        assertEquals(listOf("340"), desde.reais())
+        assertTrue(desde.frase, desde.frase.startsWith("De 6 de outubro a 30 de novembro"))
+    }
+
+    @Test fun pontasTrocadasViradaDoAnoEComparacaoIgnorada() {
+        val trocadas = f(Consulta(periodo = "2026-11", dia = 7, ateMes = YearMonth.of(2026, 10), ateDia = 5))
+        assertEquals(listOf("120"), trocadas.reais())
+        assertTrue(trocadas.frase, trocadas.frase.startsWith("De 5 de outubro a 7 de novembro"))
+        val anos = f(Consulta(periodo = "2025-03", ateMes = YearMonth.of(2026, 10), compararCom = "anterior"))
+        assertEquals(listOf("570"), anos.reais())
+        assertTrue(anos.frase, anos.frase.startsWith("De março de 2025 a outubro"))
+    }
+
+    @Test fun mesmoMesNasDuasPontasEUmRecorteDeDias() {
+        val r = f(Consulta(dia = 1, ateMes = nov, ateDia = 10))
+        assertTrue(r.frase, r.frase.startsWith("De 1 a 10 de novembro"))
+        assertEquals(listOf("50"), r.reais())
+    }
+
     @Test fun parcelaEntraPeloDiaDaCompra() {
         val parcela = listOf(g("Tênis", 300, d(11, 25), compra = d(11, 20)))
         assertEquals(listOf("300"), f(Consulta(dia = 20), parcela).reais())

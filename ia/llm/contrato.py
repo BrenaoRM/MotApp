@@ -15,7 +15,7 @@ MAX_CHAMADAS = 4
 MESES_NA_GRAMATICA = 24
 ANOS_NA_GRAMATICA = 3
 REGRA_DIA = r'''dia ::= "3" [0-1] | [1-2] [0-9] | [1-9]'''
-REGRA_DO_CAMPO = {"comparar_com": "periodo", "ate_dia": "dia", "dia_semana": "dia-semana", "acima": "valor", "abaixo": "valor"}
+REGRA_DO_CAMPO = {"comparar_com": "periodo", "ate_mes": "mes", "ate_dia": "dia", "dia_semana": "dia-semana", "acima": "valor", "abaixo": "valor"}
 
 
 def carregar() -> dict:

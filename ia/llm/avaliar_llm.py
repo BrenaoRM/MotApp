@@ -40,7 +40,7 @@ THINK_VAZIO = "<think>\n\n</think>\n\n"  # só com --com-think; o prompt do app 
 # ---------------------------------------------------------------- métricas
 
 _CAMPOS_DA_CHAVE = ("ferramenta", "mes", "categoria", "tipo", "periodo", "texto", "agrupar", "medida", "comparar_com", "valor", "falta",
-                    "dia", "ate_dia", "dia_semana", "pagamento", "cartao", "acima", "abaixo")
+                    "dia", "ate_mes", "ate_dia", "dia_semana", "pagamento", "cartao", "acima", "abaixo")
 
 # Publica só o modo que atingir (Design - IA que analisa)
 LIMITE_PLANO = {"rapida": 0.85, "media": 0.90, "inteligente": 0.90}

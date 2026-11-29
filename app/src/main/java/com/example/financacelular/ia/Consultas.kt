@@ -25,9 +25,10 @@ data class Consulta(
     val agrupar: Agrupamento? = null,
     val medida: Medida = Medida.TOTAL,
     val compararCom: String? = null,
-    /** Dia (ou primeiro dia) e último dia, no mês do [periodo]. */
+    /** Dia (ou primeiro dia) e último dia, no mês do [periodo]; com [ateMes], o último dia é o desse mês. */
     val dia: Int? = null,
     val ateDia: Int? = null,
+    val ateMes: YearMonth? = null,
     val diaSemana: DayOfWeek? = null,
     val pagamento: FormaPagamento? = null,
     val cartaoId: Long? = null,
@@ -57,9 +58,9 @@ object Consultas {
     )
 
     fun consultar(c: Consulta, dados: DadosDaConversa): Fato {
-        fun intervaloDe(codigo: String) =
-            resolverPeriodo(codigo, dados.mesAtual, dados.hoje)?.recortarDias(c.dia, c.ateDia, dados.hoje)
-        val intervalo = intervaloDe(c.periodo)
+        fun intervaloDe(codigo: String, ateMes: YearMonth?) =
+            resolverPeriodo(codigo, dados.mesAtual, dados.hoje)?.recortar(c.dia, ateMes, c.ateDia, dados.hoje)
+        val intervalo = intervaloDe(c.periodo, c.ateMes)
             ?: return Fato(Intencao.CONSULTAR, null, "Não entendi o período pedido.", emptyList())
         val base = RespondedorDePerguntas.Base(dados.transacoes, dados.categorias, dados.hoje)
         val categoria = c.categoriaId?.takeIf { it in base.nomes }?.let { base.nome(it) }
@@ -91,7 +92,8 @@ object Consultas {
         val limites = listOfNotNull(c.acimaDe, c.abaixoDe).map { reais(null, it) }
         val aberta = if (noCredito && lista.any(base::estaEmAberto)) " (inclui fatura em aberto)" else ""
 
-        val outro = c.compararCom?.let(::intervaloDe)
+        // um intervalo entre meses já tem duas pontas: não se compara com outro período
+        val outro = c.compararCom?.takeIf { c.ateMes == null }?.let { intervaloDe(it, null) }
         if (outro != null) {
             val fato = comparar(c.medida, oQue, filtro, intervalo, lista, outro, filtrar(outro))
             return fato.copy(itens = fato.itens + limites)
