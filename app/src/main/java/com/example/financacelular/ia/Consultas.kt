@@ -7,6 +7,7 @@ import com.example.financacelular.ia.llm.DadosDaConversa
 import com.example.financacelular.ia.llm.Fato
 import com.example.financacelular.ia.llm.ItemDoFato
 import com.example.financacelular.ia.llm.TipoValor
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.abs
@@ -23,15 +24,26 @@ data class Consulta(
     val agrupar: Agrupamento? = null,
     val medida: Medida = Medida.TOTAL,
     val compararCom: String? = null,
+    /** Dia (ou primeiro dia) e último dia, no mês do [periodo]. */
+    val dia: Int? = null,
+    val ateDia: Int? = null,
+    val diaSemana: DayOfWeek? = null,
 )
 
 /** A ferramenta `consultar`: filtra os lançamentos realizados, agrupa, mede e compara. */
 object Consultas {
     private const val MAX_GRUPOS = 5
     private const val MAX_NOME = 40
+    private val NOS_DIAS = mapOf(
+        DayOfWeek.MONDAY to "às segundas", DayOfWeek.TUESDAY to "às terças", DayOfWeek.WEDNESDAY to "às quartas",
+        DayOfWeek.THURSDAY to "às quintas", DayOfWeek.FRIDAY to "às sextas", DayOfWeek.SATURDAY to "aos sábados",
+        DayOfWeek.SUNDAY to "aos domingos",
+    )
 
     fun consultar(c: Consulta, dados: DadosDaConversa): Fato {
-        val intervalo = resolverPeriodo(c.periodo, dados.mesAtual, dados.hoje)
+        fun intervaloDe(codigo: String) =
+            resolverPeriodo(codigo, dados.mesAtual, dados.hoje)?.recortarDias(c.dia, c.ateDia, dados.hoje)
+        val intervalo = intervaloDe(c.periodo)
             ?: return Fato(Intencao.CONSULTAR, null, "Não entendi o período pedido.", emptyList())
         val base = RespondedorDePerguntas.Base(dados.transacoes, dados.categorias, dados.hoje)
         val categoria = c.categoriaId?.takeIf { it in base.nomes }?.let { base.nome(it) }
@@ -41,14 +53,16 @@ object Consultas {
         fun filtrar(i: Intervalo) = base.noIntervalo(c.tipo, i)
             .filter { categoria == null || it.categoriaId == c.categoriaId }
             .filter { texto == null || chave(texto) in chave(it.descricao ?: base.nome(it.categoriaId)) }
+            .filter { c.diaSemana == null || dia(it).dayOfWeek == c.diaSemana }
 
         val receita = c.tipo == TipoTransacao.RECEITA
         val oQue = if (receita) "ganhos" else "gastos"
-        val filtro = (categoria?.let { " em $it" } ?: "") + (texto?.let { " com \"$it\"" } ?: "")
+        val filtro = (categoria?.let { " em $it" } ?: "") + (texto?.let { " com \"$it\"" } ?: "") +
+            (c.diaSemana?.let { " " + NOS_DIAS.getValue(it) } ?: "")
         val rotulo = categoria ?: texto
         val lista = filtrar(intervalo)
 
-        val outro = c.compararCom?.let { resolverPeriodo(it, dados.mesAtual, dados.hoje) }
+        val outro = c.compararCom?.let(::intervaloDe)
         if (outro != null) return comparar(c.medida, oQue, filtro, intervalo, lista, outro, filtrar(outro))
         if (lista.isEmpty()) {
             return Fato(Intencao.CONSULTAR, intervalo.rotulo, "${intervalo.abertura} não encontrei $oQue$filtro.", emptyList())
