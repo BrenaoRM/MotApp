@@ -179,3 +179,15 @@ S20 FE, `MotorLlmTest#medicao` (as mesmas 5 perguntas), contexto 2.048, KV q8_0 
 - O adaptador custa cerca de 4 % por pergunta; ficam 4 threads.
 - Os 10 testes do `MotorLlmTest` passaram com a base + o adaptador; KV q8_0 e f16 deram as 10 saídas iguais.
 - Dois modelos abertos ao mesmo tempo fazem o `lmkd` matar o processo (aconteceu num teste novo, corrigido para abrir um por vez).
+
+## Reorganização dos pesos e contexto (2026-11-29, S20 FE)
+
+`llama-bench` (b12815) em `/data/local/tmp`, fora do app, com a base Qwen3.5 2B `Q4_K_M`, 4 threads, KV q8_0, flash attention e mmap; uma repetição, sem o adaptador. Velocidade = prompt e geração somados.
+
+| Configuração | Entrada + saída | Pico residente | Pico de memória própria | tok/s | Bateria depois |
+|---|---|---|---|---|---|
+| Contexto 2048, pesos reorganizados (o app) | 1664 + 384 | 1.582 MB | 1.379 MB | 33,6 | 34,6 °C |
+| Contexto 2048, sem reorganizar (`--repack 0`) | 1664 + 384 | 1.321 MB | 169 MB | 16,9 | 39,4 °C |
+| Contexto 4096, pesos reorganizados | 3712 + 384 | 1.693 MB | 1.338 MB | 29,8 | 42,2 °C |
+
+Conclusões: reorganizar dobra a velocidade e custa cerca de 1,2 GB de memória própria (o total residente muda só 260 MB, porque sem reorganizar o arquivo mapeado ocupa o lugar e pode ser descartado pelo sistema): manter ligado. Contexto 4096 custa cerca de 110 MB a mais; a diferença de velocidade inclui o aquecimento do aparelho: ficar em 2048 enquanto a conversa couber.
