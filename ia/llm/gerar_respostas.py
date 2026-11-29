@@ -68,8 +68,13 @@ def carregar_fatos(caminho=FATOS):
     return bons, len(fatos) - len(bons)
 
 
+# O app mostra a frase destes direto (AssistenteLlm.FRASE_DO_APP): o modelo nunca os reescreve
+DIRETOS_DO_APP = {"POSSO_GASTAR", "PROJECAO_MES", "COMO_ECONOMIZAR"}
+
+
 def separar_fatos(fatos):
     """(com itens, sem itens): o verificador não confere frase de fato sem itens, então ela nunca vai ao professor."""
+    fatos = [f for f in fatos if f["ferramenta"] not in DIRETOS_DO_APP]
     return [f for f in fatos if f["itens"]], [f for f in fatos if not f["itens"]]
 
 

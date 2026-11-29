@@ -130,6 +130,10 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                     emit(EventoResposta.Frase(PERGUNTAS_DO_APP.getValue(p.chamadas.first().falta!!)))
                     emit(EventoResposta.Fim(p.json, Perguntas.SUGESTOES_INICIAIS))
                 }
+                p.chamadas.any { it.ferramenta in FRASE_DO_APP } -> {
+                    for (f in p.fatos.map { it.frase }.distinct()) emit(EventoResposta.Frase(f))
+                    emit(EventoResposta.Fim(p.json, sugestoesDepois(p.chamadas)))
+                }
                 aprovadas.isEmpty() && !terminou && !interrompida -> emit(EventoResposta.UsarSistemaAtual)
                 else -> {
                     if (terminou && !interrompida) {
@@ -144,9 +148,7 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                         }
                     }
                     for (f in fatosNaoCitados(aprovadas, p.fatos)) if (emitidas.add(normalizada(f.frase))) emit(EventoResposta.Frase(f.frase))
-                    val sugestoes = RespondedorDePerguntas.SUGESTOES_DEPOIS[contrato.intencao(p.chamadas.first().ferramenta)]
-                        ?: Perguntas.SUGESTOES_INICIAIS
-                    emit(EventoResposta.Fim(p.json, sugestoes))
+                    emit(EventoResposta.Fim(p.json, sugestoesDepois(p.chamadas)))
                 }
             }
         }
@@ -180,7 +182,7 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
             }
             val fatos = chamadas.distinct().map { executar(it, dados) }
             canal.send(Interno.Plano(json, chamadas, fatos))
-            if (chamadas.isEmpty()) return
+            if (chamadas.isEmpty() || chamadas.any { it.ferramenta in FRASE_DO_APP }) return
             // aoPedaco roda na thread do motor: trySend no canal sem limite nunca bloqueia
             // dois fatos sem itens com a mesma frase (ex.: dois meses sem dados) entram uma vez só no prompt
             val fatosDoPrompt = fatos.filterIndexed { n, f -> f.itens.isNotEmpty() || fatos.indexOfFirst { it.itens.isEmpty() && it.frase == f.frase } == n }
@@ -192,6 +194,9 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
             // cai no sistema atual (nada mostrado) ou nas frases prontas
         }
     }
+
+    private fun sugestoesDepois(chamadas: List<Chamada>) =
+        RespondedorDePerguntas.SUGESTOES_DEPOIS[contrato.intencao(chamadas.first().ferramenta)] ?: Perguntas.SUGESTOES_INICIAIS
 
     internal fun executar(c: Chamada, dados: DadosDaConversa): Fato = when (c.ferramenta) {
         "consultar" -> Consultas.consultar(c.consulta ?: Consulta(), dados)
@@ -210,6 +215,9 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
 
     companion object {
         private const val MAX_TOKENS_PLANO = 256
+
+        /** Respostas em que reescrever muda o sentido dos números: saem com a frase calculada pelo app. */
+        private val FRASE_DO_APP = setOf("posso_gastar", "projecao_mes", "como_economizar")
         private const val PLANO_DE_PERGUNTA = "\"f\":\"perguntar\""
         private val PERGUNTAS_DO_APP = mapOf(
             "periodo" to "De qual período você quer saber? Por exemplo: este mês, mês passado ou últimos 3 meses.",

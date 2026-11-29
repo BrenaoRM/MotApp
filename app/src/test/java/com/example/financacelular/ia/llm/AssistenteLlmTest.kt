@@ -138,8 +138,10 @@ class AssistenteLlmTest {
     @Test
     fun `plano de analise executa a analise`() = runTest {
         val motor = MotorFalso("""{"chamadas":[{"f":"posso_gastar","valor":80}]}""", "")
-        coletar(motor)
-        assertTrue(motor.prompts[1], "cabe" in motor.prompts[1])
+        val eventos = coletar(motor)
+        // posso_gastar sai com a frase do app: o modelo não reescreve
+        assertTrue("$eventos", "cabe" in (eventos.first() as Frase).texto)
+        assertEquals(1, motor.prompts.size)
     }
 
     @Test

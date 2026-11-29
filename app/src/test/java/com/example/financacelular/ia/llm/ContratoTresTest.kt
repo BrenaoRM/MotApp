@@ -104,6 +104,19 @@ class ContratoTresTest {
         assertEquals(1, prompts.size)
     }
 
+    /** Previsão, "posso gastar" e economia: o modelo trocava o sentido dos números ao reescrever. */
+    @Test fun analisesDeRiscoSaemComAFraseDoApp() = runTest {
+        val d = dados(listOf(t(5000, 11, 9), t(100, 11)))
+        for (chamada in listOf("""{"f":"projecao_mes"}""", """{"f":"posso_gastar","valor":50}""", """{"f":"como_economizar"}""")) {
+            val prompts = ArrayList<String>()
+            val assistente = AssistenteLlm(motor("""{"chamadas":[$chamada]}""", prompts), contrato, 30_000)
+            val eventos = assistente.responder("pergunta", emptyList(), d).toList()
+            assertEquals(EventoResposta.Frase(assistente.executar(ler(chamada).single(), d).frase), eventos[0])
+            assertTrue(eventos.last() is EventoResposta.Fim)
+            assertEquals(chamada, 1, prompts.size)
+        }
+    }
+
     @Test fun depoisDePerguntarARespostaLevaAConversa() = runTest {
         val prompts = ArrayList<String>()
         val historico = listOf("quanto foi naquilo" to """{"chamadas":[{"f":"perguntar","falta":"categoria"}]}""")
