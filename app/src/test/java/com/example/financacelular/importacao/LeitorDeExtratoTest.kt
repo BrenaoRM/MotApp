@@ -97,4 +97,14 @@ class LeitorDeExtratoTest {
         val r = LeitorDeExtrato.ler(crlf.toByteArray(Charsets.UTF_8))
         assertEquals(esperado("extrato_virgula.csv"), r.linhas)
     }
+
+    @Test fun aspasNoMeioDoCampoSaoLiterais() {
+        val csv = "Data,Valor,Identificador,Descrição\n" +
+            "06/11/2026,-4.00,id-1,Monitor 27\" LG\n" +
+            "07/11/2026,-5.00,id-2,Compra no débito - A\n" +
+            "08/11/2026,-6.00,id-3,Compra no débito - B\n"
+        val r = LeitorDeExtrato.ler(csv.toByteArray(Charsets.UTF_8))
+        assertEquals(3, r.linhas.size)
+        assertEquals("Monitor 27\" LG", r.linhas[0].descricao)
+    }
 }

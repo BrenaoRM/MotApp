@@ -120,8 +120,8 @@ O classificador do extrato do Nubank roda no aparelho, portado do repositório P
 Para regenerar (a partir do repo Python):
 
 ```
-python export_android.py --out-model ../MotApp/app/src/main/assets/ia/extrato/modelo_extrato.json --out-test-dir ../MotApp/app/src/test/resources/ia/extrato
+python export_android.py --out-model ../../MotApp/app/src/main/assets/ia/extrato/modelo_extrato.json --out-test-dir ../../MotApp/app/src/test/resources/ia/extrato
 python -m unittest tests.test_export_android
 ```
 
-Os dados são sintéticos (descrições, valores e CPFs fictícios). Os golden são conferidos em dois níveis: nos testes unitários (JVM) do pacote `importacao`, que comparam o Kotlin com `golden_extrato.json` e com os dois CSVs, e no teste instrumentado `ImportacaoNoAparelhoTest`, que roda o mesmo fluxo no aparelho. Se o modelo for retreinado, regenere os arquivos e rode os dois.
+Os dados são sintéticos (descrições, valores e CPFs fictícios). Os golden são conferidos em dois níveis: nos testes unitários (JVM) do pacote `importacao`, que comparam o Kotlin com `golden_extrato.json` e com os dois CSVs, e no teste instrumentado `ImportacaoNoAparelhoTest`, que confere no aparelho casos copiados do golden (as regras e 2 casos de probabilidade). Se o modelo for retreinado, regenere os arquivos e rode os dois.

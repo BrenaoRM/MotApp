@@ -9,7 +9,7 @@ object NormalizadorDeDescricao {
     private val CNPJ = ClassesPython.regex("[•*\\d]{2}\\.[•*\\d]{3}\\.[•*\\d]{3}/[•*\\d]{4}-[•*\\d]{2}")
     private val CPF = ClassesPython.regex("(?:[•*\\d]{3}\\.){2}[•*\\d]{3}-[•*\\d]{2}")
     private val CODIGO_BANCO = ClassesPython.regex("\\(\\s*\\d{3,5}\\s*\\)")
-    private val AGENCIA_CONTA = ClassesPython.regex("ag[eê]ncia:?\\s*[\\w\\d]+\\s+conta:?\\s*[\\w\\d-]+", true)
+    private val AGENCIA_CONTA = ClassesPython.regex("ag[eê]ncia:?\\s*[\\w\\d]+\\s+conta:?\\s*[-\\w\\d]+", true)
     private val TRACOS = ClassesPython.regex("(?:\\s*-\\s*){2,}")
     private val ESPACOS = ClassesPython.regex("\\s+")
     private val SUFIXO_PIX = ClassesPython.regex("\\s*\\((?:transfer[eê]ncia\\s+(?:enviada|recebida))\\)\\s*$", true)

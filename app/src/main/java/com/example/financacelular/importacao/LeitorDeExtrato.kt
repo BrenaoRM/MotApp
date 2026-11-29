@@ -115,7 +115,8 @@ object LeitorDeExtrato {
                     atual.append('"')
                     i++
                 }
-                ch == '"' -> aspas = !aspas
+                aspas && ch == '"' -> aspas = false
+                !aspas && ch == '"' && atual.isEmpty() -> aspas = true
                 aspas -> atual.append(ch)
                 ch == delim -> {
                     campos.add(atual.toString())
