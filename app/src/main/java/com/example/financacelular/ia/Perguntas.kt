@@ -9,8 +9,8 @@ import kotlin.math.sqrt
 enum class Intencao {
     RANKING_CATEGORIAS, GASTO_EM_CATEGORIA, TOTAL_DO_MES, COMPARAR_MES_ANTERIOR, MAIOR_GASTO, ORCAMENTO_RESTANTE,
     ASSINATURAS, POUPANCA, RECEITAS, MEDIA_MENSAL, ATIPICOS, COMO_ECONOMIZAR, DESCONHECIDA,
-    // Só da IA avançada (contrato 2): o classificador básico nunca as escolhe
-    CONSULTAR, EXPLICAR_MUDANCA, POSSO_GASTAR, PROJECAO_MES, RESUMO_DO_MES,
+    // Só da IA avançada: o classificador básico nunca as escolhe
+    CONSULTAR, EXPLICAR_MUDANCA, POSSO_GASTAR, PROJECAO_MES, RESUMO_DO_MES, PERGUNTAR,
 }
 
 /** O que a pessoa perguntou: a [intencao], quão segura ela é, o [mes] pedido e a categoria citada (se houver). */

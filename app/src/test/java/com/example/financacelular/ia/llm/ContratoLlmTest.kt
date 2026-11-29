@@ -63,8 +63,10 @@ class ContratoLlmTest {
     private fun ler(chamada: String) = contrato.lerPlano("{\"chamadas\":[$chamada]}", nov, mapa)
 
     @Test fun lerPlanoResolveMeses() {
-        val r = ler("{\"f\":\"poupanca\",\"mes\":\"anterior\"},{\"f\":\"atipicos\",\"mes\":\"2026-08\"}")
-        assertEquals(listOf(Chamada("poupanca", YearMonth.of(2026, 10), null), Chamada("atipicos", YearMonth.of(2026, 8), null)), r)
+        val r = ler("{\"f\":\"orcamento_restante\",\"mes\":\"anterior\"},{\"f\":\"explicar_mudanca\",\"mes\":\"2026-08\"}")
+        assertEquals(
+            listOf(Chamada("orcamento_restante", YearMonth.of(2026, 10), null), Chamada("explicar_mudanca", YearMonth.of(2026, 8), null)), r,
+        )
     }
 
     @Test fun consultaGanhaOsPadroes() = assertEquals(
@@ -106,7 +108,7 @@ class ContratoLlmTest {
 
     @Test fun intencaoPorFerramenta() {
         assertEquals(Intencao.CONSULTAR, contrato.intencao("consultar"))
-        assertEquals(2, contrato.versao)
+        assertEquals(3, contrato.versao)
         assertEquals("Só consigo falar sobre os seus gastos e receitas.", contrato.textoRecusa)
     }
 }

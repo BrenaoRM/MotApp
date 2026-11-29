@@ -125,6 +125,11 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                     emit(EventoResposta.Frase(contrato.textoRecusa))
                     emit(EventoResposta.Fim(p.json, Perguntas.SUGESTOES_INICIAIS))
                 }
+                p.chamadas.first().ferramenta == "perguntar" -> {
+                    // a pergunta é do app: o modelo só diz o que falta
+                    emit(EventoResposta.Frase(PERGUNTAS_DO_APP.getValue(p.chamadas.first().falta!!)))
+                    emit(EventoResposta.Fim(p.json, Perguntas.SUGESTOES_INICIAIS))
+                }
                 aprovadas.isEmpty() && !terminou && !interrompida -> emit(EventoResposta.UsarSistemaAtual)
                 else -> {
                     if (terminou && !interrompida) {
@@ -163,10 +168,16 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
             }
             // Só pergunta com cara de continuação recebe o histórico: com ele, o modelo trata qualquer pergunta como
             // continuação e cola fatos da conversa anterior numa pergunta fora do escopo
-            val (json, lido) = planejar(if (ehContinuacao(pergunta)) historico else emptyList())
+            // depois de um "perguntar", a próxima mensagem é a resposta dele
+            val respondendo = historico.lastOrNull()?.second?.contains(PLANO_DE_PERGUNTA) == true
+            val (json, lido) = planejar(if (respondendo || ehContinuacao(pergunta)) historico else emptyList())
             val chamadas = lido ?: return
             // lista vazia porque todas as chamadas foram descartadas não é recusa: sistema atual
             if (chamadas.isEmpty() && JSONObject(json).getJSONArray("chamadas").length() > 0) return
+            if (chamadas.firstOrNull()?.ferramenta == "perguntar") {
+                canal.send(Interno.Plano(json, chamadas, emptyList()))
+                return
+            }
             val fatos = chamadas.distinct().map { executar(it, dados) }
             canal.send(Interno.Plano(json, chamadas, fatos))
             if (chamadas.isEmpty()) return
@@ -188,6 +199,8 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
         "posso_gastar" -> Analises.possoGastar(c.valorCentavos ?: 0L, c.categoriaId, dados)
         "projecao_mes" -> Analises.projecaoDoMes(dados)
         "resumo_do_mes" -> Analises.resumoDoMes(dados)
+        "poupanca" -> RespondedorDePerguntas.sobraNoPeriodo(c.periodo ?: "atual", dados)
+        "atipicos" -> RespondedorDePerguntas.foraDoPadraoNoPeriodo(c.periodo ?: "atual", dados)
         else -> RespondedorDePerguntas.fato(
             Pergunta(contrato.intencao(c.ferramenta), 1f, c.mes ?: dados.mesAtual, c.categoriaId),
             dados.transacoes, dados.categorias, dados.recorrentes, dados.orcamentos, dados.recomendacoes,
@@ -197,6 +210,13 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
 
     companion object {
         private const val MAX_TOKENS_PLANO = 256
+        private const val PLANO_DE_PERGUNTA = "\"f\":\"perguntar\""
+        private val PERGUNTAS_DO_APP = mapOf(
+            "periodo" to "De qual período você quer saber? Por exemplo: este mês, mês passado ou últimos 3 meses.",
+            "categoria" to "De qual categoria você quer saber?",
+            "valor" to "Qual é o valor?",
+            "assunto" to "Não entendi bem. Você quer saber dos gastos, dos ganhos, do orçamento ou como economizar?",
+        )
         private const val MAX_TOKENS_RESPOSTA = 256
 
         /** "No máximo 4 frases curtas e 1 conselho se houver fato de economia" (sistema_resposta; igual ao gerar_respostas.py). */

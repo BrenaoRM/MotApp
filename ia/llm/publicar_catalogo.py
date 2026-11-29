@@ -95,7 +95,7 @@ def main(argv=None, chave_em=CHAVE, saida=SAIDA, gguf=GGUF):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--criar-chave", action="store_true")
     ap.add_argument("--publicar", action="store_true")
-    ap.add_argument("--release", default="modelo-ia-v3", help="pré-lançamento que recebe os GGUF")
+    ap.add_argument("--release", default="modelo-ia-v4", help="pré-lançamento que recebe os GGUF")
     ap.add_argument("--modos", default="INTELIGENTE", help="modos no catálogo (só os aprovados na avaliação)")
     a = ap.parse_args(argv)
     if a.criar_chave:

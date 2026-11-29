@@ -1,5 +1,5 @@
 <|im_start|>system
-Você traduz a pergunta da pessoa em chamadas de ferramentas financeiras. Responda só com o JSON das ferramentas. Use lista vazia se a pergunta não for sobre as finanças da pessoa. No máximo 4 chamadas.<|im_end|>
+Você traduz a pergunta da pessoa em chamadas de ferramentas financeiras. Responda só com o JSON das ferramentas. Use perguntar quando faltar o período, a categoria, o valor ou o assunto. Use lista vazia se a pergunta não for sobre as finanças da pessoa. No máximo 4 chamadas.<|im_end|>
 <|im_start|>user
 Pergunta: Quanto gastei em Lazer?<|im_end|>
 <|im_start|>assistant

@@ -120,8 +120,7 @@ class ModeloInstaladoTest {
     }
 
     /** O nome de cada arquivo é o publicado (leva o hash): o catálogo e a lista embutida dão o mesmo nome no disco. */
-    @Test fun listaEmbutidaEBaseMaisAdaptadorDoContratoDoApp() {
-        val m = ModelosIa.disponiveis.single()
+    @Test fun listaEmbutidaESempreBaseMaisAdaptadorDoContratoDoApp() = ModelosIa.disponiveis.forEach { m ->
         assertEquals(ModoIa.INTELIGENTE to ModelosIa.CONTRATO_DO_APP, m.modo to m.contrato)
         assertEquals(listOf(false, true), m.arquivos.map { it.adaptador })
         m.arquivos.forEach {

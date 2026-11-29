@@ -17,6 +17,10 @@ data class Chamada(
     val categoriaId: Long?,
     val consulta: Consulta? = null,
     val valorCentavos: Long? = null,
+    /** Código de período (`atipicos`, `poupanca`). */
+    val periodo: String? = null,
+    /** O que falta (`perguntar`). */
+    val falta: String? = null,
 )
 
 /** Contrato com o LLM local: prompts e gramática idênticos byte a byte aos de `ia/llm/contrato.py`. */
@@ -91,6 +95,7 @@ class ContratoLlm(json: String) {
         regras.add("periodo ::= " + opcoes(valores.getValue("periodo") + meses))
         regras.add("agrupar ::= " + opcoes(valores.getValue("agrupar")))
         regras.add("medida ::= " + opcoes(valores.getValue("medida")))
+        regras.add("falta ::= " + opcoes(valores.getValue("falta")))
         regras.add(REGRA_TEXTO)
         regras.add(REGRA_VALOR)
         if (categorias.isNotEmpty()) {
@@ -107,9 +112,12 @@ class ContratoLlm(json: String) {
             return null
         }
         val porNome = categorias.entries.associate { it.value to it.key }
-        return (0 until minOf(chamadas.length(), MAX_CHAMADAS)).mapNotNull { i ->
+        val lidas = (0 until minOf(chamadas.length(), MAX_CHAMADAS)).mapNotNull { i ->
             chamadas.optJSONObject(i)?.let { lerChamada(it, mesAtual, porNome) }
         }
+        // perguntar só vale sozinho: com alguma consulta válida, responde a consulta
+        val consultas = lidas.filter { it.ferramenta != "perguntar" }
+        return consultas.ifEmpty { lidas.take(1) }
     }
 
     private fun lerChamada(c: JSONObject, mesAtual: YearMonth, porNome: Map<String, Long>): Chamada? {
@@ -121,12 +129,17 @@ class ContratoLlm(json: String) {
         val centavos = campo("valor")?.let { v ->
             v.toBigDecimalOrNull()?.movePointRight(2)?.toLong()?.takeIf { it > 0 } ?: return null
         }
-        if (f.nome != "consultar") return Chamada(f.nome, mes, categoriaId, valorCentavos = centavos)
+        fun periodo(v: String) = v.takeIf { it in valores.getValue("periodo") || runCatching { YearMonth.parse(it) }.isSuccess }
+        if (f.nome != "consultar") {
+            val quando = if ("periodo" in f.campos) periodo(campo("periodo") ?: "atual") ?: return null else null
+            val falta = campo("falta")?.takeIf { it in valores.getValue("falta") }
+            if ("falta" in f.campos && falta == null) return null
+            return Chamada(f.nome, mes, categoriaId, valorCentavos = centavos, periodo = quando, falta = falta)
+        }
         fun opcao(n: String, padrao: String?): Pair<Boolean, String?> {
             val v = campo(n) ?: padrao
             return (v == null || v in valores.getValue(n)) to v
         }
-        fun periodo(v: String) = v.takeIf { it in valores.getValue("periodo") || runCatching { YearMonth.parse(it) }.isSuccess }
         val (tipoOk, tipo) = opcao("tipo", "despesa")
         val (grupoOk, grupo) = opcao("agrupar", null)
         val (medidaOk, medida) = opcao("medida", "total")

@@ -204,7 +204,8 @@ class ExportarFatosParaTreino {
 
     private fun simples(rnd: Random, f: String, categorias: List<String>): JSONObject {
         val c = chamada(f)
-        if (f == "orcamento_restante" || f == "poupanca" || f == "atipicos") mes(rnd)?.let { c.put("mes", it) }
+        if (f == "orcamento_restante") mes(rnd)?.let { c.put("mes", it) }
+        if (f == "poupanca" || f == "atipicos") periodo(rnd)?.let { c.put("periodo", it) }
         if (f == "orcamento_restante" && rnd.nextBoolean()) c.put("categoria", categorias.random(rnd))
         return c
     }

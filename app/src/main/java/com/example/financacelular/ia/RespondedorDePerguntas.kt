@@ -1,5 +1,6 @@
 package com.example.financacelular.ia
 
+import com.example.financacelular.ia.llm.DadosDaConversa
 import com.example.financacelular.data.Categoria
 import com.example.financacelular.data.DespesaRecorrente
 import com.example.financacelular.data.Orcamento
@@ -77,7 +78,7 @@ object RespondedorDePerguntas {
         val base = Base(transacoes, categorias, hoje)
         return when (p.intencao) {
             Intencao.DESCONHECIDA, Intencao.CONSULTAR, Intencao.EXPLICAR_MUDANCA, Intencao.POSSO_GASTAR,
-            Intencao.PROJECAO_MES, Intencao.RESUMO_DO_MES -> Fato(p.intencao, null, TEXTO_DESCONHECIDA, emptyList())
+            Intencao.PROJECAO_MES, Intencao.RESUMO_DO_MES, Intencao.PERGUNTAR -> Fato(p.intencao, null, TEXTO_DESCONHECIDA, emptyList())
             Intencao.TOTAL_DO_MES -> totalDoMes(p, base)
             Intencao.RANKING_CATEGORIAS -> ranking(p, base)
             Intencao.GASTO_EM_CATEGORIA -> gastoEmCategoria(p, base)
@@ -386,6 +387,64 @@ object RespondedorDePerguntas {
         return Fato(
             p.intencao, null, "Em média você gasta ${formatarReaisInteiros(total / meses.size)} por mês$com ($periodo).",
             if (meses.size == 1) listOf(media) else listOf(media, num(null, meses.size)),
+        )
+    }
+
+    /** `poupanca` do contrato 3: um mês responde como sempre; vários somam o período. */
+    internal fun sobraNoPeriodo(codigo: String, dados: DadosDaConversa): Fato {
+        val b = Base(dados.transacoes, dados.categorias, dados.hoje)
+        val i = resolverPeriodo(codigo, dados.mesAtual, dados.hoje)
+            ?: return Fato(Intencao.POUPANCA, null, TEXTO_DESCONHECIDA, emptyList())
+        if (!i.porDia && i.meses.size == 1) return poupanca(Pergunta(Intencao.POUPANCA, 1f, i.meses.single(), null), b)
+        val renda = b.noIntervalo(TipoTransacao.RECEITA, i).sumOf { it.valorCentavos }
+        if (renda == 0L) {
+            return Fato(
+                Intencao.POUPANCA, i.rotulo, "${i.abertura} não encontrei receitas, então não dá para calcular quanto sobrou.", emptyList(),
+            )
+        }
+        val gasto = b.noIntervalo(TipoTransacao.DESPESA, i).sumOf { it.valorCentavos }
+        val saldo = renda - gasto
+        val inicio = "${i.abertura} você recebeu ${formatarReaisInteiros(renda)} e gastou ${formatarReaisInteiros(gasto)}:"
+        val itens = listOf(reais(null, renda), reais(null, gasto), reais(null, abs(saldo)))
+        return if (saldo >= 0) {
+            Fato(
+                Intencao.POUPANCA, i.rotulo, "$inicio sobraram ${formatarReaisInteiros(saldo)} (${porcento(saldo, renda)}% da renda).",
+                itens + pct(null, porcento(saldo, renda)),
+            )
+        } else {
+            Fato(Intencao.POUPANCA, i.rotulo, "$inicio faltaram ${formatarReaisInteiros(-saldo)}.", itens)
+        }
+    }
+
+    /** `atipicos` do contrato 3: um mês responde como sempre; vários listam o que caiu no período. */
+    internal fun foraDoPadraoNoPeriodo(codigo: String, dados: DadosDaConversa): Fato {
+        val b = Base(dados.transacoes, dados.categorias, dados.hoje)
+        val i = resolverPeriodo(codigo, dados.mesAtual, dados.hoje)
+            ?: return Fato(Intencao.ATIPICOS, null, TEXTO_DESCONHECIDA, emptyList())
+        if (!i.porDia && i.meses.size == 1) {
+            return atipicosDoMes(Pergunta(Intencao.ATIPICOS, 1f, i.meses.single(), null), b, dados.atipicos)
+        }
+        val achados = dados.atipicos.mapNotNull { a ->
+            val t = b.transacao(a.transacaoId) ?: return@mapNotNull null
+            val dia = t.dataCompra ?: t.data
+            val dentro = if (i.porDia) dia in i.inicio..i.fim else YearMonth.from(dia) in i.meses
+            if (!dentro) return@mapNotNull null
+            Triple(a, t.descricao?.takeIf { it.isNotBlank() } ?: b.nome(t.categoriaId), YearMonth.from(dia))
+        }.sortedByDescending { it.third }.take(5)
+        if (achados.isEmpty()) {
+            return Fato(Intencao.ATIPICOS, i.rotulo, "${i.abertura} não vi nada fora do padrão.", emptyList())
+        }
+        val trechos = achados.map { (a, onde, m) ->
+            "$onde, ${formatarReaisInteiros(a.valorCentavos)} em ${rotulo(m, b.hoje)} (${motivo(a)})"
+        }
+        val abertura = i.abertura.replaceFirstChar { it.lowercase() }
+        return Fato(
+            Intencao.ATIPICOS, null, "Fora do padrão $abertura: ${trechos.joinToString("; ")}.",
+            // "nos últimos 3 meses": o número do período também precisa estar nos itens
+            Regex("[0-9]+").findAll(abertura).map { ItemDoFato(null, TipoValor.NUMERO, it.value) }.toList() +
+            achados.flatMap { (a, _, m) ->
+                listOfNotNull(reais(rotulo(m, b.hoje), a.valorCentavos), a.valorReferenciaCentavos?.let { reais(rotulo(m, b.hoje), it) })
+            },
         )
     }
 

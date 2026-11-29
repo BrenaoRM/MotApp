@@ -97,6 +97,7 @@ def gramatica_plano(mes_atual, categorias) -> str:
     regras.append("periodo ::= " + _opcoes(valores["periodo"] + meses))
     regras.append("agrupar ::= " + _opcoes(valores["agrupar"]))
     regras.append("medida ::= " + _opcoes(valores["medida"]))
+    regras.append("falta ::= " + _opcoes(valores["falta"]))
     regras.append(REGRA_TEXTO)
     regras.append(REGRA_VALOR)
     if categorias:
