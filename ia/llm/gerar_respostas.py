@@ -51,7 +51,7 @@ ESTILOS = tuple(' Comece a resposta com "%s".' % a for a in _ABERTURAS) + (
     "",
 )
 EXTRA_SEM_ECONOMIA = " Escreva uma frase por fato, só dizendo o que o fato diz."
-_CONSELHO = re.compile(r"conselho|considere|recomend|(revise|reduza|evite|mantenha|controle|tente|procure|aproveite)", re.IGNORECASE)
+_CONSELHO = re.compile(r"conselho|considere|recomend|\b(revise|reduza|evite|mantenha|controle|tente|procure|aproveite)\b", re.IGNORECASE)
 # A resposta fala com a pessoa ("você gastou"), nunca como se fosse ela
 _PRIMEIRA_PESSOA = re.compile(r"\b(gastei|recebi|paguei|comprei|economizei|meus?|minhas?)\b", re.IGNORECASE)
 _META = re.compile(r"\bfatos?\b|fato de economia|n[aã]o h[aá] (outros|mais|fatos|categorias|gastos)|n[aã]o foram? (mencionad|citad)|mencionad[oa]s? nos fatos",

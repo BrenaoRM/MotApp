@@ -60,7 +60,7 @@ object Atalhos {
     private val NUMERO = Regex(
         "(?iu)(r\\$\\s*)?\\b((?:\\d{1,3}(?:\\.\\d{3})+|\\d+)(?:[,.]\\d{1,2})?)(\\s*(?:reais|real|contos?)\\b)?",
     )
-    private val VERBO = Regex("(?iu)^.*?\\b(?:adicion|registr|anot|lan[cç]|coloc|bot[ae]|inclu|salv)\\p{L}*")
+    private val VERBO = Regex("(?iu)^.*?\\b(?:adicion|registr|anot|lan[cç](?!h)|coloc|bot[ae]|inclu|salv)\\p{L}*")
     private val SOBRA_NO_INICIO =
         Regex("(?iu)^(?:(?:a[ií]|pra mim|um|uma|o|a|novo|nova|gasto|despesa|compra|de|do|da|com|no|na|em|por)(?:\\s+|$))+")
     private val SOBRA_NO_FIM = Regex("(?iu)(?:\\s+(?:de|do|da|com|no|na|em|por|pfv|por favor))+$")

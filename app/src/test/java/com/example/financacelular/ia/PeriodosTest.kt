@@ -30,6 +30,12 @@ class PeriodosTest {
         assertEquals("semana passada", p("semana_anterior").rotulo)
     }
 
+    @Test fun `ultimos N meses vale para qualquer N`() {
+        assertEquals(4 to "últimos 4 meses", p("ultimos_4").let { it.meses.size to it.rotulo })
+        assertNull(resolverPeriodo("ultimos_0", YearMonth.of(2026, 11), hoje))
+        assertNull(resolverPeriodo("ultimos_x", YearMonth.of(2026, 11), hoje))
+    }
+
     @Test fun invalido() = assertNull(resolverPeriodo("amanha", YearMonth.of(2026, 11), hoje))
 
     @Test fun `reconhece quem pede o historico inteiro`() {

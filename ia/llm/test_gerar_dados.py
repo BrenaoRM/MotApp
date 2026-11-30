@@ -328,6 +328,26 @@ def test_media_sem_periodo_olha_os_ultimos_seis_meses():
     assert periodo('"medida":"media","periodo":"2026-08"') == "2026-08"
 
 
+def test_texto_com_nome_de_categoria_vira_a_categoria():
+    cats = ["🍔 Lanche", "Saúde"]
+
+    def ler(campos):
+        return gp.ler_plano('{"chamadas":[{"f":"consultar",%s}]}' % campos, "2026-11", cats)[0]
+
+    assert (ler('"texto":"lanche"')["categoria"], ler('"texto":"lanche"')["texto"]) == ("🍔 Lanche", None)
+    assert ler('"texto":"saude"')["categoria"] == "Saúde"
+    assert (ler('"texto":"uber"')["categoria"], ler('"texto":"uber"')["texto"]) == (None, "uber")
+    assert ler('"categoria":"Saúde","texto":"lanche"')["texto"] == "lanche"
+    assert ler('"tipo":"receita","texto":"lanche"')["categoria"] is None
+
+
+def test_conselho_fora_de_economia_e_rejeitado():
+    fatos = [{"ferramenta": "CONSULTAR", "periodo": "novembro", "frase": "Em novembro você gastou R$ 10.",
+              "itens": [{"rotulo": None, "tipo": "reais", "valor": "10"}]}]
+    assert gr.avaliar_resposta("Em novembro você gastou R$ 10. Revise seus gastos.", fatos) == "meta"
+    assert chr(8) not in gr._CONSELHO.pattern
+
+
 def test_periodo_entre_meses_diz_as_duas_pontas():
     rnd = random.Random(3)
     dias = {"f": "consultar", "periodo": "2026-10", "dia": 4, "ate_mes": "2026-11", "ate_dia": 6}

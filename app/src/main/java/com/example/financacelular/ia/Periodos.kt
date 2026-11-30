@@ -75,14 +75,14 @@ fun resolverPeriodo(codigo: String, mesAtual: YearMonth, hoje: LocalDate): Inter
         "semana_anterior" -> dias(segunda.minusWeeks(1), segunda.minusDays(1), "semana passada")
         "atual" -> mes(mesAtual)
         "anterior" -> mes(mesAtual.minusMonths(1))
-        "ultimos_3", "ultimos_6", "ultimos_12" -> {
-            val n = codigo.substringAfter('_').toLong()
-            meses(mesAtual.minusMonths(n - 1), mesAtual, "últimos $n meses")
-        }
         "ano" -> meses(YearMonth.of(mesAtual.year, 1), mesAtual, mesAtual.year.toString())
         "ano_anterior" -> (mesAtual.year - 1).let { meses(YearMonth.of(it, 1), YearMonth.of(it, 12), it.toString()) }
         // um ano ("2025"): inteiro, ou até o mês aberto se for o ano dele
-        else -> if (codigo.length == 4 && codigo.all { it.isDigit() }) {
+        else -> if (codigo.startsWith("ultimos_")) {
+            // o plano usa 3, 6 e 12; a pergunta pode pedir outro número
+            codigo.substringAfter('_').toLongOrNull()?.takeIf { it in 1..60 }
+                ?.let { meses(mesAtual.minusMonths(it - 1), mesAtual, "últimos $it meses") }
+        } else if (codigo.length == 4 && codigo.all { it.isDigit() }) {
             val ano = codigo.toInt()
             meses(YearMonth.of(ano, 1), if (ano == mesAtual.year) mesAtual else YearMonth.of(ano, 12), codigo)
         } else {

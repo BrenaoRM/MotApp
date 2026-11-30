@@ -73,6 +73,23 @@ class ContratoQuatroTest {
         assertEquals("atual", periodo(""""medida":"total""""))
     }
 
+    @Test fun textoComNomeDeCategoriaViraACategoria() {
+        val categorias = mapOf(1L to "🍔 Lanche", 2L to "Saúde")
+        fun c(campos: String) =
+            contrato.lerPlano("""{"chamadas":[{"f":"consultar",$campos}]}""", mes, categorias, emptyMap())!!.single()
+        c(""""texto":"lanche"""").let {
+            assertEquals(1L, it.categoriaId)
+            assertEquals(1L, it.consulta!!.categoriaId)
+            assertNull(it.consulta!!.texto)
+        }
+        assertEquals(2L, c(""""texto":"saude"""").consulta!!.categoriaId)
+        c(""""texto":"uber"""").consulta!!.let { assertNull(it.categoriaId); assertEquals("uber", it.texto) }
+        // com categoria já dita, ou em ganhos, o texto continua sendo texto
+        c(""""categoria":"Saúde","texto":"lanche"""").consulta!!
+            .let { assertEquals(2L, it.categoriaId); assertEquals("lanche", it.texto) }
+        assertNull(c(""""tipo":"receita","texto":"lanche"""").consulta!!.categoriaId)
+    }
+
     @Test fun ferramentasNovasSaoLidas() {
         val fatura = ler("""{"f":"fatura","mes":"proximo","cartao":"Nubank"}""").single()
         assertEquals(YearMonth.of(2026, 12), fatura.mes)

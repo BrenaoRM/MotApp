@@ -642,8 +642,18 @@ def _ler_chamada(c, ferramentas, mes_atual, categorias, cartoes=()):
         texto = str(texto).strip()
         if not texto or len(texto) > 30:
             return None
+    # o modelo às vezes procura o nome de uma categoria como texto ("lanche"): vale a categoria (como o app lê)
+    if texto is not None and saida["categoria"] is None and saida["tipo"] == "despesa":
+        citada = next((c for c in categorias if _so_palavras(c) == _so_palavras(texto)), None)
+        if citada is not None:
+            saida["categoria"], texto = citada, None
     saida["texto"] = texto
     return saida
+
+
+def _so_palavras(texto):
+    sem_acento = unicodedata.normalize("NFKD", texto.lower()).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", " ", sem_acento).strip()
 
 
 def aceita_pela_gramatica(texto, mes_atual, categorias, cartoes=()):
