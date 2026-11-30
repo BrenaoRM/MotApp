@@ -60,16 +60,48 @@ object Atalhos {
     private val NUMERO = Regex(
         "(?iu)(r\\$\\s*)?\\b((?:\\d{1,3}(?:\\.\\d{3})+|\\d+)(?:[,.]\\d{1,2})?)(\\s*(?:reais|real|contos?)\\b)?",
     )
-    private val VERBO = Regex("(?iu)^.*?\\b(?:adicion|registr|anot|lan[cç]|coloc|bot[ae]|inclu|salv)\\p{L}*")
+    private val VERBO = Regex("(?iu)^.*?\\b(?:adicion|registr|anot|lan[cç](?!h)|coloc|bot[ae]|inclu|salv)\\p{L}*")
     private val SOBRA_NO_INICIO =
         Regex("(?iu)^(?:(?:a[ií]|pra mim|um|uma|o|a|novo|nova|gasto|despesa|compra|de|do|da|com|no|na|em|por)(?:\\s+|$))+")
     private val SOBRA_NO_FIM = Regex("(?iu)(?:\\s+(?:de|do|da|com|no|na|em|por|pfv|por favor))+$")
     private val VIRGULAS_SOBRANDO = Regex("\\s*,(?=\\s*(?:,|$))")
 
+    /** Como começa quem só responde o que foi perguntado: "foi 12", "custou 12", "o valor é 12". */
+    private val INICIO_DE_RESPOSTA =
+        Regex("(?iu)^(?:(?:foi|foram|custou|deu|paguei|gastei|saiu|por|o valor|valor|[eé]|uns|umas|s[oó])(?:[\\s,:]+|$))+")
+
+    /** No texto sem acento: com uma destas, a mensagem é outra pergunta ou outro assunto, não a resposta do registro. */
+    private val OUTRO_ASSUNTO = Regex(
+        "\\b(quanto|qual|quais|quando|onde|como|porque|por que|pq|que|posso|pode|consigo|compar\\w*|mostr\\w*|resumo|" +
+            "sald\\w*|sobr\\w*|falt\\w*|orcament\\w*|econom\\w*|previs\\w*|salario|renda|recebi|ganh\\w*|mes|meses|ano|anos|" +
+            "semanas?|dias|ultim\\w*|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\\b",
+    )
+
     // Procuradas no texto sem acento e minúsculo (ver [dobrar])
     private val DIA_RELATIVO = Regex("\\b(?:(?:no|na|em|de) )?(?:dia (?:de )?)?(anteontem|ontem|hoje)\\b")
     private val DIA_E_MES = Regex("\\b(?:(?:no|em) )?(?:dia )?(\\d{1,2})/(\\d{1,2})(?:/(\\d{4}))?\\b")
     private val DIA_DO_MES = Regex("\\b(?:(?:no|em) )?dia (\\d{1,2})\\b(?!\\s*(?:reais|real|contos?|[,.]\\d))")
+
+    /**
+     * A resposta curta ao "Qual foi o valor?" do registro ("12 reais", "lanche 12") completa o [pendente].
+     * null = não é essa resposta, e a mensagem segue o caminho normal.
+     */
+    fun completar(pendente: GastoPedido, resposta: String, categorias: List<Categoria>, hoje: LocalDate): RespostaDeAtalho? {
+        val t = normalizado(resposta)
+        // "lanche" começa como o verbo "lançar": não é um pedido de registro novo
+        val pedidoNovo = PEDE_REGISTRO.matches(t) && !t.startsWith("lanche")
+        if ('?' in resposta || pedidoNovo || OUTRO_ASSUNTO.containsMatchIn(t) || t.split(' ').size > 8) return null
+        val (data, semData) = separarData(resposta.trim(), hoje)
+        val (categoriaId, texto) = separarCategoria(semData, categorias)
+        val numero = numeroDoValor(texto) ?: return null
+        val centavos = emCentavos(numero.groupValues[2]) ?: return null
+        // A descrição já dada vale: a pergunta era só o valor
+        val descricao = pendente.descricao.ifEmpty { limpar(texto.removeRange(numero.range).trim().replace(INICIO_DE_RESPOSTA, "")) }
+        return confirmar(GastoPedido(descricao, centavos, data ?: pendente.data, pendente.categoriaId ?: categoriaId))
+    }
+
+    private fun normalizado(texto: String) =
+        NormalizacaoTexto.semAcento(texto.lowercase(Locale.ROOT)).replace(Regex("[^a-z0-9%]+"), " ").trim()
 
     fun responder(
         texto: String,
@@ -78,7 +110,7 @@ object Atalhos {
         mesGlobal: YearMonth,
         hoje: LocalDate,
     ): RespostaDeAtalho? {
-        val t = NormalizacaoTexto.semAcento(texto.lowercase(Locale.ROOT)).replace(Regex("[^a-z0-9%]+"), " ").trim()
+        val t = normalizado(texto)
         fun totais(): Triple<String, Long, Long> {
             val mes = Perguntas.extrairMes(texto, mesGlobal, hoje)
             val (renda, gasto) = RespondedorDePerguntas.rendaEGasto(transacoes, categorias, mes, hoje)
@@ -162,25 +194,33 @@ object Atalhos {
         // Data e categoria saem antes do valor: os números delas não são dinheiro
         val (data, semData) = separarData(pedido, hoje)
         val (categoriaId, texto) = separarCategoria(semData, categorias)
-        val numeros = NUMERO.findAll(texto).toList()
-        // Com mais de um número ("2 pastéis por 12 reais"), vale o que vem com moeda; senão o último
-        val numero = numeros.lastOrNull { it.groupValues[1].isNotEmpty() || it.groupValues[3].isNotEmpty() }
-            ?: numeros.lastOrNull()
+        val numero = numeroDoValor(texto)
         val centavos = numero?.let { emCentavos(it.groupValues[2]) }
         val semValor = if (numero == null) texto else texto.removeRange(numero.range)
-        val descricao = semValor.replace(VERBO, "").replace(Regex("\\s+"), " ").replace(VIRGULAS_SOBRANDO, "")
+        return confirmar(GastoPedido(limpar(semValor.replace(VERBO, "")), centavos, data, categoriaId))
+    }
+
+    /** Com mais de um número ("2 pastéis por 12 reais"), vale o que vem com moeda; senão o último. */
+    private fun numeroDoValor(texto: String): MatchResult? {
+        val numeros = NUMERO.findAll(texto).toList()
+        return numeros.lastOrNull { it.groupValues[1].isNotEmpty() || it.groupValues[3].isNotEmpty() } ?: numeros.lastOrNull()
+    }
+
+    /** O que sobra do texto vira a descrição do gasto. */
+    private fun limpar(texto: String): String =
+        texto.replace(Regex("\\s+"), " ").replace(VIRGULAS_SOBRANDO, "")
             .trim(' ', '.', ',', '!', '?', ':', '-')
             .replace(SOBRA_NO_INICIO, "").replace(SOBRA_NO_FIM, "").trim(' ', '.', ',', ':', '-')
             .replaceFirstChar { it.uppercase() }
-        val oQue = descricao.ifEmpty { "gasto" }
-        val resposta = if (centavos == null && descricao.isEmpty()) {
-            "O que foi e quanto custou? Escreva, por exemplo: adiciona lanche 12 reais."
-        } else if (centavos == null) {
-            "Qual foi o valor de \"$oQue\"? Escreva, por exemplo: adiciona $oQue 12 reais."
-        } else {
-            "Confira e confirme: $oQue, ${formatarReais(centavos)}."
+
+    private fun confirmar(gasto: GastoPedido): RespostaDeAtalho {
+        val centavos = gasto.valorCentavos
+        val resposta = when {
+            centavos != null -> "Confira e confirme: ${gasto.descricao.ifEmpty { "gasto" }}, ${formatarReais(centavos)}."
+            gasto.descricao.isEmpty() -> "O que foi e quanto custou?"
+            else -> "Qual foi o valor de \"${gasto.descricao}\"?"
         }
-        return RespostaDeAtalho(resposta, GastoPedido(descricao, centavos, data, categoriaId))
+        return RespostaDeAtalho(resposta, gasto)
     }
 
     private fun emCentavos(numero: String): Long? {

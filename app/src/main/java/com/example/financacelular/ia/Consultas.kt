@@ -7,11 +7,13 @@ import com.example.financacelular.ia.llm.DadosDaConversa
 import com.example.financacelular.ia.llm.Fato
 import com.example.financacelular.ia.llm.ItemDoFato
 import com.example.financacelular.ia.llm.TipoValor
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 import kotlin.math.abs
 
-enum class Agrupamento { CATEGORIA, NOME, DIA, MES, PAGAMENTO }
+enum class Agrupamento { CATEGORIA, NOME, DIA, MES, PAGAMENTO, DIA_SEMANA, LANCAMENTO }
 
 enum class Medida { TOTAL, QUANTIDADE, MEDIA, MAIOR, MENOR }
 
@@ -23,38 +25,116 @@ data class Consulta(
     val agrupar: Agrupamento? = null,
     val medida: Medida = Medida.TOTAL,
     val compararCom: String? = null,
+    /** Dia (ou primeiro dia) e último dia, no mês do [periodo]; com [ateMes], o último dia é o desse mês. */
+    val dia: Int? = null,
+    val ateDia: Int? = null,
+    val ateMes: YearMonth? = null,
+    val diaSemana: DayOfWeek? = null,
+    val pagamento: FormaPagamento? = null,
+    val cartaoId: Long? = null,
+    /** Só valores estritamente acima/abaixo, em centavos. */
+    val acimaDe: Long? = null,
+    val abaixoDe: Long? = null,
 )
 
 /** A ferramenta `consultar`: filtra os lançamentos realizados, agrupa, mede e compara. */
 object Consultas {
     private const val MAX_GRUPOS = 5
     private const val MAX_NOME = 40
+    private const val MESES_DA_MEDIA = 3L
+    private val NOS_DIAS = mapOf(
+        DayOfWeek.MONDAY to "às segundas", DayOfWeek.TUESDAY to "às terças", DayOfWeek.WEDNESDAY to "às quartas",
+        DayOfWeek.THURSDAY to "às quintas", DayOfWeek.FRIDAY to "às sextas", DayOfWeek.SATURDAY to "aos sábados",
+        DayOfWeek.SUNDAY to "aos domingos",
+    )
+    private val NOMES_DOS_DIAS = mapOf(
+        DayOfWeek.MONDAY to "segunda", DayOfWeek.TUESDAY to "terça", DayOfWeek.WEDNESDAY to "quarta",
+        DayOfWeek.THURSDAY to "quinta", DayOfWeek.FRIDAY to "sexta", DayOfWeek.SATURDAY to "sábado",
+        DayOfWeek.SUNDAY to "domingo",
+    )
+    private val NA_FORMA = mapOf(
+        FormaPagamento.DEBITO to "no débito", FormaPagamento.CARTAO_CREDITO to "no crédito",
+        FormaPagamento.DINHEIRO to "em dinheiro",
+    )
 
     fun consultar(c: Consulta, dados: DadosDaConversa): Fato {
-        val intervalo = resolverPeriodo(c.periodo, dados.mesAtual, dados.hoje)
-            ?: return Fato(Intencao.CONSULTAR, null, "Não entendi o período pedido.", emptyList())
+        fun intervaloDe(codigo: String, ateMes: YearMonth?) =
+            resolverPeriodo(codigo, dados.mesAtual, dados.hoje)?.recortar(c.dia, ateMes, c.ateDia, dados.hoje)
         val base = RespondedorDePerguntas.Base(dados.transacoes, dados.categorias, dados.hoje)
+        val tudo = c.periodo == TODO_O_HISTORICO
+        // do mês do primeiro lançamento até o mês aberto
+        fun historicoInteiro(): Intervalo? {
+            val de = base.primeiroMes(c.tipo)?.takeIf { it < dados.mesAtual } ?: dados.mesAtual
+            return resolverPeriodo(de.toString(), dados.mesAtual, dados.hoje)?.recortar(null, dados.mesAtual, null, dados.hoje)
+        }
+        val intervalo = (if (tudo) historicoInteiro() else intervaloDe(c.periodo, c.ateMes))
+            ?: return Fato(Intencao.CONSULTAR, null, "Não entendi o período pedido.", emptyList())
         val categoria = c.categoriaId?.takeIf { it in base.nomes }?.let { base.nome(it) }
         val texto = c.texto?.trim()?.take(30)?.takeIf { it.isNotEmpty() }
         fun nomeDe(t: Transacao) = (t.descricao?.trim()?.takeIf { it.isNotEmpty() } ?: base.nome(t.categoriaId))
             .take(MAX_NOME).trim()
-        fun filtrar(i: Intervalo) = base.noIntervalo(c.tipo, i)
+        val cartao = dados.cartoes.firstOrNull { it.id == c.cartaoId }?.nome?.take(MAX_NOME)
+        // quem pergunta por crédito ou cartão quer as compras mesmo com a fatura em aberto
+        val noCredito = c.pagamento == FormaPagamento.CARTAO_CREDITO || c.cartaoId != null
+        fun filtrar(i: Intervalo) = base.noIntervalo(c.tipo, i, noCredito)
+            .filter { c.pagamento == null || it.formaPagamento == c.pagamento }
+            .filter { c.cartaoId == null || it.cartaoId == c.cartaoId }
+            .filter { c.acimaDe == null || it.valorCentavos > c.acimaDe }
+            .filter { c.abaixoDe == null || it.valorCentavos < c.abaixoDe }
             .filter { categoria == null || it.categoriaId == c.categoriaId }
             .filter { texto == null || chave(texto) in chave(it.descricao ?: base.nome(it.categoriaId)) }
+            .filter { c.diaSemana == null || dia(it).dayOfWeek == c.diaSemana }
 
         val receita = c.tipo == TipoTransacao.RECEITA
         val oQue = if (receita) "ganhos" else "gastos"
-        val filtro = (categoria?.let { " em $it" } ?: "") + (texto?.let { " com \"$it\"" } ?: "")
-        val rotulo = categoria ?: texto
+        val filtro = (categoria?.let { " em $it" } ?: "") + (texto?.let { " com \"$it\"" } ?: "") +
+            (c.diaSemana?.let { " " + NOS_DIAS.getValue(it) } ?: "") +
+            (c.pagamento?.let { " " + NA_FORMA.getValue(it) } ?: "") + (cartao?.let { " no cartão $it" } ?: "") +
+            (c.acimaDe?.let { " acima de ${formatarReaisInteiros(it)}" } ?: "") +
+            (c.abaixoDe?.let { " abaixo de ${formatarReaisInteiros(it)}" } ?: "")
+        val rotulo = categoria ?: texto ?: cartao
         val lista = filtrar(intervalo)
+        // os limites citados no filtro também são números da frase, e precisam estar nos itens
+        val limites = listOfNotNull(c.acimaDe, c.abaixoDe).map { reais(null, it) }
+        val aberta = if (noCredito && lista.any(base::estaEmAberto)) " (inclui fatura em aberto)" else ""
 
-        val outro = c.compararCom?.let { resolverPeriodo(it, dados.mesAtual, dados.hoje) }
-        if (outro != null) return comparar(c.medida, oQue, filtro, intervalo, lista, outro, filtrar(outro))
+        // um intervalo entre meses já tem duas pontas, e o histórico inteiro não tem outro período: não se comparam
+        val outro = c.compararCom?.takeIf { c.ateMes == null && !tudo }?.let { intervaloDe(it, null) }
+        if (outro != null) {
+            val fato = comparar(c.medida, oQue, filtro, intervalo, lista, outro, filtrar(outro))
+            return fato.copy(itens = fato.itens + limites)
+        }
         if (lista.isEmpty()) {
-            return Fato(Intencao.CONSULTAR, intervalo.rotulo, "${intervalo.abertura} não encontrei $oQue$filtro.", emptyList())
+            return Fato(Intencao.CONSULTAR, intervalo.rotulo, "${intervalo.abertura} não encontrei $oQue$filtro.", limites)
         }
         val itens = ArrayList<ItemDoFato>()
-        fun fato(frase: String) = Fato(Intencao.CONSULTAR, intervalo.rotulo, frase, itens)
+        // os itens do resultado vêm primeiro; os limites do filtro, no fim
+        fun fato(frase: String) =
+            Fato(Intencao.CONSULTAR, intervalo.rotulo, frase.removeSuffix(".") + "$aberta.", itens + limites)
+
+        if (c.agrupar == Agrupamento.LANCAMENTO) {
+            val ordem = when (c.medida) {
+                Medida.MAIOR -> compareByDescending<Transacao> { it.valorCentavos }
+                Medida.MENOR -> compareBy<Transacao> { it.valorCentavos }
+                else -> compareByDescending<Transacao> { dia(it) }
+            }.thenBy { it.id }
+            val partes = lista.sortedWith(ordem).take(MAX_GRUPOS).map { t ->
+                val nome = nomeDe(t)
+                val d = dia(t)
+                val quando = "dia ${d.dayOfMonth}" + if (intervalo.meses.size > 1) " de ${nomeDoMes(d.monthValue)}" else ""
+                itens += reais(nome, t.valorCentavos)
+                itens += numero(nome, d.dayOfMonth.toLong())
+                "$nome ${formatarReaisInteiros(t.valorCentavos)} ($quando, ${nomeDaForma(t.formaPagamento).lowercase(Locale.ROOT)})"
+            }
+            val total = lista.sumOf { it.valorCentavos }
+            itens += reais(null, total)
+            itens += numero(null, lista.size.toLong())
+            val quantos = if (lista.size == 1) "1 lançamento" else "${lista.size} lançamentos"
+            return fato(
+                "${intervalo.abertura}, seus $oQue$filtro: ${partes.joinToString("; ")}; " +
+                    "ao todo $quantos, ${formatarReaisInteiros(total)}.",
+            )
+        }
 
         if (c.agrupar != null) {
             val variosMeses = intervalo.meses.size > 1
@@ -65,6 +145,8 @@ object Consultas {
                     Agrupamento.DIA -> dia(t).toString()
                     Agrupamento.MES -> mesDe(t)
                     Agrupamento.PAGAMENTO -> t.formaPagamento.name
+                    Agrupamento.DIA_SEMANA -> dia(t).dayOfWeek.name
+                    Agrupamento.LANCAMENTO -> t.id.toString()
                 }
             }.values.map { g ->
                 val t = g.first()
@@ -77,11 +159,9 @@ object Consultas {
                     Agrupamento.MES -> mesDe(t).split('-').let { (a, m) ->
                         nomeDoMes(m.toInt()) + if (a.toInt() == dados.hoje.year) "" else " de $a"
                     }
-                    Agrupamento.PAGAMENTO -> when (t.formaPagamento) {
-                        FormaPagamento.DINHEIRO -> "Dinheiro"
-                        FormaPagamento.DEBITO -> "Débito"
-                        FormaPagamento.CARTAO_CREDITO -> "Crédito"
-                    }
+                    Agrupamento.PAGAMENTO -> nomeDaForma(t.formaPagamento)
+                    Agrupamento.DIA_SEMANA -> NOMES_DOS_DIAS.getValue(dia(t).dayOfWeek)
+                    Agrupamento.LANCAMENTO -> nomeDe(t)
                 }
                 nome to medir(c.medida, g)
             }
@@ -113,6 +193,8 @@ object Consultas {
                 Agrupamento.DIA -> "dia"
                 Agrupamento.MES -> "mês"
                 Agrupamento.PAGAMENTO -> "forma de pagamento"
+                Agrupamento.DIA_SEMANA -> "dia da semana"
+                Agrupamento.LANCAMENTO -> "lançamento"
             }
             val medida = when (c.medida) {
                 Medida.TOTAL -> ""
@@ -161,6 +243,40 @@ object Consultas {
         }
     }
 
+    /**
+     * Números que enriquecem a resposta de um total do mês: a média dos meses anteriores e, acima dela, quanto um corte
+     * economizaria. Vazio para qualquer outro recorte.
+     */
+    fun contexto(c: Consulta, dados: DadosDaConversa): List<Fato> {
+        val simples = Consulta(periodo = c.periodo, categoriaId = c.categoriaId)
+        if (c != simples) return emptyList()
+        val intervalo = resolverPeriodo(c.periodo, dados.mesAtual, dados.hoje) ?: return emptyList()
+        val mes = intervalo.meses.singleOrNull()?.takeUnless { intervalo.porDia } ?: return emptyList()
+        val base = RespondedorDePerguntas.Base(dados.transacoes, dados.categorias, dados.hoje)
+        fun gastos(m: YearMonth) = base.noIntervalo(TipoTransacao.DESPESA, Intervalo(m.atDay(1), m.atEndOfMonth(), false, ""))
+        val anteriores = (1..MESES_DA_MEDIA).map { gastos(mes.minusMonths(it)) }.filter { it.isNotEmpty() }
+        if (anteriores.isEmpty()) return emptyList()
+        fun daCategoria(l: List<Transacao>) = l.filter { c.categoriaId == null || it.categoriaId == c.categoriaId }
+        val media = daCategoria(anteriores.flatten()).sumOf { it.valorCentavos } / anteriores.size
+        val atual = daCategoria(gastos(mes)).sumOf { it.valorCentavos }
+        if (media <= 0 || atual <= 0) return emptyList()
+        val nome = c.categoriaId?.takeIf { it in base.nomes }?.let { base.nome(it) }
+        val em = nome?.let { " em $it" }.orEmpty()
+        val meses = anteriores.size
+        val nosMeses = if (meses == 1) "no mês anterior" else "nos $meses meses anteriores"
+        val comparacao = Fato(
+            Intencao.CONSULTAR, null, "Para comparar, a média$em $nosMeses foi de ${formatarReaisInteiros(media)}.",
+            listOfNotNull(reais(nome, media), numero(null, meses.toLong()).takeIf { meses > 1 }),
+        )
+        if (nome == null || atual * 10 <= media * 11) return listOf(comparacao)
+        val corte = atual / 10
+        val conselho = Fato(
+            Intencao.CONSULTAR, null, "Cortar 10% do que foi gasto em $nome economizaria ${formatarReaisInteiros(corte)}.",
+            listOf(ItemDoFato(nome, TipoValor.PORCENTO, "10"), reais(nome, corte)),
+        )
+        return listOf(comparacao, conselho)
+    }
+
     /** Só total, quantidade e média comparam; "maior" e "menor" comparam o total. */
     private fun comparar(
         medida: Medida, oQue: String, filtro: String,
@@ -197,6 +313,12 @@ object Consultas {
         Medida.MEDIA -> l.sumOf { it.valorCentavos } / l.size
         Medida.MAIOR -> l.maxOf { it.valorCentavos }
         Medida.MENOR -> l.minOf { it.valorCentavos }
+    }
+
+    private fun nomeDaForma(f: FormaPagamento) = when (f) {
+        FormaPagamento.DINHEIRO -> "Dinheiro"
+        FormaPagamento.DEBITO -> "Débito"
+        FormaPagamento.CARTAO_CREDITO -> "Crédito"
     }
 
     /** Para comparar nomes: sem acento, minúsculas, espaços simples. */

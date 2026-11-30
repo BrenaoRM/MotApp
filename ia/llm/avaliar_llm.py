@@ -25,7 +25,8 @@ import verificador
 
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parents[1]
-PERGUNTAS = AQUI / "teste" / "perguntas_v2.jsonl"
+PERGUNTAS = AQUI / "teste" / "perguntas_v4.jsonl"
+REGISTROS = AQUI / "teste" / "registros.jsonl"   # perguntas reais do dono, medidas à parte
 GERADOS = AQUI / "dados" / "gerados"
 SERVIDOR = AQUI / "bin" / "llama-server.exe"
 RESULTADOS = RAIZ / "ia" / "resultados"
@@ -38,7 +39,8 @@ THINK_VAZIO = "<think>\n\n</think>\n\n"  # só com --com-think; o prompt do app 
 
 # ---------------------------------------------------------------- métricas
 
-_CAMPOS_DA_CHAVE = ("ferramenta", "mes", "categoria", "tipo", "periodo", "texto", "agrupar", "medida", "comparar_com", "valor")
+_CAMPOS_DA_CHAVE = ("ferramenta", "mes", "categoria", "tipo", "periodo", "texto", "agrupar", "medida", "comparar_com", "valor", "falta",
+                    "dia", "ate_mes", "ate_dia", "dia_semana", "pagamento", "cartao", "acima", "abaixo")
 
 # Publica só o modo que atingir (Design - IA que analisa)
 LIMITE_PLANO = {"rapida": 0.85, "media": 0.90, "inteligente": 0.90}
@@ -56,15 +58,15 @@ def _chave(chamada):
     return tuple(gp.normalizar(texto) if k == "texto" and texto else chamada.get(k) for k in _CAMPOS_DA_CHAVE)
 
 
-def _normalizar_chamadas(chamadas, mes_atual, categorias):
+def _normalizar_chamadas(chamadas, mes_atual, categorias, cartoes=()):
     """Chamadas em forma canônica (mês resolvido: "atual" == mês atual), como o app as lê."""
-    lido = gp.ler_plano(json.dumps({"chamadas": chamadas}, ensure_ascii=False), mes_atual, categorias)
+    lido = gp.ler_plano(json.dumps({"chamadas": chamadas}, ensure_ascii=False), mes_atual, categorias, cartoes)
     return [_chave(c) for c in lido or []]
 
 
-def plano_do_modelo(texto, mes_atual, categorias):
+def plano_do_modelo(texto, mes_atual, categorias, cartoes=()):
     """Chamadas lidas como o app lê; None = JSON inválido (erro, não recusa)."""
-    lido = gp.ler_plano(texto, mes_atual, categorias)
+    lido = gp.ler_plano(texto, mes_atual, categorias, cartoes)
     return None if lido is None else [_chave(c) for c in lido]
 
 
@@ -197,6 +199,9 @@ def troca_de_papel(resposta, fatos):
     return False
 
 
+MES_DOS_DADOS = "2026-11"  # mês atual dos fatos de treino (ExportarFatosParaTreino.kt)
+
+
 def resposta_fiel(resposta, fatos):
     """Toda frase aprovada pelo verificador, com o período vigente passando de frase em frase."""
     lista = verificador.frases(resposta or "")
@@ -204,7 +209,7 @@ def resposta_fiel(resposta, fatos):
         return False
     periodo = None
     for frase in lista:
-        ok, periodo = verificador.verificar_frase(frase, fatos, periodo)
+        ok, periodo = verificador.verificar_frase(frase, fatos, periodo, MES_DOS_DADOS)
         if not ok:
             return False
     return True
@@ -268,7 +273,8 @@ def _ler_jsonl(caminho):
 
 
 def _fatos_por_frase():
-    return {f["frase"]: f for f in _ler_jsonl(GERADOS / "fatos.jsonl")}
+    fatos = _ler_jsonl(GERADOS / "fatos.jsonl")
+    return {f["frase"]: f for f in fatos + [c for x in fatos for c in x.get("contexto", [])]}
 
 
 def _fatos_do_prompt(prompt, por_frase):
@@ -302,19 +308,39 @@ def avaliar_modelo(modelo, nome, com_think=False, limite_validacao=None, log=pri
     tokens, ms = 0, 0.0
     with Servidor(modelo, adaptador=adaptador) as s:
         casos, detalhes = [], []
+        def planejar(q):
+            cartoes = q.get("cartoes", [])
+            prompt = contrato.montar_prompt_plano(
+                q["pergunta"], q["mes_atual"], q["categorias"], q["historico"], cartoes) + sufixo
+            return s.completar(prompt, contrato.gramatica_plano(q["mes_atual"], q["categorias"], cartoes), n_predict=256)
+
+        def ler(q, texto):
+            return (plano_do_modelo(texto, q["mes_atual"], q["categorias"], q.get("cartoes", [])),
+                    _normalizar_chamadas(q["plano_esperado"], q["mes_atual"], q["categorias"], q.get("cartoes", [])))
+
         for q in perguntas:
-            prompt = contrato.montar_prompt_plano(q["pergunta"], q["mes_atual"], q["categorias"], q["historico"]) + sufixo
-            texto, n, t = s.completar(prompt, contrato.gramatica_plano(q["mes_atual"], q["categorias"]), n_predict=256)
+            texto, n, t = planejar(q)
             tokens, ms = tokens + n, ms + t
-            previsto = plano_do_modelo(texto, q["mes_atual"], q["categorias"])
-            esperado = _normalizar_chamadas(q["plano_esperado"], q["mes_atual"], q["categorias"])
+            previsto, esperado = ler(q, texto)
             casos.append((previsto, esperado))
             detalhes.append({"pergunta": q["pergunta"], "saida": texto, "exato": plano_exato(previsto, esperado)})
         resultado = resumir_planos(casos)
         log("[plano] %s" % resultado)
+        certos, erros = 0, []
+        registros = _ler_jsonl(REGISTROS) if REGISTROS.exists() else []
+        for q in registros:
+            texto, _, _ = planejar(q)
+            ok = plano_exato(*ler(q, texto))
+            certos += ok
+            if not ok:
+                erros.append({"pergunta": q["pergunta"], "saida": texto})
+        if registros:
+            resultado["registros_exato"], resultado["falhas_registros"] = certos / len(registros), erros
+            log("[registros] %d de %d" % (certos, len(registros)))
 
         validacao = GERADOS / "resposta_valid.jsonl"
         puladas = ambiguos = 0
+        infieis = []
         fieis = com_papeis = trocas_papeis = usados = 0
         if validacao.exists():
             por_frase = _fatos_por_frase()
@@ -323,10 +349,13 @@ def avaliar_modelo(modelo, nome, com_think=False, limite_validacao=None, log=pri
                 if fatos is None:
                     puladas += 1
                     continue
-                resp, n, t = s.completar(l["prompt"] + sufixo, n_predict=260)
+                resp, n, t = s.completar(l["prompt"] + sufixo, n_predict=384)
                 tokens, ms = tokens + n, ms + t
                 usados += 1
-                fieis += resposta_fiel(resp, fatos)
+                if resposta_fiel(resp, fatos):
+                    fieis += 1
+                else:
+                    infieis.append({"resposta": resp, "fatos": fatos})
                 ambiguos += sum(fato_ambiguo(f) for f in fatos)
                 if cita_papeis(fatos):
                     com_papeis += 1
@@ -342,7 +371,9 @@ def avaliar_modelo(modelo, nome, com_think=False, limite_validacao=None, log=pri
         "modelo": Path(modelo).name + (" + " + Path(adaptador).name if adaptador else ""), "nome": nome, "seed": SEED, "com_think": com_think,
         "gpu_compartilhada": bool(na_gpu), "processos_na_gpu": len(na_gpu),
     })
-    resultado["falhas_plano"] = [d for d in detalhes if not d["exato"]][:10]
+    # todas, para dar para analisar sem avaliar de novo
+    resultado["falhas_plano"] = [d for d in detalhes if not d["exato"]]
+    resultado["falhas_resposta"] = infieis
     return resultado
 
 
@@ -412,6 +443,7 @@ def tabela():
         ("plano parcial (F1)", lambda d: pct(d["plano_parcial"])),
         ("recusa correta", lambda d: pct(d["recusa_correta"])),
         ("fidelidade", lambda d: pct(d["fidelidade"])),
+        ("registros do dono", lambda d: pct(d.get("registros_exato"))),
         ("troca de papel (menor é melhor)", lambda d: pct(d["troca_de_papel"])),
         ("tokens/s (PC, GPU compartilhada)", lambda d: "-" if d["tokens_por_s_pc"] is None else "%.0f" % d["tokens_por_s_pc"]),
         ("perguntas de plano", lambda d: str(d["n_perguntas"])),

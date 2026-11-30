@@ -27,10 +27,13 @@ LORA = AQUI / "modelos" / "lora"
 GGUF = AQUI / "modelos" / "gguf"
 RESULTADOS = AQUI.parent / "resultados" / "llm"
 BASES = AQUI / "modelos" / "base"
-CONFIG_LOTE = {"0.6B": (8, 2), "1.7B": (4, 4), "4B": (1, 16), "Qwen3.5-2B": (2, 8)}  # espelha treinar_lora.CONFIG (lote, acumulação)
-MODOS = [("rapida", "0.6B"), ("media", "1.7B"), ("inteligente", "Qwen3.5-2B")]  # base curta = Qwen3-<base>; nome completo vale como está
+CONFIG_LOTE = {"0.6B": (8, 2), "1.7B": (4, 4), "4B": (1, 16), "Qwen3.5-2B": (2, 8),
+               "Qwen3.5-4B": (1, 16)}  # espelha treinar_lora.CONFIG (lote, acumulação)
+MODOS = [("rapida", "0.6B"), ("media", "1.7B"), ("inteligente", "Qwen3.5-2B"),
+         ("completa", "Qwen3.5-4B")]  # base curta = Qwen3-<base>; nome completo vale como está
 MODOS_PADRAO = "rapida,media"  # a Inteligente (Qwen3.5-2B) só roda se pedida: --modos inteligente
 PORTA_PROFESSOR = 8081
+ESPERA_OOM = 300
 LINHA_FINAL = re.compile(r"^\{'tentativas': \d+, 'aprovadas': \d+")
 
 
@@ -166,7 +169,7 @@ def fumaca():
     log("[fumaça] ok")
 
 
-def modo(nome, base):
+def modo(nome, base, so_treino=False):
     lora = LORA / nome
     gguf = GGUF / ("motapp-%s-q4km.gguf" % nome)
     lora.mkdir(parents=True, exist_ok=True)
@@ -182,16 +185,21 @@ def modo(nome, base):
             if rc == 0:
                 break
             if rc == 3:
-                if metade or lote_padrao < 2:
-                    log("[%s] OOM na GPU com %s (lote %s): registrado, seguindo sem este modo" % (
-                        nome, base, "reduzido" if metade else "mínimo"))
+                if metade:
+                    log("[%s] OOM na GPU com %s (lote reduzido): registrado, seguindo sem este modo" % (nome, base))
                     return
+                if lote_padrao < 2:  # já é o mínimo: pode ter sido outro programa na GPU, retoma do checkpoint
+                    log("[%s] OOM na GPU com o lote mínimo: nova tentativa em 5 min" % nome)
+                    time.sleep(ESPERA_OOM)
+                    continue
                 metade = True  # mesmo lote efetivo: metade do lote, o dobro da acumulação
                 extra = ["--lote", str(lote_padrao // 2), "--acum", str(acum_padrao * 2)]
                 log("[%s] OOM na GPU: nova tentativa com lote %d x acumulação %d" % (nome, lote_padrao // 2, acum_padrao * 2))
         else:
             log("[%s] treino FALHOU 3 vezes, seguindo para o próximo modo. Fim do stdout:\n%s" % (nome, _cauda(lora / "stdout.log")))
             return
+    if so_treino:  # quem chamou exporta só o adaptador e avalia com a base
+        return
     if gguf.exists():
         log("[%s] GGUF já existe, pulando exportação" % nome)
     elif etapa("%s exportação" % nome, [PY, "exportar_gguf.py", "--lora", lora / "final", "--saida", gguf, "--base", dir_base(base)],
@@ -216,6 +224,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--modos", default=MODOS_PADRAO, help="modos a treinar, separados por vírgula (padrão %s)" % MODOS_PADRAO)
     ap.add_argument("--sem-espera", action="store_true", help="não espera o gerador nem encerra o professor (só se já terminou)")
+    ap.add_argument("--so-treino", action="store_true", help="não gera o modelo fundido nem o avalia (publicação em base + adaptador)")
     a = ap.parse_args(argv)
     log("[orquestração] iniciada (PID %d)" % __import__("os").getpid())
     if not a.sem_espera:
@@ -224,7 +233,7 @@ def main(argv=None):
         parar_professor()
     fumaca()
     for nome, base in escolher_modos(a.modos):
-        modo(nome, base)
+        modo(nome, base, a.so_treino)
     etapa("tabela", [PY, "avaliar_llm.py", "--tabela"], AQUI / "modelos" / "tabela.log")
     log("[orquestração] concluída; tabela em ia/resultados/llm.md")
 

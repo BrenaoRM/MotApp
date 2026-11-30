@@ -1,6 +1,10 @@
 package com.example.financacelular.ia.llm
 
+import com.example.financacelular.data.CartaoEntity
+import com.example.financacelular.data.AfazerEntity
 import com.example.financacelular.data.Categoria
+import com.example.financacelular.data.InvestimentoEntity
+import com.example.financacelular.data.Meta
 import com.example.financacelular.data.DespesaRecorrente
 import com.example.financacelular.data.Orcamento
 import com.example.financacelular.data.TipoTransacao
@@ -8,11 +12,13 @@ import com.example.financacelular.data.Transacao
 import com.example.financacelular.data.idDaCategoriaFatura
 import com.example.financacelular.ia.Analises
 import com.example.financacelular.ia.Atipico
+import com.example.financacelular.ia.Carteira
 import com.example.financacelular.ia.Consulta
 import com.example.financacelular.ia.Consultas
 import com.example.financacelular.ia.Intencao
 import com.example.financacelular.ia.Pergunta
 import com.example.financacelular.ia.Perguntas
+import com.example.financacelular.ia.Planejamento
 import com.example.financacelular.ia.Recomendacao
 import com.example.financacelular.ia.RespondedorDePerguntas
 import kotlinx.coroutines.CancellationException
@@ -36,7 +42,14 @@ data class DadosDaConversa(
     val atipicos: List<Atipico>,
     val mesAtual: YearMonth,
     val hoje: LocalDate,
+    val cartoes: List<CartaoEntity> = emptyList(),
+    val metas: List<Meta> = emptyList(),
+    val investimentos: List<InvestimentoEntity> = emptyList(),
+    val afazeres: List<AfazerEntity> = emptyList(),
 )
+
+/** Uma pergunta e o que foi mostrado como resposta. [planoJson] nulo = o modelo não planejou esta troca. */
+data class Troca(val pergunta: String, val resposta: String, val planoJson: String?, val fatos: List<Fato>)
 
 sealed interface EventoResposta {
     /** Já verificada; a tela acrescenta. */
@@ -60,17 +73,28 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
 
     /** O que a geração (coroutine filha) passa para quem emite os eventos. */
     private sealed interface Interno {
-        class Plano(val json: String, val chamadas: List<Chamada>, val fatos: List<Fato>) : Interno
+        /** [anteriores] = números das trocas passadas, que a resposta também pode citar. */
+        class Plano(
+            val json: String, val chamadas: List<Chamada>, val fatos: List<Fato>, val anteriores: List<Fato> = emptyList(),
+        ) : Interno
         class Pedaco(val texto: String) : Interno
         data object Terminou : Interno
     }
 
-    fun responder(pergunta: String, historico: List<Pair<String, String>>, dados: DadosDaConversa): Flow<EventoResposta> = flow {
+    fun responder(
+        pergunta: String,
+        historico: List<Pair<String, String>>,
+        dados: DadosDaConversa,
+        /** Os números que o app calculou para esta pergunta, antes da primeira frase. */
+        aoCalcular: (List<Fato>) -> Unit = {},
+        /** Trocas anteriores com resposta e números; só entram na escrita quando a pergunta é continuação. */
+        memoria: List<Troca> = emptyList(),
+    ): Flow<EventoResposta> = flow {
         coroutineScope {
             val canal = Channel<Interno>(Channel.UNLIMITED)
             val geracao = launch {
                 try {
-                    withTimeoutOrNull(tempoLimiteMs) { gerar(pergunta, historico, dados, canal) }
+                    withTimeoutOrNull(tempoLimiteMs) { gerar(pergunta, historico, memoria, dados, canal) }
                 } finally {
                     canal.close() // fechar sem Terminou = falha ou tempo esgotado
                 }
@@ -89,6 +113,7 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                 when (m) {
                     is Interno.Plano -> {
                         plano = m
+                        aoCalcular(m.fatos)
                         if (m.chamadas.isEmpty()) break@leitura
                     }
                     is Interno.Pedaco -> {
@@ -98,7 +123,9 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                         while (true) {
                             val (frase, fim) = proximaFrase(visivel, consumido) ?: break
                             consumido = fim
-                            val (ok, novo) = Verificador.verificarFrase(frase, fatos, periodo)
+                            val (ok, novo) = Verificador.verificarFrase(
+                                frase, fatos + citaveis(plano.anteriores, frase), periodo, dados.mesAtual, dados.hoje.year,
+                            )
                             if (!ok) {
                                 interrompida = true
                                 break@leitura
@@ -125,6 +152,15 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                     emit(EventoResposta.Frase(contrato.textoRecusa))
                     emit(EventoResposta.Fim(p.json, Perguntas.SUGESTOES_INICIAIS))
                 }
+                p.chamadas.first().ferramenta == "perguntar" -> {
+                    // a pergunta é do app: o modelo só diz o que falta
+                    emit(EventoResposta.Frase(PERGUNTAS_DO_APP.getValue(p.chamadas.first().falta!!)))
+                    emit(EventoResposta.Fim(p.json, Perguntas.SUGESTOES_INICIAIS))
+                }
+                p.chamadas.any { it.ferramenta in FRASE_DO_APP } -> {
+                    for (f in p.fatos.map { it.frase }.distinct()) emit(EventoResposta.Frase(f))
+                    emit(EventoResposta.Fim(p.json, sugestoesDepois(p.chamadas)))
+                }
                 aprovadas.isEmpty() && !terminou && !interrompida -> emit(EventoResposta.UsarSistemaAtual)
                 else -> {
                     if (terminou && !interrompida) {
@@ -132,48 +168,66 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                         // frase sem pontuação pode ter sido cortada no meio (o fato dela entra com a frase pronta).
                         val resto = semPensamento(bruto.toString())?.substring(consumido)?.trim()
                         if (!resto.isNullOrEmpty() && resto.last() in ".!?" && aprovadas.size < maxFrases(p.fatos) &&
-                            Verificador.verificarFrase(resto, p.fatos, periodo).first && emitidas.add(normalizada(resto))
+                            Verificador.verificarFrase(
+                                resto, p.fatos + citaveis(p.anteriores, resto), periodo, dados.mesAtual, dados.hoje.year,
+                            ).first &&
+                            emitidas.add(normalizada(resto))
                         ) {
                             aprovadas += resto
                             emit(EventoResposta.Frase(resto))
                         }
                     }
-                    for (f in fatosNaoCitados(aprovadas, p.fatos)) if (emitidas.add(normalizada(f.frase))) emit(EventoResposta.Frase(f.frase))
-                    val sugestoes = RespondedorDePerguntas.SUGESTOES_DEPOIS[contrato.intencao(p.chamadas.first().ferramenta)]
-                        ?: Perguntas.SUGESTOES_INICIAIS
-                    emit(EventoResposta.Fim(p.json, sugestoes))
+                    for (f in fatosNaoCitados(aprovadas, p.fatos, dados)) if (emitidas.add(normalizada(f.frase))) emit(EventoResposta.Frase(f.frase))
+                    emit(EventoResposta.Fim(p.json, sugestoesDepois(p.chamadas)))
                 }
             }
         }
     }
 
     /** Roda na coroutine filha: plano, fatos e o texto em pedaços. Erro (fora cancelamento) só fecha o canal. */
-    private suspend fun gerar(pergunta: String, historico: List<Pair<String, String>>, dados: DadosDaConversa, canal: Channel<Interno>) {
+    private suspend fun gerar(
+        pergunta: String, historico: List<Pair<String, String>>, memoria: List<Troca>, dados: DadosDaConversa,
+        canal: Channel<Interno>,
+    ) {
         try {
             val faturaId = idDaCategoriaFatura(dados.categorias)
             val despesas = dados.categorias.filter { it.tipo == TipoTransacao.DESPESA && it.id != faturaId }
             val nomes = despesas.map { it.nome }
             val idsParaNomes = despesas.associate { it.id to it.nome }
+            val cartoes = dados.cartoes.associate { it.id to it.nome }
+            val nomesDosCartoes = cartoes.values.distinct()
             suspend fun planejar(hist: List<Pair<String, String>>): Pair<String, List<Chamada>?> {
                 val j = motor.gerar(
-                    contrato.promptPlano(pergunta, dados.mesAtual, nomes, hist),
-                    contrato.gramaticaPlano(dados.mesAtual, nomes), MAX_TOKENS_PLANO, contrato.prefixoPlano,
+                    contrato.promptPlano(pergunta, dados.mesAtual, nomes, hist, nomesDosCartoes),
+                    contrato.gramaticaPlano(dados.mesAtual, nomes, nomesDosCartoes), MAX_TOKENS_PLANO, contrato.prefixoPlano,
                 ) {}.trim()
-                return j to contrato.lerPlano(j, dados.mesAtual, idsParaNomes)
+                return j to contrato.lerPlano(j, dados.mesAtual, idsParaNomes, cartoes)
             }
             // Só pergunta com cara de continuação recebe o histórico: com ele, o modelo trata qualquer pergunta como
             // continuação e cola fatos da conversa anterior numa pergunta fora do escopo
-            val (json, lido) = planejar(if (ehContinuacao(pergunta)) historico else emptyList())
-            val chamadas = lido ?: return
+            // depois de um "perguntar", a próxima mensagem é a resposta dele
+            val respondendo = historico.lastOrNull()?.second?.contains(PLANO_DE_PERGUNTA) == true
+            val continua = respondendo || ehContinuacao(pergunta)
+            val (json, lido) = planejar(if (continua) historico else emptyList())
+            val chamadas = ajustarAoPedido(pergunta, lido ?: return, idsParaNomes)
             // lista vazia porque todas as chamadas foram descartadas não é recusa: sistema atual
             if (chamadas.isEmpty() && JSONObject(json).getJSONArray("chamadas").length() > 0) return
-            val fatos = chamadas.distinct().map { executar(it, dados) }
-            canal.send(Interno.Plano(json, chamadas, fatos))
-            if (chamadas.isEmpty()) return
+            if (chamadas.firstOrNull()?.ferramenta == "perguntar") {
+                canal.send(Interno.Plano(json, chamadas, emptyList()))
+                return
+            }
+            val pedidos = chamadas.distinct()
+            val doApp = chamadas.any { it.ferramenta in FRASE_DO_APP }
+            val contexto = if (doApp) emptyList() else pedidos.flatMap { c -> c.consulta?.let { Consultas.contexto(it, dados) }.orEmpty() }
+            val fatos = pedidos.map { executar(it, dados) } + contexto.distinct()
+            val conversa = if (continua) memoria.takeLast(TROCAS_NA_ESCRITA) else emptyList()
+            canal.send(Interno.Plano(json, chamadas, fatos, conversa.flatMap { it.fatos }))
+            if (chamadas.isEmpty() || doApp) return
             // aoPedaco roda na thread do motor: trySend no canal sem limite nunca bloqueia
             // dois fatos sem itens com a mesma frase (ex.: dois meses sem dados) entram uma vez só no prompt
             val fatosDoPrompt = fatos.filterIndexed { n, f -> f.itens.isNotEmpty() || fatos.indexOfFirst { it.itens.isEmpty() && it.frase == f.frase } == n }
-            motor.gerar(contrato.promptResposta(pergunta, fatosDoPrompt), null, MAX_TOKENS_RESPOSTA, contrato.prefixoResposta) { canal.trySend(Interno.Pedaco(it)) }
+            val prompt = contrato.promptResposta(pergunta, fatosDoPrompt, conversa.map { it.pergunta to it.resposta })
+            motor.gerar(prompt, null, MAX_TOKENS_RESPOSTA, contrato.prefixoResposta) { canal.trySend(Interno.Pedaco(it)) }
             canal.send(Interno.Terminou)
         } catch (e: CancellationException) {
             throw e
@@ -182,12 +236,23 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
         }
     }
 
+    private fun sugestoesDepois(chamadas: List<Chamada>) =
+        RespondedorDePerguntas.SUGESTOES_DEPOIS[contrato.intencao(chamadas.first().ferramenta)] ?: Perguntas.SUGESTOES_INICIAIS
+
     internal fun executar(c: Chamada, dados: DadosDaConversa): Fato = when (c.ferramenta) {
         "consultar" -> Consultas.consultar(c.consulta ?: Consulta(), dados)
+        "fatura" -> Carteira.fatura(c.mes ?: dados.mesAtual, c.cartaoId, dados)
+        "parcelas" -> Carteira.parcelas(dados)
+        "divergencias" -> Carteira.divergencias(c.mes ?: dados.mesAtual, c.categoriaId, dados)
+        "metas" -> Planejamento.metas(dados)
+        "investimentos" -> Planejamento.investimentos(dados)
+        "agenda" -> Planejamento.agenda(dados)
         "explicar_mudanca" -> Analises.explicarMudanca(c.mes ?: dados.mesAtual, c.categoriaId, dados)
         "posso_gastar" -> Analises.possoGastar(c.valorCentavos ?: 0L, c.categoriaId, dados)
         "projecao_mes" -> Analises.projecaoDoMes(dados)
         "resumo_do_mes" -> Analises.resumoDoMes(dados)
+        "poupanca" -> RespondedorDePerguntas.sobraNoPeriodo(c.periodo ?: "atual", dados)
+        "atipicos" -> RespondedorDePerguntas.foraDoPadraoNoPeriodo(c.periodo ?: "atual", dados)
         else -> RespondedorDePerguntas.fato(
             Pergunta(contrato.intencao(c.ferramenta), 1f, c.mes ?: dados.mesAtual, c.categoriaId),
             dados.transacoes, dados.categorias, dados.recorrentes, dados.orcamentos, dados.recomendacoes,
@@ -197,10 +262,25 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
 
     companion object {
         private const val MAX_TOKENS_PLANO = 256
-        private const val MAX_TOKENS_RESPOSTA = 256
 
-        /** "No máximo 4 frases curtas e 1 conselho se houver fato de economia" (sistema_resposta; igual ao gerar_respostas.py). */
-        private const val MAX_FRASES = 4
+        /** Respostas em que reescrever muda o sentido dos números: saem com a frase calculada pelo app. */
+        private val FRASE_DO_APP =
+            setOf(
+                "posso_gastar", "projecao_mes", "como_economizar", "fatura", "parcelas", "divergencias", "metas",
+                "investimentos", "agenda",
+            )
+        private const val PLANO_DE_PERGUNTA = "\"f\":\"perguntar\""
+        private val PERGUNTAS_DO_APP = mapOf(
+            "periodo" to "De qual período você quer saber? Por exemplo: este mês, mês passado ou últimos 3 meses.",
+            "categoria" to "De qual categoria você quer saber?",
+            "valor" to "Qual é o valor?",
+            "assunto" to "Não entendi bem. Você quer saber dos gastos, dos ganhos, do orçamento ou como economizar?",
+        )
+        private const val MAX_TOKENS_RESPOSTA = 384
+        private const val TROCAS_NA_ESCRITA = 2
+
+        /** "No máximo 6 frases curtas e 1 conselho se houver fato de economia" (sistema_resposta; igual ao gerar_respostas.py). */
+        private const val MAX_FRASES = 6
 
         private val ABREVIACOES = setOf("sr", "sra", "dr", "dra", "prof", "aprox", "obs")
 
@@ -239,6 +319,13 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
 
         /** Para comparar frases repetidas: sem espaços nas pontas, em minúsculas e sem a pontuação final. */
         internal fun normalizada(frase: String) = frase.trim().lowercase().trimEnd('.', '!', '?', ' ')
+
+        /**
+         * Fatos de trocas passadas que a [frase] pode citar: só os do período que ela nomeia. Entram sem período, porque a
+         * frase de comparação ("em novembro R$ 910, acima dos R$ 800 de outubro") começa pelo período atual.
+         */
+        private fun citaveis(anteriores: List<Fato>, frase: String): List<Fato> =
+            anteriores.filter { it.periodo == null || it.periodo.lowercase() in frase.lowercase() }.map { it.copy(periodo = null) }
 
         private fun maxFrases(fatos: List<Fato>): Int =
             MAX_FRASES + if (fatos.any { it.ferramenta == Intencao.COMO_ECONOMIZAR && it.itens.isNotEmpty() }) 1 else 0
@@ -292,8 +379,8 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
         }
 
         /** Fatos que nenhuma frase aprovada citou, na ordem do plano. Fato sem itens conta como citado se a frase dele saiu igual. */
-        private fun fatosNaoCitados(aprovadas: List<String>, fatos: List<Fato>): List<Fato> {
-            val citados = Verificador.fatosCitados(aprovadas, fatos)
+        private fun fatosNaoCitados(aprovadas: List<String>, fatos: List<Fato>, dados: DadosDaConversa): List<Fato> {
+            val citados = Verificador.fatosCitados(aprovadas, fatos, dados.mesAtual, dados.hoje.year)
             val ditas = aprovadas.map { normalizada(it) }.toSet()
             return fatos.filterIndexed { n, f ->
                 n !in citados && !(f.itens.isEmpty() && Verificador.frases(f.frase).all { normalizada(it) in ditas })

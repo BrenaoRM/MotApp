@@ -26,7 +26,8 @@ EPOCAS = 2
 EVAL_LOTE = 2   # avaliação com lote pequeno: os logits de 152k de vocabulário ocupam muita VRAM
 _SEM_GPU = False  # os testes de CPU ligam isto para construir os argumentos sem CUDA
 # base -> (lote por passo, acumulação, gradient checkpointing). Lote efetivo 16 em todos; ajustado à VRAM de 6 GB.
-CONFIG = {"0.6B": (8, 2, False), "1.7B": (4, 4, True), "4B": (1, 16, True), "Qwen3.5-2B": (2, 8, True)}
+CONFIG = {"0.6B": (8, 2, False), "1.7B": (4, 4, True), "4B": (1, 16, True), "Qwen3.5-2B": (2, 8, True),
+          "Qwen3.5-4B": (1, 16, True)}
 
 
 def dir_base(base):

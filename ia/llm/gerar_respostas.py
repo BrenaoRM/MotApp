@@ -22,7 +22,7 @@ import verificador
 AQUI = Path(__file__).resolve().parent
 FATOS = AQUI / "dados" / "gerados" / "fatos.jsonl"
 SEM_ITENS_A_CADA = 10  # id % 10 == 0: fato sem itens, resposta = a própria frase (sem professor)
-ALVO = 6500            # ~6.000 treino + 500 validação
+ALVO = 9000            # ~8.300 treino + 700 validação
 VALID_A_CADA = 13
 
 # Valor por extenso (o verificador só confere dígitos): dezenas e centenas sempre; unidades só com moeda/escala.
@@ -35,9 +35,23 @@ _EXTENSO = re.compile(
     re.IGNORECASE)
 
 # Só o professor vê estas instruções extras; o prompt de treino é o do contrato.
-EXTRA_PROFESSOR = " Não repita a pergunta. Escreva só a resposta, sem listas e sem markdown."
+# períodos literais e nenhuma conta: é o que o verificador (e o app) aceita
+EXTRA_PROFESSOR = (" Não repita a pergunta. Escreva só a resposta, sem listas e sem markdown. Diga cada período do jeito que o "
+                   "fato diz (o nome do mês, \"últimos 3 meses\", o ano em número), sem trocar por \"este mês\", \"mês passado\" "
+                   "ou \"ano passado\". Cite o período na primeira frase e sempre que ele mudar. Não faça contas: use só os "
+                   "valores escritos nos fatos.")
+# Um por pergunta: cada resposta é gerada sem ver as outras, e sem isto o professor começa quase sempre igual. Pedir a
+# primeira palavra varia mais que pedir um estilo; o gerúndio solto ("Somando os ganhos...") trocava o sentido dos números.
+_ABERTURAS = ("Você", "Foram", "Ao todo,", "O total", "Pelos seus registros,", "Nos seus lançamentos,", "Até aqui,", "Bom,",
+              "Então,", "O valor", "Seu", "Olha,")
+ESTILOS = tuple(' Comece a resposta com "%s".' % a for a in _ABERTURAS) + (
+    " Comece pelo nome da categoria, da loja ou do assunto perguntado.",
+    " Termine a primeira frase com o período, em vez de começar por ele.",
+    " Comece pela comparação, se os fatos trouxerem uma; senão, pelo que foi perguntado.",
+    "",
+)
 EXTRA_SEM_ECONOMIA = " Escreva uma frase por fato, só dizendo o que o fato diz."
-_CONSELHO = re.compile(r"conselho|considere|recomend|(revise|reduza|evite|mantenha|controle|tente|procure|aproveite)", re.IGNORECASE)
+_CONSELHO = re.compile(r"conselho|considere|recomend|\b(revise|reduza|evite|mantenha|controle|tente|procure|aproveite)\b", re.IGNORECASE)
 # A resposta fala com a pessoa ("você gastou"), nunca como se fosse ela
 _PRIMEIRA_PESSOA = re.compile(r"\b(gastei|recebi|paguei|comprei|economizei|meus?|minhas?)\b", re.IGNORECASE)
 _META = re.compile(r"\bfatos?\b|fato de economia|n[aã]o h[aá] (outros|mais|fatos|categorias|gastos)|n[aã]o foram? (mencionad|citad)|mencionad[oa]s? nos fatos",
@@ -68,8 +82,13 @@ def carregar_fatos(caminho=FATOS):
     return bons, len(fatos) - len(bons)
 
 
+# O app mostra a frase destes direto (AssistenteLlm.FRASE_DO_APP): o modelo nunca os reescreve
+DIRETOS_DO_APP = {"POSSO_GASTAR", "PROJECAO_MES", "COMO_ECONOMIZAR"}
+
+
 def separar_fatos(fatos):
     """(com itens, sem itens): o verificador não confere frase de fato sem itens, então ela nunca vai ao professor."""
+    fatos = [f for f in fatos if f["ferramenta"] not in DIRETOS_DO_APP]
     return [f for f in fatos if f["itens"]], [f for f in fatos if not f["itens"]]
 
 
@@ -84,10 +103,21 @@ def montar_caso(i, com_itens, sem_itens):
     if i % SEM_ITENS_A_CADA == 0:
         fato = rnd.choice(sem_itens)
         return pergunta_do_fato(fato, rnd), [fato], True
-    n = rnd.choices([1, 2, 3, 4], [0.5, 0.32, 0.13, 0.05])[0]
+    n = rnd.choices([1, 2, 3, 4], [0.4, 0.37, 0.16, 0.07])[0]
     escolhidos = rnd.sample(com_itens, n)
     pergunta = gp._juntar([pergunta_do_fato(f, rnd) for f in escolhidos], rnd)
-    return pergunta, escolhidos, False
+    # como no app: a média e o conselho calculados vêm depois dos fatos pedidos
+    extras = [c for f in escolhidos for c in f.get("contexto", [])]
+    return pergunta, escolhidos + extras, False
+
+
+def conversa_do_caso(i, com_itens):
+    """Em 1 a cada 4 casos, a troca anterior vai no prompt: [(pergunta, resposta)]."""
+    if i % 4 != 1:
+        return []
+    rnd = random.Random(9000 + i)
+    fato = rnd.choice(com_itens)
+    return [(gp._juntar([pergunta_do_fato(fato, rnd)], rnd), fato["frase"])]
 
 
 def _tem_economia(fatos):
@@ -126,13 +156,14 @@ def _sistema_do_professor(sistema, fatos):
     return sistema.replace(" e 1 conselho se houver fato de economia", "") + EXTRA_PROFESSOR + EXTRA_SEM_ECONOMIA
 
 
-def _tentar(pergunta, fatos, deterministico):
-    prompt = contrato.montar_prompt_resposta(pergunta, fatos)
+def _tentar(pergunta, fatos, deterministico, conversa=()):
+    prompt = contrato.montar_prompt_resposta(pergunta, fatos, conversa)
     if deterministico:
         return prompt, fatos[0]["frase"], None
     sistema = contrato.carregar()["sistema_resposta"]
-    resposta = gp.completar(prompt.replace(sistema, _sistema_do_professor(sistema, fatos), 1),
-                            seed=hash_estavel(pergunta), temperatura=0.6, n_predict=260)
+    estilo = ESTILOS[hash_estavel(pergunta) % len(ESTILOS)]
+    resposta = gp.completar(prompt.replace(sistema, _sistema_do_professor(sistema, fatos) + estilo, 1),
+                            seed=hash_estavel(pergunta), temperatura=0.7, n_predict=384)
     return prompt, resposta, avaliar_resposta(resposta, fatos)
 
 
@@ -141,7 +172,7 @@ def hash_estavel(texto):
 
 
 def _pergunta_da_resposta(prompt):
-    return prompt.split("Pergunta: ", 1)[1].split("\nFatos:", 1)[0]
+    return prompt.rsplit("Pergunta: ", 1)[1].split("\nFatos:", 1)[0]
 
 
 def gerar(limite, saida_dir, workers=4, fatos_arquivo=FATOS, log=print):
@@ -199,7 +230,7 @@ def gerar(limite, saida_dir, workers=4, fatos_arquivo=FATOS, log=print):
                     guarda.usar(pergunta)
                 casos.append((i, pergunta, escolhidos, det))
             validos = [c for c in casos if c[0] not in motivo_previo]
-            resultados = dict(zip((c[0] for c in validos), pool.map(lambda c: _tentar(c[1], c[2], c[3]), validos)))
+            resultados = dict(zip((c[0] for c in validos), pool.map(lambda c: _tentar(c[1], c[2], c[3], conversa_do_caso(c[0], com_itens)), validos)))
             for i, pergunta, escolhidos, det in casos:
                 if i in motivo_previo:
                     motivo = motivo_previo[i]
@@ -227,7 +258,7 @@ def gerar(limite, saida_dir, workers=4, fatos_arquivo=FATOS, log=print):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--limite", type=int, default=ALVO, help="respostas aprovadas a gerar (padrão 6500)")
+    ap.add_argument("--limite", type=int, default=ALVO, help="respostas aprovadas a gerar (padrão 9000)")
     ap.add_argument("--saida-dir", default=str(gp.SAIDA_PADRAO))
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")

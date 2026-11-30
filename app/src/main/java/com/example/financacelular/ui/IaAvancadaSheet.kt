@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
 import com.example.financacelular.ia.llm.ModeloDisponivel
+import com.example.financacelular.ia.llm.ModoIa
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -104,8 +107,9 @@ internal fun PilulaIaAvancada(estado: EstadoModelo, onClick: () -> Unit) {
 }
 
 /**
- * Folha "IA avançada": baixar, acompanhar o download, atualizar ou desativar. Há um modelo só (protótipo aprovado de
- * 2026-11-28). O download roda no WorkManager; o estado vem do [GerenciadorDeModelo].
+ * Folha "IA avançada": escolher o modelo (Padrão ou Completa, conforme a memória do aparelho e o catálogo), baixar,
+ * acompanhar o download, atualizar, trocar ou desativar (protótipo aprovado de 2026-11-29). O download roda no
+ * WorkManager; o estado vem do [GerenciadorDeModelo].
  */
 @Composable
 internal fun FolhaIaAvancada(aoFechar: () -> Unit) {
@@ -121,7 +125,8 @@ internal fun FolhaIaAvancada(aoFechar: () -> Unit) {
         withContext(Dispatchers.IO) { GerenciadorDeModelo.consultarCatalogo(context) }
         consultado = true
     }
-    val modelo = remember(consultado) { GerenciadorDeModelo.modosSuportados(context).firstOrNull() }
+    val modelos = remember(consultado) { GerenciadorDeModelo.modosSuportados(context) }
+    var escolhido by rememberSaveable { mutableStateOf<ModoIa?>(null) }
     val novo = remember(estado, consultado) { GerenciadorDeModelo.atualizacaoDisponivel(context) }
 
     LaunchedEffect(estado) {
@@ -160,13 +165,15 @@ internal fun FolhaIaAvancada(aoFechar: () -> Unit) {
         CabecalhoDeFolha("IA avançada", aoFechar, subtitulo = "Roda no seu celular", fecharAtivo = !baixando)
         when (atual) {
             EstadoModelo.Desativado -> {
-                AvisoDeWifi(modelo?.let { tamanhoDe(it) })
+                val selecionado = modelos.firstOrNull { it.modo == escolhido } ?: modelos.firstOrNull()
+                EscolhaDeModelo(modelos, selecionado) { escolhido = it }
+                AvisoDeWifi(selecionado?.let { tamanhoDe(it) })
                 Spacer(Modifier.height(20.dp))
                 BotaoPrincipal(
                     "Baixar",
-                    { modelo?.let { GerenciadorDeModelo.ativar(context, it) } },
+                    { selecionado?.let { GerenciadorDeModelo.ativar(context, it) } },
                     Modifier.fillMaxWidth(),
-                    enabled = modelo != null,
+                    enabled = selecionado != null,
                 )
             }
             is EstadoModelo.Baixando -> {
@@ -191,8 +198,12 @@ internal fun FolhaIaAvancada(aoFechar: () -> Unit) {
             }
             is EstadoModelo.Antigo -> {
                 if (atual.falhou) AvisoDeFalha()
-                if (novo != null) {
-                    BotaoDeAtualizar(novo) { GerenciadorDeModelo.ativar(context, novo) }
+                // o modelo antigo não vale mais: escolhe qual baixar, começando pelo mesmo modo
+                val selecionado = modelos.firstOrNull { it.modo == escolhido }
+                    ?: modelos.firstOrNull { it.modo == atual.modo } ?: modelos.firstOrNull()
+                if (selecionado != null) {
+                    EscolhaDeModelo(modelos, selecionado) { escolhido = it }
+                    BotaoDeAtualizar(selecionado) { GerenciadorDeModelo.ativar(context, selecionado) }
                 } else {
                     Text(
                         "O modelo novo ainda não está disponível.",
@@ -210,9 +221,19 @@ internal fun FolhaIaAvancada(aoFechar: () -> Unit) {
                 )
             }
             is EstadoModelo.Pronto -> {
-                LinhaPronta()
+                LinhaPronta(atual.modo)
                 if (atual.falhou) AvisoDeFalha()
-                if (novo != null) BotaoDeAtualizar(novo) { GerenciadorDeModelo.ativar(context, novo) }
+                if (novo != null && novo.modo == atual.modo) {
+                    BotaoDeAtualizar(novo) { GerenciadorDeModelo.ativar(context, novo) }
+                }
+                modelos.filter { it.modo != atual.modo }.forEach { outro ->
+                    Spacer(Modifier.height(12.dp))
+                    BotaoSecundario(
+                        "Trocar para a ${outro.modo.titulo} (${tamanhoDe(outro)})",
+                        { GerenciadorDeModelo.ativar(context, outro) },
+                        Modifier.fillMaxWidth(),
+                    )
+                }
                 Spacer(Modifier.height(20.dp))
                 BotaoSecundario(
                     "Desativar",
@@ -233,15 +254,53 @@ private fun tamanhoDe(bytes: Long): String {
     return if (mb >= 1000) "%.1f GB".format(Locale("pt", "BR"), mb / 1000.0) else "$mb MB"
 }
 
+/** Um cartão por modelo que o aparelho aguenta; o escolhido tem a borda violeta. */
 @Composable
-private fun LinhaPronta() {
+private fun EscolhaDeModelo(modelos: List<ModeloDisponivel>, selecionado: ModeloDisponivel?, aoEscolher: (ModoIa) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 14.dp)) {
+        modelos.forEach { m ->
+            val marcado = m.modo == selecionado?.modo
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (marcado) RoxoHero.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface)
+                    .border(
+                        2.dp,
+                        if (marcado) RoxoHero else MaterialTheme.colorScheme.outline,
+                        RoundedCornerShape(18.dp),
+                    )
+                    .selectable(selected = marcado, role = Role.RadioButton) { aoEscolher(m.modo) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text(m.modo.titulo, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Text(tamanhoDe(m), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                }
+                descricaoDe(m.modo)?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+private fun descricaoDe(modo: ModoIa): String? = when (modo) {
+    ModoIa.INTELIGENTE -> "Responde mais rápido"
+    ModoIa.COMPLETA -> "Mais lenta. Celulares com 8 GB ou mais"
+    ModoIa.RAPIDA, ModoIa.MEDIA -> null
+}
+
+@Composable
+private fun LinhaPronta(modo: ModoIa) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(start = 2.dp, top = 16.dp)
     ) {
         Box(Modifier.size(8.dp).background(MaterialTheme.cores.textoGanho, CircleShape))
-        Text("Pronta", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text("${modo.titulo} pronta", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
