@@ -21,6 +21,8 @@ import com.example.financacelular.ia.Perguntas
 import com.example.financacelular.ia.Planejamento
 import com.example.financacelular.ia.Recomendacao
 import com.example.financacelular.ia.RespondedorDePerguntas
+import com.example.financacelular.ia.TODO_O_HISTORICO
+import com.example.financacelular.ia.pedeTodoOHistorico
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -205,7 +207,14 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
             val respondendo = historico.lastOrNull()?.second?.contains(PLANO_DE_PERGUNTA) == true
             val continua = respondendo || ehContinuacao(pergunta)
             val (json, lido) = planejar(if (continua) historico else emptyList())
-            val chamadas = lido ?: return
+            // o plano não tem "todo o histórico": o pedido é reconhecido na pergunta e vale para as consultas
+            val tudo = pedeTodoOHistorico(pergunta)
+            val chamadas = (lido ?: return).map { c ->
+                val q = c.consulta
+                if (!tudo || q == null) c else c.copy(
+                    consulta = q.copy(periodo = TODO_O_HISTORICO, compararCom = null, dia = null, ateDia = null, ateMes = null),
+                )
+            }
             // lista vazia porque todas as chamadas foram descartadas não é recusa: sistema atual
             if (chamadas.isEmpty() && JSONObject(json).getJSONArray("chamadas").length() > 0) return
             if (chamadas.firstOrNull()?.ferramenta == "perguntar") {

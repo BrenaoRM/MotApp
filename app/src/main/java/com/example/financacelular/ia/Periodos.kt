@@ -90,3 +90,23 @@ fun resolverPeriodo(codigo: String, mesAtual: YearMonth, hoje: LocalDate): Inter
         }
     }
 }
+
+/** Período "todo o histórico". O plano do modelo não o produz: o app o aplica quando a pergunta pede. */
+const val TODO_O_HISTORICO = "tudo"
+
+private val PEDE_TUDO = Regex(
+    """\b(desde sempre|de todos os tempos|vida (toda|inteira)|todo o (meu )?(periodo|historico)|""" +
+        """(periodo|historico) (todo|inteiro|completo)|desde o (comeco|inicio)(?! d)|""" +
+        """desde o primeiro (registro|lancamento)|desde que (comecei|instalei|uso|baixei))\b""",
+)
+
+/** Um período específico dito junto vale mais que o "desde sempre". */
+private val PERIODO_DITO = Regex(
+    """\b(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|20\d\d|""" +
+        """hoje|ontem|semana|passad[oa]|ultim\w*|(esse|este|neste|nesse|deste|desse|do|no) (mes|ano))\b""",
+)
+
+fun pedeTodoOHistorico(pergunta: String): Boolean {
+    val t = NormalizacaoTexto.semAcento(pergunta.lowercase()).replace(Regex("[^a-z0-9]+"), " ")
+    return PEDE_TUDO.containsMatchIn(t) && !PERIODO_DITO.containsMatchIn(t.replace(Regex("ate (hoje|agora)"), " "))
+}
