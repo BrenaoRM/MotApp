@@ -18,7 +18,8 @@ def test_casos_suficientes():
 
 @pytest.mark.parametrize("caso", _casos(), ids=lambda c: c["nota"])
 def test_caso(caso):
-    obtido = verificador.verificar_frase(caso["frase"], caso["fatos"], caso["periodo_vigente"])
+    obtido = verificador.verificar_frase(caso["frase"], caso["fatos"], caso["periodo_vigente"],
+                                         caso.get("mes_atual"), caso.get("ano_atual"))
     assert obtido == (caso["aprovada"], caso["periodo_depois"])
 
 

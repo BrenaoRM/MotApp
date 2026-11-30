@@ -199,6 +199,9 @@ def troca_de_papel(resposta, fatos):
     return False
 
 
+MES_DOS_DADOS = "2026-11"  # mês atual dos fatos de treino (ExportarFatosParaTreino.kt)
+
+
 def resposta_fiel(resposta, fatos):
     """Toda frase aprovada pelo verificador, com o período vigente passando de frase em frase."""
     lista = verificador.frases(resposta or "")
@@ -206,7 +209,7 @@ def resposta_fiel(resposta, fatos):
         return False
     periodo = None
     for frase in lista:
-        ok, periodo = verificador.verificar_frase(frase, fatos, periodo)
+        ok, periodo = verificador.verificar_frase(frase, fatos, periodo, MES_DOS_DADOS)
         if not ok:
             return False
     return True

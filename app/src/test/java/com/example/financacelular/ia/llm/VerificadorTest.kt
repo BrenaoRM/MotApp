@@ -2,6 +2,7 @@ package com.example.financacelular.ia.llm
 
 import com.example.financacelular.ia.GoldenIa
 import com.example.financacelular.ia.Intencao
+import java.time.YearMonth
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,7 +33,10 @@ class VerificadorTest {
         assertTrue(casos.size >= 25)
         val falhas = casos.mapNotNull { c ->
             val esperado = c.getBoolean("aprovada") to c.textoOuNulo("periodo_depois")
-            val obtido = Verificador.verificarFrase(c.getString("frase"), fatos(c), c.textoOuNulo("periodo_vigente"))
+            val obtido = Verificador.verificarFrase(
+                c.getString("frase"), fatos(c), c.textoOuNulo("periodo_vigente"),
+                c.textoOuNulo("mes_atual")?.let(YearMonth::parse), if (c.isNull("ano_atual")) null else c.getInt("ano_atual"),
+            )
             if (obtido == esperado) null else "${c.getString("nota")}: esperado $esperado, obtido $obtido"
         }
         assertTrue(falhas.joinToString("\n"), falhas.isEmpty())

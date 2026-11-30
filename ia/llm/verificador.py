@@ -39,9 +39,13 @@ def frases(texto):
 _PROIBIDA = re.compile(r"\bfatos?\b|\bdia (foi|é|era)\b(?! *[0-9])")
 
 
-def verificar_frase(frase, fatos, periodo_vigente):
-    """Devolve (aprovada, novo período vigente)."""
-    periodo, casamentos = _casamentos(frase, fatos, periodo_vigente)
+def verificar_frase(frase, fatos, periodo_vigente, mes_atual=None, ano_atual=None):
+    """Devolve (aprovada, novo período vigente).
+
+    mes_atual ("2026-11") é o mês aberto e ano_atual o ano de hoje (padrão: o do mês aberto). Sem eles,
+    "mês passado" e "outubro de <ano atual>" não são reconhecidos.
+    """
+    periodo, casamentos = _casamentos(frase, fatos, periodo_vigente, mes_atual, ano_atual)
     aprovada = (all(casamentos) and not _PROIBIDA.search(frase.lower()) and not _invertida(frase, fatos)
                 and not _comparacao_errada(frase) and not _tempo_inventado(frase, fatos))
     return aprovada, periodo
@@ -86,19 +90,40 @@ def _invertida(frase, fatos):
     return any(valor in ditos and verbo not in ditos[valor] for valor, verbo in _sobra_ou_falta(frase))
 
 
-def fatos_citados(frases_aprovadas, fatos):
+def fatos_citados(frases_aprovadas, fatos, mes_atual=None, ano_atual=None):
     """Índices (base 0) dos fatos com algum item citado nas frases, seguindo o período vigente."""
     periodo, citados = None, set()
     for frase in frases_aprovadas:
-        periodo, casamentos = _casamentos(frase, fatos, periodo)
+        periodo, casamentos = _casamentos(frase, fatos, periodo, mes_atual, ano_atual)
         for indices in casamentos:
             citados |= indices
     return citados
 
 
-def _casamentos(frase, fatos, periodo_vigente):
-    """Novo período vigente e, para cada número da frase, os índices dos fatos com item que casa."""
+def _casamentos(frase, fatos, periodo_vigente, mes_atual, ano_atual):
+    """Como _casar, na frase escrita; se sobrar número sem fato, vale a leitura com as datas como o app escreve."""
     texto = _normalizar(frase)
+    lido = _casar(texto, fatos, periodo_vigente)
+    if mes_atual and not all(lido[1]):
+        datado = _casar(_datar(texto, mes_atual, ano_atual), fatos, periodo_vigente)
+        if all(datado[1]):
+            return datado
+    return lido
+
+
+def _datar(texto, mes_atual, ano_atual):
+    """"mês passado" vira o mês anterior, "ano passado" o ano anterior e o ano de hoje depois do mês some."""
+    ano, mes = (int(x) for x in mes_atual.split("-"))
+    ano_atual = ano_atual or ano
+    anterior_ano, anterior_mes = (ano - 1, 12) if mes == 1 else (ano, mes - 1)
+    anterior = _MESES[anterior_mes - 1] + ("" if anterior_ano == ano_atual else " de %d" % anterior_ano)
+    texto = re.sub(r"\b(%s) de %d\b" % ("|".join(_MESES), ano_atual), r"\1", texto)
+    texto = re.sub(r"\b(?:mes passado|ultimo mes)\b", anterior, texto)
+    return re.sub(r"\bano (?:passado|anterior)\b", str(ano - 1), texto)
+
+
+def _casar(texto, fatos, periodo_vigente):
+    """Novo período vigente e, para cada número do texto, os índices dos fatos com item que casa."""
     periodo = _periodo(texto, fatos, periodo_vigente)
     casamentos = []
     for m in _NUMERO.finditer(_mascarar(texto, fatos)):
@@ -125,6 +150,8 @@ def _periodo(texto, fatos, anterior):
     return melhor
 
 
+_MESES = ("janeiro", "fevereiro", "marco", "abril", "maio", "junho",
+          "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
 _ULTIMOS = re.compile(r"ultimos (3|6|12) meses")
 _POR_EXTENSO = {"3": "tres", "6": "seis", "12": "doze"}
 
@@ -174,8 +201,8 @@ def _posicao(rotulo, texto):
 
 
 def _normalizar(s):
-    """Minúsculas, só ASCII (sem acento e sem emoji), espaços simples."""
-    s = "".join(c for c in unicodedata.normalize("NFKD", s.lower()) if ord(c) < 128)
+    """Minúsculas, só ASCII (sem acento e sem emoji), espaços simples; aspas simples valem como duplas."""
+    s = "".join(c for c in unicodedata.normalize("NFKD", s.lower().replace("'", '"')) if ord(c) < 128)
     return _ESPACOS.sub(" ", s).strip(" ")
 
 

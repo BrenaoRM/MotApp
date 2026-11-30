@@ -123,7 +123,9 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                         while (true) {
                             val (frase, fim) = proximaFrase(visivel, consumido) ?: break
                             consumido = fim
-                            val (ok, novo) = Verificador.verificarFrase(frase, fatos + citaveis(plano.anteriores, frase), periodo)
+                            val (ok, novo) = Verificador.verificarFrase(
+                                frase, fatos + citaveis(plano.anteriores, frase), periodo, dados.mesAtual, dados.hoje.year,
+                            )
                             if (!ok) {
                                 interrompida = true
                                 break@leitura
@@ -166,14 +168,16 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                         // frase sem pontuação pode ter sido cortada no meio (o fato dela entra com a frase pronta).
                         val resto = semPensamento(bruto.toString())?.substring(consumido)?.trim()
                         if (!resto.isNullOrEmpty() && resto.last() in ".!?" && aprovadas.size < maxFrases(p.fatos) &&
-                            Verificador.verificarFrase(resto, p.fatos + citaveis(p.anteriores, resto), periodo).first &&
+                            Verificador.verificarFrase(
+                                resto, p.fatos + citaveis(p.anteriores, resto), periodo, dados.mesAtual, dados.hoje.year,
+                            ).first &&
                             emitidas.add(normalizada(resto))
                         ) {
                             aprovadas += resto
                             emit(EventoResposta.Frase(resto))
                         }
                     }
-                    for (f in fatosNaoCitados(aprovadas, p.fatos)) if (emitidas.add(normalizada(f.frase))) emit(EventoResposta.Frase(f.frase))
+                    for (f in fatosNaoCitados(aprovadas, p.fatos, dados)) if (emitidas.add(normalizada(f.frase))) emit(EventoResposta.Frase(f.frase))
                     emit(EventoResposta.Fim(p.json, sugestoesDepois(p.chamadas)))
                 }
             }
@@ -375,8 +379,8 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
         }
 
         /** Fatos que nenhuma frase aprovada citou, na ordem do plano. Fato sem itens conta como citado se a frase dele saiu igual. */
-        private fun fatosNaoCitados(aprovadas: List<String>, fatos: List<Fato>): List<Fato> {
-            val citados = Verificador.fatosCitados(aprovadas, fatos)
+        private fun fatosNaoCitados(aprovadas: List<String>, fatos: List<Fato>, dados: DadosDaConversa): List<Fato> {
+            val citados = Verificador.fatosCitados(aprovadas, fatos, dados.mesAtual, dados.hoje.year)
             val ditas = aprovadas.map { normalizada(it) }.toSet()
             return fatos.filterIndexed { n, f ->
                 n !in citados && !(f.itens.isEmpty() && Verificador.frases(f.frase).all { normalizada(it) in ditas })
