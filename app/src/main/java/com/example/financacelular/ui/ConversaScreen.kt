@@ -62,6 +62,7 @@ import com.example.financacelular.data.Categoria
 import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.data.Transacao
 import com.example.financacelular.ia.Mensagem
+import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
 import com.example.financacelular.ui.theme.RoxoHero
 import com.example.financacelular.ui.theme.Tamanho
@@ -85,6 +86,7 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit) {
     val context = LocalContext.current
     val iaSuportada = remember { iaAvancadaSuportada(context) }
     val estadoIa by GerenciadorDeModelo.estado.collectAsStateWithLifecycle()
+    LaunchedEffect(estadoIa) { if (estadoIa is EstadoModelo.Pronto) viewModel.prepararModelo() }
     val formato = ValoresVisiveis.formato(remember { NumberFormat.getCurrencyInstance(LocalePtBr) })
     var mostrarIa by rememberSaveable { mutableStateOf(false) }
     var rascunho by remember { mutableStateOf<Rascunho?>(null) }

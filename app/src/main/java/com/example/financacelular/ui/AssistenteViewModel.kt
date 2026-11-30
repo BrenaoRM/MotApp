@@ -210,7 +210,12 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         arquivosDoMotor = null
     }
 
-    /** O pipeline do modelo ativo, carregando o motor na primeira pergunta; null = sem modelo pronto ou o motor não abriu. */
+    /** Carrega o modelo ao abrir o chat, para a primeira pergunta não esperar por isso. Sem modelo pronto não faz nada. */
+    fun prepararModelo() {
+        viewModelScope.launch { assistenteLlm() }
+    }
+
+    /** O pipeline do modelo ativo, carregando o motor se preciso; null = sem modelo pronto ou o motor não abriu. */
     private suspend fun assistenteLlm(): AssistenteLlm? = withContext(Dispatchers.Default) {
         travaDoMotor.withLock {
             val app = getApplication<Application>()

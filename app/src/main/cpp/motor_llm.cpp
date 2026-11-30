@@ -131,6 +131,8 @@ Java_com_example_financacelular_ia_llm_MotorLlm_nativeCarregar(
     llama_context_params cp = llama_context_default_params();
     cp.n_ctx = static_cast<uint32_t>(contexto);
     cp.n_batch = static_cast<uint32_t>(contexto);
+    // lote físico menor que o padrão (512): no 4B a memória de trabalho cai ~380 MB, sem mudar a resposta
+    cp.n_ubatch = 128;
     cp.n_threads = threads;
     cp.n_threads_batch = threads;
     cp.no_perf = true;
