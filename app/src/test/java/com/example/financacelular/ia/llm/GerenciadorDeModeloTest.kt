@@ -153,6 +153,16 @@ class GerenciadorDeModeloTest {
         assertNull(GerenciadorDeModelo.caminhoPronto(pasta, inteligente))
     }
 
+    @Test fun partesDeModeloDivididoSoDiferemNoNumero() {
+        val um = arq("base-abcd1234-00001-of-00002.gguf", sha = "1".repeat(64))
+        val dois = arq("base-abcd1234-00002-of-00002.gguf", sha = "2".repeat(64))
+        // o llama.cpp acha a segunda parte trocando o número no nome da primeira
+        assertEquals(
+            GerenciadorDeModelo.nomeNoDisco(um).replace("-00001-of-", "-00002-of-"),
+            GerenciadorDeModelo.nomeNoDisco(dois),
+        )
+    }
+
     @Test fun mesmoNomeComHashDiferenteNaoColide() {
         val v1 = arq("m.gguf", sha = "1".repeat(64)); val v2 = arq("m.gguf", sha = "2".repeat(64))
         assertTrue(GerenciadorDeModelo.nomeNoDisco(v1) != GerenciadorDeModelo.nomeNoDisco(v2))

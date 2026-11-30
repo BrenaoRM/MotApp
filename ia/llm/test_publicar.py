@@ -69,6 +69,24 @@ def test_inteligente_sai_como_base_mais_adaptador(tmp_path, monkeypatch):
     assert "/modelo-ia-v4/" in ajuste["url"] and ajuste["adaptador"] is True
 
 
+def test_completa_sai_com_a_base_dividida_e_o_nome_que_o_llama_exige(tmp_path):
+    g = tmp_path / "g"
+    partes = g / "partes" / "qwen35-4b-base-q4km"
+    partes.mkdir(parents=True)
+    for n, texto in ((1, b"um"), (2, b"dois")):
+        (partes / ("qwen35-4b-base-q4km-%05d-of-00002.gguf" % n)).write_bytes(texto)
+    (g / "motapp-completa-adaptador.gguf").write_bytes(b"ajuste")
+    pc.main(["--criar-chave"], chave_em=tmp_path / "k.pem")
+    pc.main(["--modos", "COMPLETA", "--gguf", str(g)], chave_em=tmp_path / "k.pem", saida=tmp_path / "s")
+    modelo = json.loads((tmp_path / "s" / "catalogo-c4.json").read_bytes())["modelos"][0]
+    um, dois, ajuste = modelo["arquivos"]
+    assert modelo["modo"] == "COMPLETA" and modelo["ramMinimaBytes"] == 7_000_000_000
+    assert um["nome"].endswith("-00001-of-00002.gguf")
+    assert dois["nome"] == um["nome"].replace("-00001-of-", "-00002-of-")
+    assert um["url"].endswith(um["nome"]) and "/modelo-ia-base/" in dois["url"]
+    assert ajuste["adaptador"] is True
+
+
 def test_publicar_nao_reenvia_o_que_ja_esta_na_release(tmp_path, monkeypatch):
     kw = _arquivos_da_inteligente(tmp_path)
     ja_la = pc.descrever(kw["gguf"] / "qwen35-2b-base-q4km.gguf", "modelo-ia-base")[1]

@@ -3,6 +3,7 @@
     python publicar_catalogo.py --criar-chave          # uma vez: grava a chave privada e mostra a pública (vai no app)
     python publicar_catalogo.py                        # monta e assina em ia/llm/catalogo/, sem enviar nada
     python publicar_catalogo.py --publicar             # envia os GGUF e o catálogo ao GitHub (só com o OK do dono)
+    python publicar_catalogo.py --modos INTELIGENTE,COMPLETA --gguf <pasta>   # o catálogo substitui a lista inteira
 
 A chave privada fica em %USERPROFILE%/.motapp/catalogo.pem, fora do repositório, e nunca é sobrescrita.
 """
@@ -10,6 +11,7 @@ import argparse
 import base64
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -35,7 +37,11 @@ MODOS = {
     "MEDIA": ((("motapp-media-q4km.gguf", None, False),), 5_000_000_000, 45_000),
     "INTELIGENTE": ((("qwen35-2b-base-q4km.gguf", RELEASE_DA_BASE, False),
                      ("motapp-inteligente-adaptador.gguf", None, True)), 5_000_000_000, 90_000),
+    # base de 2,8 GB dividida (o GitHub aceita até 2 GB por arquivo); "*" = todas as partes, em ordem
+    "COMPLETA": ((("partes/qwen35-4b-base-q4km/qwen35-4b-base-q4km-*-of-*.gguf", RELEASE_DA_BASE, False),
+                  ("motapp-completa-adaptador.gguf", None, True)), 7_000_000_000, 180_000),
 }
+_PARTE = re.compile(r"-\d{5}-of-\d{5}$")
 
 
 def criar_chave(caminho=CHAVE):
@@ -58,14 +64,26 @@ def publica(chave) -> str:
         serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
 
 
-def descrever(arquivo: Path, release: str):
-    """(entrada do catálogo, nome publicado): o nome leva o começo do hash, então nada publicado é sobrescrito."""
+def _sha256(arquivo: Path):
     h = hashlib.sha256()
     with open(arquivo, "rb") as f:
         while bloco := f.read(1 << 20):
             h.update(bloco)
-    sha = h.hexdigest()
-    nome = "%s-%s.gguf" % (arquivo.stem, sha[:8])
+    return h.hexdigest()
+
+
+def descrever(arquivo: Path, release: str, marca=None):
+    """(entrada do catálogo, nome publicado): o nome leva o começo do hash, então nada publicado é sobrescrito.
+
+    Numa parte de modelo dividido, o hash ([marca], o mesmo para todas) vai antes do número da parte: o llama.cpp
+    exige que as partes só difiram nesse número.
+    """
+    sha = _sha256(arquivo)
+    parte = _PARTE.search(arquivo.stem)
+    if parte:
+        nome = "%s-%s%s.gguf" % (arquivo.stem[:parte.start()], marca or sha[:8], parte.group())
+    else:
+        nome = "%s-%s.gguf" % (arquivo.stem, sha[:8])
     return {"nome": nome, "url": BASE + release + "/" + nome, "sha256": sha, "bytes": arquivo.stat().st_size}, nome
 
 
@@ -97,7 +115,9 @@ def main(argv=None, chave_em=CHAVE, saida=SAIDA, gguf=GGUF):
     ap.add_argument("--publicar", action="store_true")
     ap.add_argument("--release", default="modelo-ia-v4", help="pré-lançamento que recebe os GGUF")
     ap.add_argument("--modos", default="INTELIGENTE", help="modos no catálogo (só os aprovados na avaliação)")
+    ap.add_argument("--gguf", help="pasta dos GGUF (padrão: modelos/gguf ao lado deste script)")
     a = ap.parse_args(argv)
+    gguf = Path(a.gguf or gguf)
     if a.criar_chave:
         print(criar_chave(chave_em))
         return
@@ -112,11 +132,20 @@ def main(argv=None, chave_em=CHAVE, saida=SAIDA, gguf=GGUF):
         entradas = []
         for nome_local, fixa, adaptador in arquivos:
             release = fixa or a.release
-            entrada, nome = descrever(Path(gguf) / nome_local, release)
-            if adaptador:
-                entrada["adaptador"] = True
-            entradas.append(entrada)
-            envios.append((Path(gguf) / nome_local, nome, release))
+            marca = None
+            if "*" in nome_local:
+                locais = sorted(gguf.glob(nome_local))
+                if not locais:
+                    raise SystemExit("não achei as partes %s em %s" % (nome_local, gguf))
+                marca = hashlib.sha256("".join(map(_sha256, locais)).encode()).hexdigest()[:8]
+            else:
+                locais = [gguf / nome_local]
+            for local in locais:
+                entrada, nome = descrever(local, release, marca)
+                if adaptador:
+                    entrada["adaptador"] = True
+                entradas.append(entrada)
+                envios.append((local, nome, release))
         modelos.append({"modo": modo, "ramMinimaBytes": ram, "tempoLimiteMs": tempo, "arquivos": entradas})
     corpo, assinatura = montar(modelos, anterior + 1, carregar_chave(chave_em))
     arquivo_json.write_bytes(corpo)

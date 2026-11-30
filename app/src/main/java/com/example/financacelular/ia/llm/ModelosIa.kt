@@ -1,6 +1,11 @@
 package com.example.financacelular.ia.llm
 
-enum class ModoIa(val titulo: String) { RAPIDA("Rápida"), MEDIA("Média"), INTELIGENTE("Inteligente") }
+enum class ModoIa(val titulo: String) {
+    RAPIDA("Rápida"), MEDIA("Média"), INTELIGENTE("Padrão"),
+
+    /** Qwen3.5 4B, para celulares de 8 GB ou mais (o limite de RAM vem do catálogo). */
+    COMPLETA("Completa"),
+}
 
 /** [adaptador] = ajuste LoRA aplicado sobre o primeiro arquivo (a base), em vez de um shard. */
 data class ArquivoDeModelo(val nome: String, val url: String, val sha256: String, val bytes: Long, val adaptador: Boolean = false)

@@ -1,6 +1,7 @@
 package com.example.financacelular.ui
 
 import android.app.Application
+import android.os.Build
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import androidx.lifecycle.AndroidViewModel
@@ -196,9 +197,10 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             GerenciadorDeModelo.estado.collect { if (it !is EstadoModelo.Pronto) travaDoMotor.withLock { arquivosQueFalharam = null } }
         }
-        // Com a IA avançada em uso, vê se há modelo novo (só baixa o catálogo, no máximo uma vez por dia)
+        // Vê se há modelo novo (só baixa o catálogo, no máximo uma vez por hora). Também sem modelo instalado: num
+        // aparelho que ainda não tem nenhum modelo possível, é o catálogo que faz a IA avançada aparecer
         viewModelScope.launch(Dispatchers.IO) {
-            if (GerenciadorDeModelo.modeloInstalado(application) != null) GerenciadorDeModelo.consultarCatalogo(application)
+            if (Build.SUPPORTED_ABIS.contains("arm64-v8a")) GerenciadorDeModelo.consultarCatalogo(application)
         }
     }
 
