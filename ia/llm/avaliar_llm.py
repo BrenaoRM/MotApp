@@ -337,6 +337,7 @@ def avaliar_modelo(modelo, nome, com_think=False, limite_validacao=None, log=pri
 
         validacao = GERADOS / "resposta_valid.jsonl"
         puladas = ambiguos = 0
+        infieis = []
         fieis = com_papeis = trocas_papeis = usados = 0
         if validacao.exists():
             por_frase = _fatos_por_frase()
@@ -348,7 +349,10 @@ def avaliar_modelo(modelo, nome, com_think=False, limite_validacao=None, log=pri
                 resp, n, t = s.completar(l["prompt"] + sufixo, n_predict=384)
                 tokens, ms = tokens + n, ms + t
                 usados += 1
-                fieis += resposta_fiel(resp, fatos)
+                if resposta_fiel(resp, fatos):
+                    fieis += 1
+                else:
+                    infieis.append({"resposta": resp, "fatos": fatos})
                 ambiguos += sum(fato_ambiguo(f) for f in fatos)
                 if cita_papeis(fatos):
                     com_papeis += 1
@@ -364,7 +368,9 @@ def avaliar_modelo(modelo, nome, com_think=False, limite_validacao=None, log=pri
         "modelo": Path(modelo).name + (" + " + Path(adaptador).name if adaptador else ""), "nome": nome, "seed": SEED, "com_think": com_think,
         "gpu_compartilhada": bool(na_gpu), "processos_na_gpu": len(na_gpu),
     })
-    resultado["falhas_plano"] = [d for d in detalhes if not d["exato"]][:10]
+    # todas, para dar para analisar sem avaliar de novo
+    resultado["falhas_plano"] = [d for d in detalhes if not d["exato"]]
+    resultado["falhas_resposta"] = infieis
     return resultado
 
 
