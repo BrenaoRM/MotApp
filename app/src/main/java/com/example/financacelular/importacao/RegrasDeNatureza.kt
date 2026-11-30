@@ -41,9 +41,19 @@ object RegrasDeNatureza {
         Regra(r("\\b(compra\\s+(no\\s+)?d[eé]bito|d[eé]bito\\s+autom[aá]tico)\\b"), NaturezaContabil.DESPESA, Tratamento.DESPESA, false),
     )
 
+    /**
+     * Sem equivalente no Python; só roda se nenhuma regra portada casar, então o golden não muda.
+     * Cobre aplicação/resgate sem "RDB" (ex.: CDB do Banco Inter). Só no início do texto: a palavra no meio
+     * (ex.: nome de loja) não pode travar a linha como investimento.
+     */
+    private val REGRAS_SO_KOTLIN = listOf(
+        Regra(r("^aplica[cç][aã]o\\b"), NaturezaContabil.INVESTIMENTO_APLICACAO, Tratamento.INVESTIMENTO, false),
+        Regra(r("^resgate\\b"), NaturezaContabil.INVESTIMENTO_RESGATE, Tratamento.INVESTIMENTO, true),
+    )
+
     private val ESPACOS = ClassesPython.regex("\\s+")
 
-    internal val padroes get() = REGRAS.map { it.padrao } + ESPACOS
+    internal val padroes get() = (REGRAS + REGRAS_SO_KOTLIN).map { it.padrao } + ESPACOS
 
     private fun normalizarTexto(v: String): String {
         val semAcento = ClassesPython.removerCombinantes(Normalizer.normalize(v.trim(), Normalizer.Form.NFKD))
@@ -57,7 +67,8 @@ object RegrasDeNatureza {
         if (norm.isEmpty()) norm = orig
         if (orig.isEmpty()) orig = norm
 
-        val regra = REGRAS.firstOrNull { it.padrao.containsMatchIn(norm) || it.padrao.containsMatchIn(orig) }
+        val casa = { rg: Regra -> rg.padrao.containsMatchIn(norm) || rg.padrao.containsMatchIn(orig) }
+        val regra = REGRAS.firstOrNull(casa) ?: REGRAS_SO_KOTLIN.firstOrNull(casa)
             ?: return NaturezaDaLinha(NaturezaContabil.NAO_IDENTIFICADA, Tratamento.REVISAO, false)
         val entrada = valorCentavos > 0
         return NaturezaDaLinha(regra.natureza, regra.tratamento, entrada != regra.esperaEntrada)

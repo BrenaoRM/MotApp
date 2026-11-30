@@ -165,4 +165,52 @@ class ImportadorDeExtratoTest {
         val s = um(pessoa, -4000)
         assertEquals("Transferência enviada pelo Pix - FULANO DE TAL", s.descricaoParaSalvar)
     }
+
+    // Extrato do Inter (fixture sintética): 0 pix enviado, 1-2 compras iguais, 3 resgate, 4 aplicação,
+    // 5 pix recebido, 6 pix recebido devolvido.
+    private fun inter() = LeitorDeExtrato.ler(
+        checkNotNull(javaClass.classLoader!!.getResourceAsStream("ia/extrato/extrato_inter.csv")).use { it.readBytes() },
+    ).linhas
+
+    @Test fun interPixEnviadoETransferenciaComEstabelecimento() {
+        val s = importador.sugerir(inter(), ctx())[0]
+        assertEquals(NaturezaContabil.TRANSFERENCIA_SAIDA, s.natureza.natureza)
+        assertEquals("FULANO DE TAL", s.estabelecimento)
+        assertEquals("Pix enviado - FULANO DE TAL", s.descricaoParaSalvar)
+    }
+
+    @Test fun interCompraNoDebitoUsaCaudaCompleta() {
+        val s = importador.sugerir(inter(), ctx())[1]
+        assertEquals(NaturezaContabil.DESPESA, s.natureza.natureza)
+        assertEquals("PADARIA EXEMPLO   CIDADE BRA", s.estabelecimento)
+    }
+
+    @Test fun interComprasIguaisAmbasMarcadas() {
+        val s = importador.sugerir(inter(), ctx())
+        assertTrue(s[1].marcada)
+        assertTrue(s[2].marcada)
+    }
+
+    @Test fun interInvestimentoFicaBloqueado() {
+        val s = importador.sugerir(inter(), ctx())
+        for (i in listOf(3, 4)) {
+            assertTrue(s[i].bloqueada)
+            assertFalse(s[i].marcada)
+            assertEquals(Aviso.INVESTIMENTO, s[i].aviso)
+        }
+    }
+
+    @Test fun devolucaoDePixFicaParaRevisao() {
+        val s = importador.sugerir(inter(), ctx())[6]
+        assertTrue(s.natureza.sinalInconsistente)
+        assertFalse(s.marcada)
+        assertEquals(Aviso.SINAL_INCONSISTENTE, s.aviso)
+    }
+
+    @Test fun interReimportadoMarcaJaImportado() {
+        val linhas = inter()
+        val s = importador.sugerir(linhas, ctx(importados = setOf(linhas[0].identificador)))[0]
+        assertEquals(Aviso.JA_IMPORTADO, s.aviso)
+        assertFalse(s.marcada)
+    }
 }

@@ -13,7 +13,7 @@ Projeto acadêmico: a IA Financeira é o trabalho de SIN 323 (Inteligência Arti
 - Calendário e agenda, com integração ao Google Calendar.
 - Detecção de transações a partir de notificações dos bancos: um popup pré-preenche a Nova Transação. O texto da notificação não é gravado.
 - Backup no Google Drive (AppData), manual e automático, com restauração.
-- Importação de extrato em CSV (Configurações → Importar lançamentos): categorias sugeridas no aparelho, com revisão antes de salvar e avisos de duplicatas.
+- Importação de extrato em CSV da conta do Nubank ou do Banco Inter (Configurações → Importar lançamentos): categorias sugeridas no aparelho, com revisão antes de salvar e avisos de duplicatas.
 - Bloqueio do app por biometria.
 - Atualização do app pelos APKs do GitHub Releases.
 - **Assistente (IA Financeira, offline):** sugere a categoria enquanto você digita a descrição, aponta gastos fora do padrão, dá recomendações e responde perguntas sobre os próprios lançamentos.
