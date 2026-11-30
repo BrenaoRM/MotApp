@@ -35,6 +35,19 @@ class ConsultasTest {
     private fun f(c: Consulta, t: List<Transacao> = base) = Consultas.consultar(c, dados(t))
     private fun Fato.reais() = itens.filter { it.tipo == TipoValor.REAIS }.map { it.valor }
 
+    @Test fun todoOHistoricoComecaNoPrimeiroLancamento() {
+        val t = base + g("Táxi", 100, 2, 3, 5).copy(data = LocalDate.of(2024, 3, 5))
+        val r = f(Consulta(periodo = "tudo", categoriaId = 2), t)
+        assertEquals("março de 2024 a novembro", r.periodo)
+        assertTrue(r.frase, r.frase.startsWith("De março de 2024 a novembro") && "R$ 150" in r.frase)
+        val media = f(Consulta(periodo = "tudo", categoriaId = 2, medida = Medida.MEDIA), t).frase
+        assertTrue(media, "R$ 50" in media && "3 meses" in media)
+        // o histórico inteiro não tem período anterior para comparar
+        assertEquals(r.frase, f(Consulta(periodo = "tudo", categoriaId = 2, compararCom = "anterior"), t).frase)
+        assertEquals("novembro", f(Consulta(periodo = "tudo"), listOf(base[0])).periodo)
+        assertEquals("novembro", f(Consulta(periodo = "tudo"), emptyList()).periodo)
+    }
+
     @Test fun maiorDaCategoriaTrazNomeEDia() {
         val r = f(Consulta(categoriaId = 1, medida = Medida.MAIOR))
         assertEquals(listOf("10"), r.reais())

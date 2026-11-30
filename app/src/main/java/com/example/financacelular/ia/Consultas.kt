@@ -60,9 +60,15 @@ object Consultas {
     fun consultar(c: Consulta, dados: DadosDaConversa): Fato {
         fun intervaloDe(codigo: String, ateMes: YearMonth?) =
             resolverPeriodo(codigo, dados.mesAtual, dados.hoje)?.recortar(c.dia, ateMes, c.ateDia, dados.hoje)
-        val intervalo = intervaloDe(c.periodo, c.ateMes)
-            ?: return Fato(Intencao.CONSULTAR, null, "Não entendi o período pedido.", emptyList())
         val base = RespondedorDePerguntas.Base(dados.transacoes, dados.categorias, dados.hoje)
+        val tudo = c.periodo == TODO_O_HISTORICO
+        // do mês do primeiro lançamento até o mês aberto
+        fun historicoInteiro(): Intervalo? {
+            val de = base.primeiroMes(c.tipo)?.takeIf { it < dados.mesAtual } ?: dados.mesAtual
+            return resolverPeriodo(de.toString(), dados.mesAtual, dados.hoje)?.recortar(null, dados.mesAtual, null, dados.hoje)
+        }
+        val intervalo = (if (tudo) historicoInteiro() else intervaloDe(c.periodo, c.ateMes))
+            ?: return Fato(Intencao.CONSULTAR, null, "Não entendi o período pedido.", emptyList())
         val categoria = c.categoriaId?.takeIf { it in base.nomes }?.let { base.nome(it) }
         val texto = c.texto?.trim()?.take(30)?.takeIf { it.isNotEmpty() }
         fun nomeDe(t: Transacao) = (t.descricao?.trim()?.takeIf { it.isNotEmpty() } ?: base.nome(t.categoriaId))
@@ -92,8 +98,8 @@ object Consultas {
         val limites = listOfNotNull(c.acimaDe, c.abaixoDe).map { reais(null, it) }
         val aberta = if (noCredito && lista.any(base::estaEmAberto)) " (inclui fatura em aberto)" else ""
 
-        // um intervalo entre meses já tem duas pontas: não se compara com outro período
-        val outro = c.compararCom?.takeIf { c.ateMes == null }?.let { intervaloDe(it, null) }
+        // um intervalo entre meses já tem duas pontas, e o histórico inteiro não tem outro período: não se comparam
+        val outro = c.compararCom?.takeIf { c.ateMes == null && !tudo }?.let { intervaloDe(it, null) }
         if (outro != null) {
             val fato = comparar(c.medida, oQue, filtro, intervalo, lista, outro, filtrar(outro))
             return fato.copy(itens = fato.itens + limites)

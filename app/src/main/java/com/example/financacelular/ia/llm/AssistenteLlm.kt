@@ -205,7 +205,7 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
             val respondendo = historico.lastOrNull()?.second?.contains(PLANO_DE_PERGUNTA) == true
             val continua = respondendo || ehContinuacao(pergunta)
             val (json, lido) = planejar(if (continua) historico else emptyList())
-            val chamadas = lido ?: return
+            val chamadas = ajustarAoPedido(pergunta, lido ?: return, idsParaNomes)
             // lista vazia porque todas as chamadas foram descartadas não é recusa: sistema atual
             if (chamadas.isEmpty() && JSONObject(json).getJSONArray("chamadas").length() > 0) return
             if (chamadas.firstOrNull()?.ferramenta == "perguntar") {

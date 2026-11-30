@@ -52,6 +52,12 @@ class AtalhosTest {
         Atalhos.completar(pendente, resposta, categorias, hoje)
 
     @Test
+    fun `lanche escrito sozinho nao perde o nome`() {
+        assertEquals(GastoPedido("Lanche", 1200), r("lanche 12")!!.gasto)
+        assertEquals(GastoPedido("Lanchonete", 2000), r("lança lanchonete 20 reais")!!.gasto)
+    }
+
+    @Test
     fun `resposta curta completa o registro pendente`() {
         val semNada = GastoPedido("", null)
         assertEquals(GastoPedido("Lanche", 1200), completar(semNada, "lanche 12")!!.gasto)

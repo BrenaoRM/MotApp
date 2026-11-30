@@ -155,3 +155,15 @@ def test_limite_da_rapida_difere_dos_outros():
     r = {"plano_exato": 0.87, "recusa_correta": 1.0, "fidelidade": 0.99}
     assert av.aprovado("rapida", r) and not av.aprovado("media", r) and not av.aprovado("inteligente-c2", r)
     assert not av.aprovado("rapida", dict(r, recusa_correta=0.9))
+
+
+def test_todas_as_falhas_ficam_gravadas_para_analise(monkeypatch, tmp_path):
+    import json
+    prompt, _ = _preparar(monkeypatch, tmp_path)
+    (tmp_path / "resposta_valid.jsonl").write_text(json.dumps({"prompt": prompt, "saida": "x"}) + "\n", encoding="utf-8")
+    errada = "Em outubro você recebeu R$ 999.999."
+    monkeypatch.setattr(_Falso, "completar", lambda self, p, grammar=None, n_predict=256: (
+        '{"chamadas":[{"f":"ran' if grammar else errada, 1, 1.0))
+    r = av.avaliar_modelo("x.gguf", "t", log=lambda *_: None)
+    assert len(r["falhas_plano"]) == r["n_perguntas"] > 10
+    assert r["falhas_resposta"] == [{"resposta": errada, "fatos": [POUPANCA]}]

@@ -193,6 +193,10 @@ object RespondedorDePerguntas {
             it.tipo == tipo && it.categoriaId != faturaId && it.pagaFaturaDoCartaoId == null && mesDe(it) == mes.toString()
         }
 
+        /** O mês do primeiro lançamento realizado do [tipo]. */
+        fun primeiroMes(tipo: TipoTransacao): YearMonth? =
+            validas.filter { it.tipo == tipo }.minOfOrNull { mesDe(it) }?.let(YearMonth::parse)
+
         fun meses(): List<YearMonth> = validas.filter { it.tipo == TipoTransacao.DESPESA }
             .map { YearMonth.parse(mesDe(it)) }.distinct()
     }

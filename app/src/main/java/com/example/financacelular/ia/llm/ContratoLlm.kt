@@ -171,7 +171,9 @@ class ContratoLlm(json: String) {
         val (grupoOk, grupo) = opcao("agrupar", null)
         val (medidaOk, medida) = opcao("medida", "total")
         if (!tipoOk || !grupoOk || !medidaOk) return null
-        val quando = periodo(campo("periodo") ?: "atual") ?: return null
+        // média mensal sem período dito: um mês só seria o próprio total
+        val semRecorte = listOf("dia", "ate_mes", "comparar_com").all { campo(it) == null }
+        val quando = periodo(campo("periodo") ?: if (medida == "media" && semRecorte) "ultimos_6" else "atual") ?: return null
         val comparar = campo("comparar_com")?.let { periodo(it) ?: return null }
         val texto = campo("texto")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 30 }
         if (campo("texto") != null && texto == null) return null
@@ -186,11 +188,14 @@ class ContratoLlm(json: String) {
         // o fim em outro mês só vale quando o período de partida é um mês
         val ateMes = campo("ate_mes")?.let { lerMes(it, mesAtual) ?: return null }
             ?.takeIf { quando == "atual" || quando == "anterior" || runCatching { YearMonth.parse(quando) }.isSuccess }
+        // o modelo às vezes procura o nome de uma categoria como texto ("lanche"): vale a categoria
+        val citada = texto?.takeIf { categoriaId == null && tipo == "despesa" }
+            ?.let { dito -> porNome.entries.firstOrNull { soPalavras(it.key) == soPalavras(dito) }?.value }
         val consulta = Consulta(
             tipo = if (tipo == "receita") TipoTransacao.RECEITA else TipoTransacao.DESPESA,
             periodo = quando,
-            categoriaId = categoriaId,
-            texto = texto,
+            categoriaId = categoriaId ?: citada,
+            texto = texto.takeIf { citada == null },
             agrupar = grupo?.let { Agrupamento.valueOf(it.uppercase(Locale.ROOT)) },
             medida = Medida.valueOf(medida!!.uppercase(Locale.ROOT)),
             compararCom = comparar,
@@ -203,7 +208,7 @@ class ContratoLlm(json: String) {
             acimaDe = acima,
             abaixoDe = abaixo,
         )
-        return Chamada(f.nome, null, categoriaId, consulta)
+        return Chamada(f.nome, null, consulta.categoriaId, consulta)
     }
 
     fun intencao(ferramenta: String): Intencao = ferramentas.firstOrNull { it.nome == ferramenta }?.intencao ?: Intencao.DESCONHECIDA

@@ -601,7 +601,10 @@ def _ler_chamada(c, ferramentas, mes_atual, categorias, cartoes=()):
         saida[campo] = campos.get(campo, padrao)
         if saida[campo] is not None and saida[campo] not in valores[campo]:
             return None
-    for campo, padrao in (("periodo", "atual"), ("comparar_com", None)):
+    # média mensal sem período dito: um mês só seria o próprio total
+    sem_recorte = not any(campos.get(k) is not None for k in ("dia", "ate_mes", "comparar_com"))
+    padrao_periodo = "ultimos_6" if saida["medida"] == "media" and sem_recorte else "atual"
+    for campo, padrao in (("periodo", padrao_periodo), ("comparar_com", None)):
         v = campos.get(campo, padrao)
         if v is not None:
             v = _periodo_lido(v, mes_atual, valores)
@@ -639,8 +642,18 @@ def _ler_chamada(c, ferramentas, mes_atual, categorias, cartoes=()):
         texto = str(texto).strip()
         if not texto or len(texto) > 30:
             return None
+    # o modelo às vezes procura o nome de uma categoria como texto ("lanche"): vale a categoria (como o app lê)
+    if texto is not None and saida["categoria"] is None and saida["tipo"] == "despesa":
+        citada = next((c for c in categorias if _so_palavras(c) == _so_palavras(texto)), None)
+        if citada is not None:
+            saida["categoria"], texto = citada, None
     saida["texto"] = texto
     return saida
+
+
+def _so_palavras(texto):
+    sem_acento = unicodedata.normalize("NFKD", texto.lower()).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", " ", sem_acento).strip()
 
 
 def aceita_pela_gramatica(texto, mes_atual, categorias, cartoes=()):
