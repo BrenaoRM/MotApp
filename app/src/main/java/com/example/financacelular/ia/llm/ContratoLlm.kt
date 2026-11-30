@@ -171,7 +171,9 @@ class ContratoLlm(json: String) {
         val (grupoOk, grupo) = opcao("agrupar", null)
         val (medidaOk, medida) = opcao("medida", "total")
         if (!tipoOk || !grupoOk || !medidaOk) return null
-        val quando = periodo(campo("periodo") ?: "atual") ?: return null
+        // média mensal sem período dito: um mês só seria o próprio total
+        val semRecorte = listOf("dia", "ate_mes", "comparar_com").all { campo(it) == null }
+        val quando = periodo(campo("periodo") ?: if (medida == "media" && semRecorte) "ultimos_6" else "atual") ?: return null
         val comparar = campo("comparar_com")?.let { periodo(it) ?: return null }
         val texto = campo("texto")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 30 }
         if (campo("texto") != null && texto == null) return null

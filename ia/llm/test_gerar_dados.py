@@ -317,6 +317,17 @@ def test_recortes_do_contrato_4_aparecem_e_a_pergunta_os_diz():
     assert all(vistos[k] >= 150 for k in ("dia", "ate_dia", "dia_semana", "pagamento", "cartao", "acima", "abaixo")), vistos
 
 
+def test_media_sem_periodo_olha_os_ultimos_seis_meses():
+    def periodo(campos):
+        return gp.ler_plano('{"chamadas":[{"f":"consultar",%s}]}' % campos, "2026-11", [])[0]["periodo"]
+
+    assert periodo('"medida":"media"') == "ultimos_6"
+    for campos in ('"medida":"media","periodo":"atual"', '"medida":"media","dia":5', '"medida":"media","ate_mes":"atual"',
+                   '"medida":"media","comparar_com":"anterior"', '"medida":"total"'):
+        assert periodo(campos) == "2026-11", campos
+    assert periodo('"medida":"media","periodo":"2026-08"') == "2026-08"
+
+
 def test_periodo_entre_meses_diz_as_duas_pontas():
     rnd = random.Random(3)
     dias = {"f": "consultar", "periodo": "2026-10", "dia": 4, "ate_mes": "2026-11", "ate_dia": 6}

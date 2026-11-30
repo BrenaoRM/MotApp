@@ -601,7 +601,10 @@ def _ler_chamada(c, ferramentas, mes_atual, categorias, cartoes=()):
         saida[campo] = campos.get(campo, padrao)
         if saida[campo] is not None and saida[campo] not in valores[campo]:
             return None
-    for campo, padrao in (("periodo", "atual"), ("comparar_com", None)):
+    # média mensal sem período dito: um mês só seria o próprio total
+    sem_recorte = not any(campos.get(k) is not None for k in ("dia", "ate_mes", "comparar_com"))
+    padrao_periodo = "ultimos_6" if saida["medida"] == "media" and sem_recorte else "atual"
+    for campo, padrao in (("periodo", padrao_periodo), ("comparar_com", None)):
         v = campos.get(campo, padrao)
         if v is not None:
             v = _periodo_lido(v, mes_atual, valores)

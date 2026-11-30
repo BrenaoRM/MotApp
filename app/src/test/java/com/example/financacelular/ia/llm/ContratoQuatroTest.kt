@@ -61,6 +61,18 @@ class ContratoQuatroTest {
         assertTrue("ate_mes" in contrato.gramaticaPlano(mes, listOf("Lazer")))
     }
 
+    @Test fun mediaSemPeriodoOlhaOsUltimosSeisMeses() {
+        fun periodo(campos: String) = ler("""{"f":"consultar",$campos}""").single().consulta!!.periodo
+        assertEquals("ultimos_6", periodo(""""medida":"media""""))
+        // quem disse o período, o dia, o mês do fim ou pediu comparação continua como disse
+        assertEquals("atual", periodo(""""medida":"media","periodo":"atual""""))
+        assertEquals("2026-08", periodo(""""medida":"media","periodo":"2026-08""""))
+        assertEquals("atual", periodo(""""medida":"media","dia":5"""))
+        assertEquals("atual", periodo(""""medida":"media","ate_mes":"atual""""))
+        assertEquals("atual", periodo(""""medida":"media","comparar_com":"anterior""""))
+        assertEquals("atual", periodo(""""medida":"total""""))
+    }
+
     @Test fun ferramentasNovasSaoLidas() {
         val fatura = ler("""{"f":"fatura","mes":"proximo","cartao":"Nubank"}""").single()
         assertEquals(YearMonth.of(2026, 12), fatura.mes)
