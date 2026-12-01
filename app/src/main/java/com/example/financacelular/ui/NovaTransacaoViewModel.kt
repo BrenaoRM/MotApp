@@ -17,8 +17,8 @@ import com.example.financacelular.data.Transacao
 import com.example.financacelular.deteccao.TransacaoDetectada
 import com.example.financacelular.data.chaveDoEstabelecimento
 import com.example.financacelular.deteccao.valorParaCampo
-import com.example.financacelular.ia.IaFinanceira
-import com.example.financacelular.ia.Probabilidade
+import com.example.financacelular.categoria.sugerirPelaDescricao
+import com.example.financacelular.importacao.ModeloDeExtrato
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -31,16 +31,16 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
 
-/** Espera depois da última letra digitada antes de pedir a sugestão à IA. */
+/** Espera depois da última letra digitada antes de pedir a sugestão. */
 private const val ATRASO_SUGESTAO_MS = 400L
 private const val MINIMO_DE_LETRAS = 3
 
 /**
  * Categoria a pré-selecionar: a escolha da pessoa nunca muda; depois a memória exata do estabelecimento;
- * por último a IA, e só se a categoria sugerida ainda existe em [categorias].
+ * por último a sugestão pela descrição, e só se a categoria sugerida ainda existe em [categorias].
  */
-fun escolherSugestao(memoria: Categoria?, ia: Probabilidade?, categorias: List<Categoria>, jaEscolhida: Categoria?): Categoria? =
-    jaEscolhida ?: memoria ?: ia?.let { sugestao -> categorias.firstOrNull { it.id == sugestao.categoriaId } }
+fun escolherSugestao(memoria: Categoria?, ia: Long?, categorias: List<Categoria>, jaEscolhida: Categoria?): Categoria? =
+    jaEscolhida ?: memoria ?: ia?.let { sugerida -> categorias.firstOrNull { it.id == sugerida } }
 
 class NovaTransacaoViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: FinancaRepository
@@ -48,10 +48,6 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
     init {
         val database = AppDatabase.getInstance(application)
         repository = FinancaRepository.getInstance(database)
-        // Idempotente e não bloqueia: a tela pode abrir antes de a MainActivity ter iniciado a IA
-        IaFinanceira.iniciar(application)
-        // Treina o modelo em segundo plano para a primeira sugestão não esperar (já treinado, não custa nada)
-        IaFinanceira.aquecer(TipoTransacao.DESPESA)
     }
 
     val categorias: StateFlow<List<Categoria>> = repository.listarCategorias()
@@ -144,18 +140,17 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
                 return@launch
             }
             var memoria: Categoria? = null
-            var ia: Probabilidade? = null
-            var ranking = emptyList<Long>()
+            var ia: Long? = null
             coroutineScope {
                 if (usarMemoria) launch { memoria = repository.sugerirCategoria(texto, tipoAlvo) }
                 if (comLetras) {
-                    launch { ia = IaFinanceira.sugerir(texto, tipoAlvo) }
-                    launch { ranking = IaFinanceira.ranking(texto, tipoAlvo) }
+                    launch { ia = sugerirPelaDescricao(repository, texto, tipoAlvo) { ModeloDeExtrato.doAsset(getApplication()) } }
                 }
             }
             // A descrição ou o tipo mudou enquanto esperava: esta resposta é velha
             if (tipo != tipoAlvo || descricao != texto) return@launch
-            rankingIa = ranking
+            // A sugerida vem primeiro na grade; o resto segue o critério de sempre (uso, nome)
+            rankingIa = listOfNotNull(ia)
             // O que a própria IA pôs antes não é escolha da pessoa e pode ser trocado
             val atual = categoriaSelecionada
             val daPessoa = atual?.takeIf { it.id != sugeridaPelaIaId }
@@ -317,8 +312,6 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
                     repository.salvarTransacao(transacao)
                 }
                 estabelecimentoDetectado?.let { repository.lembrarCategoria(it, tipo, catId) }
-                // O repositório já invalidou o modelo; treina de novo agora para a próxima tela não esperar
-                IaFinanceira.aquecer(tipo)
                 aoSalvarComSucesso()
             } finally {
                 salvando = false

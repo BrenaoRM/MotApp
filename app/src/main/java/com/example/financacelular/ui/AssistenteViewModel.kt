@@ -6,6 +6,7 @@ import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.financacelular.categoria.sugerirPelaDescricao
 import com.example.financacelular.data.AppDatabase
 import com.example.financacelular.data.CartaoEntity
 import com.example.financacelular.data.Categoria
@@ -32,6 +33,7 @@ import com.example.financacelular.ia.llm.DadosDaConversa
 import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
 import com.example.financacelular.ia.llm.MotorLlm
+import com.example.financacelular.importacao.ModeloDeExtrato
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -153,9 +155,9 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
     /** Categoria para um gasto anotado no chat: a usada antes nessa descrição ou, sem ela, a da IA. */
     suspend fun categoriaDoGasto(descricao: String): Categoria? {
         if (descricao.isBlank()) return null
-        IaFinanceira.iniciar(getApplication())
         val memoria = repository.sugerirCategoria(descricao, TipoTransacao.DESPESA)
-        return escolherSugestao(memoria, IaFinanceira.sugerir(descricao, TipoTransacao.DESPESA), categorias.value, null)
+        val pelaDescricao = sugerirPelaDescricao(repository, descricao, TipoTransacao.DESPESA) { ModeloDeExtrato.doAsset(getApplication()) }
+        return escolherSugestao(memoria, pelaDescricao, categorias.value, null)
     }
 
     /** Grava o gasto confirmado no chat, uma vez só. */
