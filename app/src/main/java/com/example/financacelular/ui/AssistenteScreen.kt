@@ -107,9 +107,6 @@ fun AssistenteScreen(viewModel: AssistenteViewModel = viewModel(), aoConversar: 
         Spacer(modifier = Modifier.height(LocalEspacoCabecalho.current + 4.dp))
         when (val e = estado) {
             EstadoAssistente.Carregando -> Unit
-            EstadoAssistente.Indisponivel -> Box(Modifier.padding(top = 72.dp)) {
-                EstadoVazio(Icons.Outlined.AutoAwesome, "Análise indisponível neste aparelho")
-            }
             is EstadoAssistente.PoucosDados -> PoucosDados(e)
             is EstadoAssistente.Pronto -> Pronto(e, formato, aoAbrir = { folha = it })
         }

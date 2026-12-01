@@ -2,7 +2,6 @@ package com.example.financacelular.ui
 
 import com.example.financacelular.data.Categoria
 import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.ia.Probabilidade
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -15,22 +14,22 @@ class SugestaoDeCategoriaTest {
 
     @Test
     fun memoriaVenceIa() {
-        assertEquals(a, escolherSugestao(a, Probabilidade(2, 0.9f), todas, null))
+        assertEquals(a, escolherSugestao(a, 2L, todas, null))
     }
 
     @Test
     fun iaPreencheQuandoNaoHaMemoria() {
-        assertEquals(b, escolherSugestao(null, Probabilidade(2, 0.9f), todas, null))
+        assertEquals(b, escolherSugestao(null, 2L, todas, null))
     }
 
     @Test
     fun naoTrocaEscolhaDaPessoa() {
-        assertEquals(c, escolherSugestao(a, Probabilidade(2, 0.9f), todas, c))
-        assertEquals(c, escolherSugestao(null, Probabilidade(2, 0.9f), todas, c))
+        assertEquals(c, escolherSugestao(a, 2L, todas, c))
+        assertEquals(c, escolherSugestao(null, 2L, todas, c))
     }
 
     @Test
     fun iaApontandoCategoriaInexistenteEhIgnorada() {
-        assertNull(escolherSugestao(null, Probabilidade(99, 0.9f), todas, null))
+        assertNull(escolherSugestao(null, 99L, todas, null))
     }
 }

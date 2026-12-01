@@ -22,7 +22,7 @@ data class Recomendacao(
 /**
  * Tudo que o [Recomendador] lê. [meses] são os meses **completos** (até 6, sem o corrente); [despesas] (mês →
  * categoria → centavos) já vem sem os atípicos marcados, que entram só pela regra própria; [genericaDaCategoria]
- * liga a categoria do usuário a uma genérica de [ConfigGenerico] (ausente = personalizada sem mapeamento).
+ * liga a categoria do usuário a um grupo com limite (ausente = categoria sem limite).
  */
 data class EntradaRecomendador(
     val meses: List<YearMonth>,
@@ -35,7 +35,7 @@ data class EntradaRecomendador(
     val nomeDaCategoria: Map<Long, String>,
 )
 
-/** Limites (fração da renda) das genéricas discricionárias; mesmos valores de `ConfigGenerico.discricionarias`. */
+/** Limites (fração da renda) das genéricas discricionárias; grupo → parte da renda. */
 val LIMITES_DISCRICIONARIOS_PADRAO: Map<String, Float> =
     mapOf("Restaurantes e Delivery" to 0.12f, "Lazer e Assinaturas" to 0.10f, "Compras" to 0.10f)
 

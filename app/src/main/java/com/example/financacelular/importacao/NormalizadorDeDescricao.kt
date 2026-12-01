@@ -44,6 +44,20 @@ object NormalizadorDeDescricao {
         return s.trim()
     }
 
+    /**
+     * Entrada do classificador (porte de `model_text`): [normalizar] sem o banco recebedor.
+     * Em transferências (Pix/TED) mantém só "prefixo - contraparte"; prefixos de cauda
+     * completa (compra no débito, boleto, débito automático) ficam inteiros.
+     */
+    fun textoDoModelo(texto: String?): String {
+        val s = normalizar(texto)
+        val partes = s.split(" - ")
+        if (partes.size > 2 && PREFIXOS_CAUDA_COMPLETA.none { partes[0].startsWith(it) }) {
+            return partes[0] + " - " + partes[1]
+        }
+        return s
+    }
+
     fun estabelecimento(descricao: String?): String? {
         if (descricao.isNullOrEmpty()) return null
         val limpa = descricao.trim()

@@ -1,7 +1,6 @@
 package com.example.financacelular.data
 
 import androidx.room.withTransaction
-import com.example.financacelular.ia.IaFinanceira
 import com.example.financacelular.importacao.Aviso
 import com.example.financacelular.importacao.ContextoDeImportacao
 import com.example.financacelular.importacao.EscolhaDeImportacao
@@ -55,7 +54,6 @@ class FinancaRepository(private val database: AppDatabase) {
     private val cartaoDao = database.cartaoDao()
     private val estabelecimentoDao = database.estabelecimentoCategoriaDao()
     private val contaPropriaDao = database.contaPropriaDao()
-    val vetorIaDao = database.vetorIaDao()
     val alertaDispensadoDao = database.alertaDispensadoDao()
 
     // ------------------------------------------------------------------
@@ -75,7 +73,6 @@ class FinancaRepository(private val database: AppDatabase) {
             despesaRecorrenteDao.excluirDoCartao(cartao.id)
             cartaoDao.excluir(cartao)
         }
-        IaFinanceira.invalidar()
     }
     fun listarTodosCartoes(): Flow<List<CartaoEntity>> = cartaoDao.listarTodos()
     suspend fun listarTodosCartoesSync(): List<CartaoEntity> = cartaoDao.listarTodosSync()
@@ -94,24 +91,20 @@ class FinancaRepository(private val database: AppDatabase) {
 
     suspend fun salvarTransacao(transacao: Transacao) {
         dao.inserirTransacao(transacao)
-        IaFinanceira.invalidar()
     }
 
     suspend fun atualizarTransacao(transacao: Transacao) {
         dao.atualizarTransacao(transacao)
-        IaFinanceira.invalidar()
     }
 
     suspend fun excluirTransacao(transacao: Transacao) {
         dao.excluirTransacao(transacao)
-        IaFinanceira.invalidar()
     }
 
     suspend fun excluirTransacoes(transacoes: List<Transacao>) {
         database.withTransaction {
             transacoes.forEach { dao.excluirTransacao(it) }
         }
-        IaFinanceira.invalidar()
     }
 
     // ------------------------------------------------------------------
@@ -123,7 +116,6 @@ class FinancaRepository(private val database: AppDatabase) {
         }
 
     suspend fun pagarFaturaCartao(cartaoId: Long, anoMes: String, valorTotal: Double) {
-        var criouCategoriaFatura = false
         database.withTransaction<Unit> {
             // Já existe pagamento deste cartão neste mês? Então não registra outro (evita toque duplo).
             val jaPaga = dao.pagamentosDeFaturaDoMes(anoMes).any {
@@ -137,7 +129,6 @@ class FinancaRepository(private val database: AppDatabase) {
             val catId = if (categoriaFatura != null) {
                 categoriaFatura.id
             } else {
-                criouCategoriaFatura = true
                 categoriaDao.inserir(Categoria(nome = "Fatura", tipo = TipoTransacao.DESPESA))
             }
 
@@ -163,8 +154,6 @@ class FinancaRepository(private val database: AppDatabase) {
                 )
             )
         }
-        // O pagamento não entra no treino; só a categoria nova "Fatura" muda a assinatura de categorias
-        if (criouCategoriaFatura) IaFinanceira.invalidar()
     }
 
     suspend fun cancelarPagamentoFaturaCartao(cartaoId: Long, anoMes: String) {
@@ -173,7 +162,6 @@ class FinancaRepository(private val database: AppDatabase) {
                 .filter { it.faturaQuitadaPorEstePagamento() == FaturaChave(cartaoId, anoMes) }
                 .forEach { dao.excluirTransacao(it) }
         }
-        IaFinanceira.invalidar()
     }
 
     // ------------------------------------------------------------------
@@ -228,7 +216,6 @@ class FinancaRepository(private val database: AppDatabase) {
             }
         }
         dao.inserirTransacoes(listaTransacoes)
-        IaFinanceira.invalidar()
     }
 
     // ------------------------------------------------------------------
@@ -298,7 +285,7 @@ class FinancaRepository(private val database: AppDatabase) {
         val formaPag = if (semCartao) FormaPagamento.DEBITO else FormaPagamento.CARTAO_CREDITO
         val cId = if (semCartao) null else cartaoId
 
-        val gerou = database.withTransaction {
+        database.withTransaction {
             val recorrente = DespesaRecorrente(
                 nome = nome,
                 valorCentavos = reaisEmCentavos(valor),
@@ -321,17 +308,15 @@ class FinancaRepository(private val database: AppDatabase) {
                 ate = referencia.plusMonths(MESES_A_FRENTE)
             )
         }
-        if (gerou) IaFinanceira.invalidar()
     }
 
     suspend fun gerarRecorrentesPendentes() {
-        val mudou = database.withTransaction {
-            var mudou = false
+        database.withTransaction {
             val agora = YearMonth.now()
             val limite = agora.plusMonths(MESES_A_FRENTE)
             val cartoes = cartaoDao.listarTodosSync()
             val primeiroCartaoId = cartoes.firstOrNull()?.id
-            if (repararAnoMesDasRecorrentesNoCartao(cartoes)) mudou = true
+            repararAnoMesDasRecorrentesNoCartao(cartoes)
 
             for (recorrente in despesaRecorrenteDao.listarTodasSync()) {
                 val ultima = dao.ultimaDaRecorrente(recorrente.id)
@@ -347,19 +332,15 @@ class FinancaRepository(private val database: AppDatabase) {
                 // Sem nenhum cartão, não gera cobrança (ficaria órfã, fora de qualquer fatura).
                 val cartaoDaAssinatura = if (semCartao) null
                 else (recorrente.cartaoId ?: ultima?.cartaoId ?: primeiroCartaoId ?: continue)
-                if (gerarMeses(
-                        recorrente = recorrente,
-                        formaPagamento = if (semCartao) FormaPagamento.DEBITO else FormaPagamento.CARTAO_CREDITO,
-                        cartaoId = cartaoDaAssinatura,
-                        de = inicio,
-                        ate = limite
-                    )
-                ) mudou = true
+                gerarMeses(
+                    recorrente = recorrente,
+                    formaPagamento = if (semCartao) FormaPagamento.DEBITO else FormaPagamento.CARTAO_CREDITO,
+                    cartaoId = cartaoDaAssinatura,
+                    de = inicio,
+                    ate = limite
+                )
             }
-            mudou
         }
-        // Só quando algo mudou, para não retreinar a cada abertura do app
-        if (mudou) IaFinanceira.invalidar()
     }
 
     /**
@@ -385,7 +366,6 @@ class FinancaRepository(private val database: AppDatabase) {
             dao.excluirFuturasDaRecorrente(despesa.id, descricoes, LocalDate.now())
             despesaRecorrenteDao.excluir(despesa)
         }
-        IaFinanceira.invalidar()
     }
 
     // ------------------------------------------------------------------
@@ -398,8 +378,8 @@ class FinancaRepository(private val database: AppDatabase) {
 
     fun listarCategorias(): Flow<List<Categoria>> = categoriaDao.listarTodas()
     fun listarCategoriasPorTipo(tipo: TipoTransacao): Flow<List<Categoria>> = categoriaDao.listarPorTipo(tipo)
-    suspend fun salvarCategoria(categoria: Categoria): Long = categoriaDao.inserir(categoria).also { IaFinanceira.invalidar() }
-    suspend fun atualizarCategoria(categoria: Categoria) = categoriaDao.atualizar(categoria).also { IaFinanceira.invalidar() }
+    suspend fun salvarCategoria(categoria: Categoria): Long = categoriaDao.inserir(categoria)
+    suspend fun atualizarCategoria(categoria: Categoria) = categoriaDao.atualizar(categoria)
 
     fun contarTransacoesPorCategoria(): Flow<List<ContagemPorCategoria>> = dao.contarPorCategoria()
     fun contarRecorrentesPorCategoria(): Flow<List<ContagemPorCategoria>> = despesaRecorrenteDao.contarPorCategoria()
@@ -416,7 +396,6 @@ class FinancaRepository(private val database: AppDatabase) {
             estabelecimentoDao.excluirPorCategoria(categoria.id)
             categoriaDao.excluir(categoria)
         }
-        IaFinanceira.invalidar()
     }
 
     /**
@@ -431,7 +410,6 @@ class FinancaRepository(private val database: AppDatabase) {
             estabelecimentoDao.moverPorCategoria(categoria.id, destino.id)
             categoriaDao.excluir(categoria)
         }
-        IaFinanceira.invalidar()
     }
 
     /** Categoria usada da última vez para este estabelecimento detectado (null se nunca vista ou já excluída). */
@@ -504,7 +482,6 @@ class FinancaRepository(private val database: AppDatabase) {
             }
             n
         }
-        IaFinanceira.invalidar()
         return inseridos
     }
 

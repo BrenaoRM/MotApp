@@ -27,7 +27,7 @@ data class Chamada(
     val cartaoId: Long? = null,
 )
 
-/** Contrato com o LLM local: prompts e gramática idênticos byte a byte aos de `ia/llm/contrato.py`. */
+/** Contrato com o LLM local: prompts e gramática idênticos byte a byte aos de `ia/llm/contrato.py` (no MotApp-treino). */
 class ContratoLlm(json: String) {
     private class Ferramenta(val nome: String, val intencao: Intencao, val campos: List<String>, val obrigatorios: List<String>)
 

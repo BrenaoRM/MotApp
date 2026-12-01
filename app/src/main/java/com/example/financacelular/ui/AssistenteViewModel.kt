@@ -6,6 +6,7 @@ import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.financacelular.categoria.sugerirPelaDescricao
 import com.example.financacelular.data.AppDatabase
 import com.example.financacelular.data.CartaoEntity
 import com.example.financacelular.data.Categoria
@@ -14,15 +15,12 @@ import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.data.Orcamento
 import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.data.Transacao
-import com.example.financacelular.data.idDaCategoriaFatura
 import com.example.financacelular.ia.AlertaDispensado
 import com.example.financacelular.ia.AnaliseCompleta
 import com.example.financacelular.ia.AnaliseDoAssistente
 import com.example.financacelular.ia.EstadoAssistente
 import com.example.financacelular.ia.GastoPedido
-import com.example.financacelular.ia.IaFinanceira
 import com.example.financacelular.ia.Mensagem
-import com.example.financacelular.ia.Pergunta
 import com.example.financacelular.ia.Perguntas
 import com.example.financacelular.ia.RespondedorDePerguntas
 import com.example.financacelular.ia.llm.ArquivosProntos
@@ -32,6 +30,7 @@ import com.example.financacelular.ia.llm.DadosDaConversa
 import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
 import com.example.financacelular.ia.llm.MotorLlm
+import com.example.financacelular.importacao.ModeloDeExtrato
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -69,7 +68,6 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
 
     /** Entradas e análise da mesma rodada, trocadas juntas para o chat nunca ler um par misturado. */
     @Volatile private var ultima: Pair<Entradas, AnaliseCompleta>? = null
-    private var genericasCache: Pair<List<Pair<Long, String>>, Map<Long, String>>? = null
 
     private val categoriasCompartilhadas = repository.listarCategorias().distinctUntilChanged()
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
@@ -98,26 +96,14 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
             valores[3] as List<Orcamento>, (valores[4] as List<Long>).toSet(), valores[5] as YearMonth,
         )
     }.mapLatest { e ->
-        IaFinanceira.iniciar(getApplication())
-        // Depois de iniciar, config() só espera a leitura do asset: null aqui é falha definitiva, não demora
-        val cfg = IaFinanceira.config() ?: return@mapLatest EstadoAssistente.Indisponivel
-        val genericas = genericasDe(e.categorias)
         val resultado = withContext(Dispatchers.Default) {
             AnaliseDoAssistente.analisar(
-                e.transacoes, e.categorias, e.recorrentes, e.orcamentos, e.dispensados, e.mes, cfg, genericas, LocalDate.now(),
+                e.transacoes, e.categorias, e.recorrentes, e.orcamentos, e.dispensados, e.mes, LocalDate.now(),
             )
         }
         ultima = e to resultado
         resultado.estado
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), EstadoAssistente.Carregando)
-
-    private suspend fun genericasDe(categorias: List<Categoria>): Map<Long, String> {
-        val faturaId = idDaCategoriaFatura(categorias)
-        val despesas = categorias.filter { it.tipo == TipoTransacao.DESPESA && it.id != faturaId }
-        val assinatura = despesas.map { it.id to it.nome }
-        genericasCache?.takeIf { it.first == assinatura }?.let { return it.second }
-        return withContext(Dispatchers.Default) { IaFinanceira.genericasDasCategorias(despesas) }.also { genericasCache = assinatura to it }
-    }
 
     /** "Está certo": o alerta não volta (fica gravado no banco). */
     fun dispensar(transacaoId: Long) {
@@ -153,9 +139,9 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
     /** Categoria para um gasto anotado no chat: a usada antes nessa descrição ou, sem ela, a da IA. */
     suspend fun categoriaDoGasto(descricao: String): Categoria? {
         if (descricao.isBlank()) return null
-        IaFinanceira.iniciar(getApplication())
         val memoria = repository.sugerirCategoria(descricao, TipoTransacao.DESPESA)
-        return escolherSugestao(memoria, IaFinanceira.sugerir(descricao, TipoTransacao.DESPESA), categorias.value, null)
+        val pelaDescricao = sugerirPelaDescricao(repository, descricao, TipoTransacao.DESPESA) { ModeloDeExtrato.doAsset(getApplication()) }
+        return escolherSugestao(memoria, pelaDescricao, categorias.value, null)
     }
 
     /** Grava o gasto confirmado no chat, uma vez só. */
@@ -268,29 +254,23 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    /** Sem a IA avançada (ou quando ela falha), só as perguntas prontas têm resposta. */
     private suspend fun responder(texto: String): Pair<String, List<String>> {
-        IaFinanceira.iniciar(getApplication())
-        val cfg = IaFinanceira.config()
-        val vetor = if (cfg == null) null else IaFinanceira.vetorizarPergunta(texto)
-        if (cfg == null || vetor == null) return TEXTO_INDISPONIVEL to Perguntas.SUGESTOES_INICIAIS
         val (e, analiseAtual) = ultima ?: return TEXTO_NAO_ENTENDI to Perguntas.SUGESTOES_INICIAIS
-        val faturaId = idDaCategoriaFatura(e.categorias)
-        val despesas = e.categorias.filter { it.tipo == TipoTransacao.DESPESA && it.id != faturaId }
-        val vetoresCategorias = IaFinanceira.vetoresDasCategorias(despesas)
-        val hoje = LocalDate.now()
-        val entendida: Pergunta = withContext(Dispatchers.Default) {
-            Perguntas.entender(texto, vetor, vetoresCategorias, despesas.associate { it.id to it.nome }, e.mes, hoje, cfg.intencoes)
+        val entendida = Perguntas.pronta(texto, e.mes)
+        if (entendida == null) {
+            val pronta = withContext(Dispatchers.IO) { GerenciadorDeModelo.arquivosProntos(getApplication()) != null }
+            return Perguntas.textoSemResposta(pronta) to Perguntas.SUGESTOES_INICIAIS
         }
         val pronto = analiseAtual.estado as? EstadoAssistente.Pronto
         val r = RespondedorDePerguntas.responderEmSegundoPlano(
             entendida, e.transacoes, e.categorias, e.recorrentes, e.orcamentos,
-            pronto?.recomendacoes.orEmpty(), analiseAtual.atipicos, hoje,
+            pronto?.recomendacoes.orEmpty(), analiseAtual.atipicos, LocalDate.now(),
         )
         return r.texto to r.sugestoes
     }
 
     private companion object {
-        const val TEXTO_INDISPONIVEL = "As perguntas não estão disponíveis neste aparelho."
         const val TEXTO_NAO_ENTENDI = "Ainda não sei responder isso."
         const val TEMPO_LIMITE_PADRAO_MS = 60_000L
     }

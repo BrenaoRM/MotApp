@@ -3,26 +3,26 @@ package com.example.financacelular.ia
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
-import kotlin.math.exp
-import kotlin.math.sqrt
 
 enum class Intencao {
     RANKING_CATEGORIAS, GASTO_EM_CATEGORIA, TOTAL_DO_MES, COMPARAR_MES_ANTERIOR, MAIOR_GASTO, ORCAMENTO_RESTANTE,
     ASSINATURAS, POUPANCA, RECEITAS, MEDIA_MENSAL, ATIPICOS, COMO_ECONOMIZAR, DESCONHECIDA,
-    // Só da IA avançada: o classificador básico nunca as escolhe
+    // Só da IA avançada: não há pergunta pronta para elas
     CONSULTAR, EXPLICAR_MUDANCA, POSSO_GASTAR, PROJECAO_MES, RESUMO_DO_MES, PERGUNTAR, FATURA, PARCELAS, DIVERGENCIAS,
     METAS, INVESTIMENTOS, AGENDA,
 }
 
-/** O que a pessoa perguntou: a [intencao], quão segura ela é, o [mes] pedido e a categoria citada (se houver). */
+/** Pedido de uma resposta pronta ou de ferramenta: a [intencao], o [mes] e a categoria (se houver). */
 data class Pergunta(val intencao: Intencao, val confianca: Float, val mes: YearMonth, val categoriaId: Long?)
 
 /** Linha da conversa do Assistente. A conversa fica só em memória: o texto das perguntas nunca é gravado. */
 data class Mensagem(val deUsuario: Boolean, val texto: String, val gasto: GastoPedido? = null, val registrado: Boolean = false)
 
-/** Entende a pergunta (intenção + mês + categoria) a partir do embedding dela. Puro e sem Android. */
+/**
+ * Perguntas respondidas sem a IA avançada (só as prontas, pelo texto) e a leitura do mês citado. Puro e sem Android.
+ */
 object Perguntas {
-    /** Chips da primeira tela e de quando a pergunta não foi entendida. */
+    /** Perguntas prontas sugeridas antes da primeira resposta e quando não há o que sugerir. */
     val SUGESTOES_INICIAIS = listOf(
         "Onde estou gastando mais?", "Quanto gastei este mês?", "Gastei mais que no mês passado?", "Como posso economizar?",
     )
@@ -58,80 +58,27 @@ object Perguntas {
         return " mes passado " in t || " mes anterior " in t
     }
 
-    /**
-     * [vetor] é o embedding da pergunta (o mesmo modelo do treino das intenções). Abaixo do limiar de confiança, ou
-     * longe de todas as intenções conhecidas, ou com vetor de outro tamanho: [Intencao.DESCONHECIDA].
-     */
-    fun entender(
-        texto: String,
-        vetor: FloatArray,
-        categorias: List<Pair<Long, FloatArray>>,
-        nomes: Map<Long, String>,
-        mesGlobal: YearMonth,
-        hoje: LocalDate,
-        cfg: ConfigIntencoes,
-    ): Pergunta {
-        val (indice, confianca) = melhorIntencao(vetor, cfg)
-        val intencao = intencaoDe(indice, confianca, vetor, cfg)
-        // Comparar com "o mês passado" já é a própria comparação: o mês da pergunta continua sendo o global
-        val mes = if (intencao == Intencao.COMPARAR_MES_ANTERIOR) {
-            mesPeloNome(texto, hoje) ?: mesGlobal
-        } else {
-            extrairMes(texto, mesGlobal, hoje)
-        }
-        return Pergunta(intencao, confianca, mes, categoriaCitada(texto, vetor, categorias, nomes, cfg))
-    }
+    private val PRONTAS: Map<String, Intencao> = mapOf(
+        "Onde estou gastando mais?" to Intencao.RANKING_CATEGORIAS,
+        "Quanto gastei este mês?" to Intencao.TOTAL_DO_MES,
+        "Quanto gastei esse mês?" to Intencao.TOTAL_DO_MES,
+        "Gastei mais que no mês passado?" to Intencao.COMPARAR_MES_ANTERIOR,
+        "Como posso economizar?" to Intencao.COMO_ECONOMIZAR,
+        "Qual foi meu maior gasto?" to Intencao.MAIOR_GASTO,
+        "Quanto ainda posso gastar?" to Intencao.ORCAMENTO_RESTANTE,
+        "Quanto sobrou esse mês?" to Intencao.POUPANCA,
+        "Quanto recebi esse mês?" to Intencao.RECEITAS,
+        "Tem algum gasto fora do padrão?" to Intencao.ATIPICOS,
+        "Quais são minhas assinaturas?" to Intencao.ASSINATURAS,
+    ).mapKeys { normalizar(it.key) }
 
-    private fun melhorIntencao(vetor: FloatArray, cfg: ConfigIntencoes): Pair<Int, Float> {
-        if (cfg.nomes.isEmpty() || cfg.pesos.size != cfg.nomes.size || cfg.pesos.any { it.size != vetor.size }) return -1 to 0f
-        val logits = DoubleArray(cfg.nomes.size) { k ->
-            var soma = cfg.vieses[k].toDouble()
-            for (i in vetor.indices) soma += cfg.pesos[k][i] * vetor[i]
-            soma
-        }
-        val maximo = logits.max()
-        val exps = logits.map { exp(it - maximo) }
-        val melhor = exps.indices.maxBy { exps[it] }
-        return melhor to (exps[melhor] / exps.sum()).toFloat()
-    }
+    /** A pergunta pronta escrita em [texto] (sem contar caixa, acento e pontuação), no [mesGlobal]; null = texto livre. */
+    fun pronta(texto: String, mesGlobal: YearMonth): Pergunta? =
+        PRONTAS[normalizar(texto)]?.let { Pergunta(it, 1f, mesGlobal, null) }
 
-    private fun intencaoDe(indice: Int, confianca: Float, vetor: FloatArray, cfg: ConfigIntencoes): Intencao {
-        if (indice < 0 || confianca < cfg.limiar) return Intencao.DESCONHECIDA
-        val longeDeTudo = cfg.centroides.isNotEmpty() &&
-            cfg.centroides.maxOf { if (it.size == vetor.size) cosseno(vetor, it) else -1f } < cfg.similaridadeMinima
-        if (longeDeTudo) return Intencao.DESCONHECIDA
-        return Intencao.entries.firstOrNull { it.name == cfg.nomes[indice] && it != Intencao.DESCONHECIDA } ?: Intencao.DESCONHECIDA
-    }
-
-    /** Nome (normalizado, palavra inteira, o mais longo primeiro) contido na frase; senão a mais parecida por vetor. */
-    private fun categoriaCitada(
-        texto: String,
-        vetor: FloatArray,
-        categorias: List<Pair<Long, FloatArray>>,
-        nomes: Map<Long, String>,
-        cfg: ConfigIntencoes,
-    ): Long? {
-        val t = normalizar(texto)
-        val peloNome = categorias.map { it.first }
-            .mapNotNull { id -> nomes[id]?.let { normalizar(it).trim() }?.takeIf { it.isNotEmpty() }?.let { id to it } }
-            .filter { (_, nome) -> " $nome " in t }
-            .maxWithOrNull(compareBy({ it.second.length }, { -it.first }))
-        if (peloNome != null) return peloNome.first
-        return categorias.filter { it.second.size == vetor.size }
-            .map { it.first to cosseno(vetor, it.second) }
-            .filter { it.second >= cfg.similaridadeCategoria }
-            .maxByOrNull { it.second }?.first
-    }
-
-    private fun cosseno(a: FloatArray, b: FloatArray): Float {
-        var ab = 0.0
-        var aa = 0.0
-        var bb = 0.0
-        for (i in a.indices) {
-            ab += a[i] * b[i]
-            aa += a[i] * a[i]
-            bb += b[i] * b[i]
-        }
-        return if (aa == 0.0 || bb == 0.0) 0f else (ab / sqrt(aa * bb)).toFloat()
-    }
+    /** Resposta ao texto que não é pergunta pronta; muda se a IA avançada já está instalada (e mesmo assim não respondeu). */
+    fun textoSemResposta(iaAvancadaPronta: Boolean): String =
+        if (iaAvancadaPronta) "Ainda não sei responder isso. Tente: \"Onde estou gastando mais?\""
+        else "Sem a IA avançada, respondo perguntas como \"Onde estou gastando mais?\", \"Quanto gastei este mês?\" e " +
+            "\"Como posso economizar?\"."
 }

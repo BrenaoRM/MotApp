@@ -505,8 +505,6 @@ object RespondedorDePerguntas {
         return when (a.motivo) {
             MotivoAtipico.DUPLICADO -> "possível duplicado"
             MotivoAtipico.VALOR_ALTO_NO_LOCAL -> "acima do comum no local$tipico"
-            MotivoAtipico.VALOR_ALTO_NA_CATEGORIA -> "acima do comum na categoria$tipico"
-            MotivoAtipico.LOCAL_NOVO_CARO -> "local novo e caro$tipico"
         }
     }
 

@@ -1,23 +1,34 @@
 # MotApp
 
-App Android de finanças pessoais, feito em Kotlin com Jetpack Compose. Os dados ficam no aparelho (Room); o backup opcional vai para a pasta privada do app no Google Drive. A IA Financeira (sugestão de categoria, gastos fora do padrão, recomendações e perguntas) roda 100% offline no aparelho.
+App Android de finanças pessoais, feito em Kotlin com Jetpack Compose. Os dados ficam no aparelho (Room) e a IA roda no próprio celular; o backup, opcional, vai para a pasta privada do app no Google Drive.
 
-Projeto acadêmico: a IA Financeira é o trabalho de SIN 323 (Inteligência Artificial) da UFV.
+Projeto acadêmico: a IA começou como trabalho de SIN 323 (Inteligência Artificial) da UFV.
 
 ## Funcionalidades
 
-- Lançamentos de despesas e receitas, incluindo compras parceladas e despesas recorrentes (assinaturas).
-- Cartões e faturas, com lembrete de fatura em segundo plano (WorkManager). Pagar a fatura não conta como gasto novo.
+- Lançamentos de despesas e receitas, com compras parceladas e despesas recorrentes (assinaturas).
+- Cartões e faturas, com lembrete de fatura em segundo plano. Pagar a fatura não conta como gasto novo.
 - Orçamentos por categoria, metas, investimentos e categorias personalizadas.
-- Dashboard e Análise por mês ou por período personalizado; Extrato com exportação em CSV.
+- Início e Análise por mês ou por período; Extrato com exportação em CSV.
 - Calendário e agenda, com integração ao Google Calendar.
-- Detecção de transações a partir de notificações dos bancos: um popup pré-preenche a Nova Transação. O texto da notificação não é gravado.
-- Backup no Google Drive (AppData), manual e automático, com restauração.
-- Importação de extrato em CSV da conta do Nubank ou do Banco Inter (Configurações → Importar lançamentos): categorias sugeridas no aparelho, com revisão antes de salvar e avisos de duplicatas.
-- Bloqueio do app por biometria.
-- Atualização do app pelos APKs do GitHub Releases.
-- **Assistente (IA Financeira, offline):** sugere a categoria enquanto você digita a descrição, aponta gastos fora do padrão, dá recomendações e responde perguntas sobre os próprios lançamentos.
+- Detecção de transações pelas notificações dos bancos: um popup pré-preenche o lançamento. O texto da notificação não é gravado.
+- Importação do extrato em CSV da conta do Nubank ou do Banco Inter (Configurações → Importar lançamentos), com categorias sugeridas, revisão antes de salvar e avisos de duplicatas.
+- Backup no Google Drive, manual e automático, com restauração.
+- Bloqueio por biometria.
+- Atualização pelo próprio app, a partir dos APKs do GitHub Releases.
 - Tema claro, escuro ou do sistema, com o mesmo layout nos três.
+
+## IA no aparelho
+
+Nenhum lançamento sai do celular para a IA funcionar.
+
+- **Categoria sugerida** ao digitar a descrição, ao receber uma transação do banco e ao anotar um gasto no chat. Vale, nesta ordem: a categoria que você deu antes à mesma descrição; a que você mais usa com uma das palavras; o classificador de texto (o mesmo da importação de extrato), quando ele tem certeza e existe uma categoria sua com o nome da classe.
+- **Recomendações** por regras: quanto da renda você guarda, categorias acima da referência ou em alta, assinaturas, orçamento estourado e gastos fora do padrão.
+- **Gastos fora do padrão:** cobrança repetida (mesmo lugar e valor em até 3 dias) e valor de pelo menos 3 vezes o que você costuma gastar naquele lugar. Você pode marcar "Está certo".
+- **Chat do Assistente:** anota gastos e responde por regras algumas perguntas prontas, como "Onde estou gastando mais?" e "Quanto gastei este mês?".
+- **IA avançada (opcional):** um modelo de linguagem baixado dentro do app, nas opções Padrão e Completa (esta para celulares de 8 GB ou mais). Responde perguntas escritas do seu jeito sobre gastos, ganhos, orçamento, fatura, parcelas, metas, investimentos e agenda. O app calcula os números; o modelo escolhe o que consultar e redige, e cada frase é conferida contra os cálculos antes de aparecer.
+
+A IA avançada exige processador `arm64-v8a` com `dotprod` e `fp16` e memória suficiente para o modelo escolhido. Sem ela, o resto funciona.
 
 ## Stack
 
@@ -26,14 +37,19 @@ Projeto acadêmico: a IA Financeira é o trabalho de SIN 323 (Inteligência Arti
 | Kotlin / KSP | 2.2.10 / 2.2.10-2.0.2 |
 | Android Gradle Plugin / Gradle | 9.3.2 / 9.5.0 |
 | Jetpack Compose (BOM) + Material 3 | 2026.02.01 |
-| Room | 2.8.5, schema versão 18 (`app/schemas/`) |
+| Room | 2.8.5, schema versão 20 (`app/schemas/`) |
 | Navigation Compose / WorkManager | 2.9.8 / 2.9.0 |
-| ONNX Runtime Android | 1.31.0 |
+| llama.cpp (código nativo da IA avançada) | tag em `app/src/main/cpp/VERSAO_LLAMA_CPP` |
+| NDK / CMake | 27.1.12297006 / 3.22.1 |
 | minSdk / targetSdk / compileSdk | 26 / 36 / 37 |
 | Java alvo | 11 |
 | Testes | JUnit, Robolectric 4.16, Room testing, Compose UI test |
 
-Integrações Google: Sign-In e Credential Manager, Drive API (AppData) e Calendar. A IA usa um MiniLM-L12 multilíngue quantizado (int8, ONNX) para vetorizar textos, só em `arm64-v8a`; os modelos e tabelas são gerados pelos scripts de `ia/`.
+Integrações Google: Sign-In e Credential Manager, Drive API (AppData) e Calendar.
+
+O classificador de texto é um TF-IDF com regressão logística, treinado com dados sintéticos e executado em Kotlin a partir de `app/src/main/assets/ia/extrato/modelo_extrato.json`. Os modelos da IA avançada são publicados nos Releases e listados num catálogo assinado, que o app confere antes de baixar.
+
+O treino e a avaliação dos modelos ficam fora deste repositório.
 
 ## Arquitetura
 
@@ -42,22 +58,23 @@ MVVM com Room e Compose. Pacote base: `com.example.financacelular`.
 ```
 app/src/main/java/com/example/financacelular/
 ├── MainActivity.kt
-├── data/       entidades, DAOs, AppDatabase e migrações, FinancaRepository,
-│               backup (Drive), calendário, atualização do app
-├── ui/         uma *Screen + *ViewModel por tela, AppNavigation, tema
-├── deteccao/   NotificacaoListener e leitura das notificações dos bancos
-├── ia/         IA Financeira: vetorizador ONNX, classificador de categoria,
-│               Isolation Forest, recomendador, respondedor de perguntas
-└── worker/     AutoBackupWorker, LembreteFaturaWorker
+├── data/         entidades, DAOs, AppDatabase e migrações, FinancaRepository,
+│                 backup (Drive), calendário, atualização do app
+├── ui/           uma *Screen + *ViewModel por tela, navegação, tema
+├── deteccao/     leitura das notificações dos bancos
+├── importacao/   leitura do extrato CSV e classificador de texto
+├── categoria/    sugestão de categoria pela descrição
+├── ia/           cálculos do Assistente, recomendações e gastos fora do padrão
+│   └── llm/      IA avançada: download, motor, ferramentas e verificação
+└── worker/       backup automático e lembrete de fatura
+app/src/main/cpp/ ponte com o llama.cpp
 ```
 
-Fluxo de dados: a tela (Compose) observa o estado do ViewModel; o ViewModel lê e grava pelo `FinancaRepository`, que usa os DAOs do Room. Valores em dinheiro são guardados como `Long` em centavos. A regra de quando um lançamento conta (por exemplo, compra no cartão só com a fatura paga) fica num lugar só, `data/RegraDeRealizacao.kt`. Na IA, os textos viram vetores no aparelho (cache na tabela `ia_vetor`) e o classificador é treinado com os lançamentos da própria pessoa; qualquer falha da IA vira "sem sugestão".
-
-Os scripts Python que geram o modelo, os arquivos de teste e as métricas estão em `ia/` (veja `ia/README.md`).
+A tela (Compose) observa o estado do ViewModel; o ViewModel lê e grava pelo `FinancaRepository`, que usa os DAOs do Room. Valores em dinheiro são guardados como `Long` em centavos. A regra de quando um lançamento conta (por exemplo, compra no cartão só com a fatura paga) fica num lugar só, `data/RegraDeRealizacao.kt`. Qualquer falha da sugestão de categoria vira "sem sugestão".
 
 ## Como compilar e rodar
 
-Requisitos: Android Studio recente com Android SDK 36 e 37, e JDK 17 ou superior (o CI usa JDK 17; o desenvolvimento local usa JDK 21).
+Requisitos: Android Studio recente com Android SDK 36 e 37, NDK e CMake nas versões da tabela, JDK 17 ou superior (o CI usa 17) e rede na primeira compilação, para o CMake baixar o llama.cpp.
 
 ```
 git clone https://github.com/BrenaoRM/MotApp.git
@@ -67,7 +84,7 @@ cd MotApp
 ./gradlew lintDebug                # lint (o CI roda os dois)
 ```
 
-No Windows use `gradlew.bat`. Também dá para abrir a pasta no Android Studio e rodar em um aparelho arm64 ou em um emulador arm64 (o ONNX Runtime só está empacotado para `arm64-v8a`; em outras ABIs a IA se desliga sozinha). O login com Google exige cadastrar o SHA-1 da chave de debug no projeto do Google Cloud.
+No Windows use `gradlew.bat`. Dá para rodar em um aparelho ou emulador arm64 (o código nativo só é empacotado para `arm64-v8a`). O login com Google exige cadastrar o SHA-1 da chave de debug no projeto do Google Cloud.
 
 Ao subir a versão do banco, o build gera o novo `app/schemas/.../<versão>.json`; versione o arquivo e adicione a migração em `MigracaoBancoTest`.
 
@@ -86,7 +103,3 @@ O título do commit começa com a versão: `<versão> - descrição`.
 
 - Commit sem push usa `1.0.N` (`1.0.169`, `1.0.170`...).
 - O commit mais recente de um push leva o número de release `1.N` (`1.20`, `1.21`...), porque o CI publica a tag a partir dele.
-
-## Em desenvolvimento
-
-IA avançada com LLM local, rodando no aparelho e treinada no PC (branch `ia-llm`).

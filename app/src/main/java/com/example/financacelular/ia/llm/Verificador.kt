@@ -5,7 +5,7 @@ import java.time.YearMonth
 
 /**
  * Verificador de frases da IA avançada: todo número da resposta precisa vir dos [Fato]s.
- * Mesma semântica (e mesmos passos) de ia/llm/verificador.py; os dois testes leem casos_verificador.jsonl.
+ * Mesma semântica (e mesmos passos) de ia/llm/verificador.py (no MotApp-treino); os dois testes leem casos_verificador.jsonl.
  */
 object Verificador {
     private val FIM_DE_FRASE = Regex("""(?<=[.!?])[ \t\r\n]+|[\r\n]+""")
@@ -75,16 +75,18 @@ object Verificador {
         val texto = normalizar(frase)
         return COMPARA.findAll(texto).any { m ->
             val antes = texto.substring(0, m.range.first)
-            val valores = REAIS.findAll(antes).map { canonico(it.groupValues[1]).toBigDecimal() }.toList()
+            val valores = REAIS.findAll(antes).map { quanto(it.groupValues[1]) }.toList()
             // "R$ 210 acima da média": o valor colado é a diferença, não o comparado
             if (valores.isEmpty() || TERMINA_EM_VALOR.containsMatchIn(antes)) return@any false
             val cifrao = texto.lastIndexOf("r$", m.groups[3]!!.range.first)
             if (E_DIFERENCA.containsMatchIn(texto.substring(m.range.first, cifrao))) return@any false
             val acima = m.groups[1] != null
             val outros = listOfNotNull(m.groupValues[3], CADEIA.matchAt(texto, m.range.last + 1)?.groupValues?.get(1))
-            outros.map { canonico(it).toBigDecimal() }.any { outro -> valores.none { if (acima) it > outro else it < outro } }
+            outros.map(::quanto).any { outro -> valores.none { if (acima) it > outro else it < outro } }
         }
     }
+
+    private fun quanto(valor: String) = canonico(valor).replace(',', '.').toBigDecimal()
 
     private fun tempoInventado(frase: String, fatos: List<Fato>): Boolean {
         val texto = normalizar(frase)

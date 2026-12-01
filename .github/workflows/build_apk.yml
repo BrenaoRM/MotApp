@@ -33,7 +33,7 @@ jobs:
       - name: Processador da máquina
         run: lscpu | grep -E "Model name|Flags" | grep -oE "Model name.*|avx[a-z0-9_]*vnni" | sort -u
 
-      # Testes e lint barram a release. Não compilam código nativo, então não precisam do NDK.
+      # Testes e lint barram a release. Não compilam código nativo; o NDK, se o AGP pedir, o próprio Gradle baixa.
       - name: Testes unitários e lint
         run: ./gradlew testDebugUnitTest lintDebug --build-cache -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
 
@@ -91,7 +91,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       # NDK e CMake do llama.cpp (libmotor_llm.so), nas versões fixadas em app/build.gradle.kts.
-      # O CMake baixa o llama.cpp (tag de ia/llm/VERSAO_LLAMA_CPP) por FetchContent: precisa de rede.
+      # O CMake baixa o llama.cpp (tag de app/src/main/cpp/VERSAO_LLAMA_CPP) por FetchContent: precisa de rede.
       - name: Instalar NDK, CMake e ccache
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.1.12297006" "cmake;3.22.1" > /dev/null
@@ -101,7 +101,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ccache
-          key: ccache-${{ runner.os }}-${{ hashFiles('ia/llm/VERSAO_LLAMA_CPP', 'app/src/main/cpp/**', 'app/build.gradle.kts') }}
+          key: ccache-${{ runner.os }}-${{ hashFiles('app/src/main/cpp/**', 'app/build.gradle.kts') }}
           restore-keys: ccache-${{ runner.os }}-
 
       - name: Grant execute permission for gradlew

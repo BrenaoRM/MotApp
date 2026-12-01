@@ -1,12 +1,13 @@
 *.iml
 .gradle
 /local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
+# Configuração do Android Studio: é de cada máquina e o próprio Studio recria
+/.idea/
+# Saídas locais: as versões publicadas ficam no GitHub Releases
+app/release/
+.artifacts/
+.kotlin/
+.superpowers/
 .DS_Store
 /build
 /captures
@@ -16,12 +17,11 @@ local.properties
 *.jks
 *.keystore
 
-# IA (scripts Python de pesquisa)
+# Os scripts de treino ficam no repositório privado MotApp-treino. As regras abaixo continuam para que as branches
+# e pastas antigas, que ainda têm ia/, não mostrem modelos e dados como arquivos novos.
 ia/.cache/
 __pycache__/
 .pytest_cache/
-
-# IA LLM local (pesos, binarios, dados gerados e venv nao vao pro git)
 ia/llm/modelos/
 ia/llm/bin/
 ia/llm/dados/gerados*/

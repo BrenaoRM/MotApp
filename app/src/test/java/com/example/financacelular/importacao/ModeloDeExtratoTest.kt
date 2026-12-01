@@ -23,6 +23,12 @@ class ModeloDeExtratoTest {
         assertTrue("max diff $max", max <= 1e-6)
     }
 
+    @Test fun recusaJsonDeVersaoAntiga() {
+        val v1 = arquivo.readText(Charsets.UTF_8).replaceFirst("\"versao\":2", "\"versao\":1")
+        val erro = runCatching { ModeloDeExtrato(v1) }.exceptionOrNull()
+        assertTrue("esperava erro para versao 1, veio $erro", erro is IllegalArgumentException)
+    }
+
     @Test fun somaUm() {
         for (c in GoldenExtrato.casos.take(50)) assertEquals(1.0, modelo.probabilidades(c.descricao).sum(), 1e-9)
     }

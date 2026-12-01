@@ -56,7 +56,7 @@ import com.example.financacelular.ui.theme.cores
 /** A IA avançada só aparece em aparelho arm64 com RAM para algum modo do catálogo (catálogo vazio = sem suporte). */
 internal fun iaAvancadaSuportada(context: Context): Boolean = GerenciadorDeModelo.modosSuportados(context).isNotEmpty()
 
-private const val TEXTO_SEM_CONEXAO = "Sem conexão · retoma sozinho"
+internal const val TEXTO_SEM_CONEXAO = "Sem conexão · retoma sozinho"
 
 /** Estado em uma linha, para a linha de Configurações. */
 internal fun textoDoEstadoIa(estado: EstadoModelo): String = when (estado) {
@@ -247,7 +247,7 @@ internal fun FolhaIaAvancada(aoFechar: () -> Unit) {
     }
 }
 
-private fun tamanhoDe(m: ModeloDisponivel): String = tamanhoDe(m.arquivos.sumOf { it.bytes })
+internal fun tamanhoDe(m: ModeloDisponivel): String = tamanhoDe(m.arquivos.sumOf { it.bytes })
 
 private fun tamanhoDe(bytes: Long): String {
     val mb = bytes / 1_000_000
@@ -343,7 +343,7 @@ private fun AvisoDeWifi(tamanho: String?) {
 }
 
 @Composable
-private fun BarraDeProgresso(progresso: Float, descricao: String) {
+internal fun BarraDeProgresso(progresso: Float, descricao: String) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
