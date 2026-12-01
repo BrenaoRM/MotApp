@@ -16,7 +16,7 @@ internal object ModeloFalso {
 
     val json: String = """
         {
-          "versao": 1,
+          "versao": ${ModeloDeExtrato.VERSAO},
           "classes": [${classes.joinToString { "\"$it\"" }}],
           "limiar_confianca": 0.30,
           "limiar_margem": 0.10,
