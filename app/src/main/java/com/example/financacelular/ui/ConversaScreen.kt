@@ -62,6 +62,7 @@ import com.example.financacelular.data.Categoria
 import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.data.Transacao
 import com.example.financacelular.ia.Mensagem
+import com.example.financacelular.ia.Perguntas
 import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
 import com.example.financacelular.ui.theme.RoxoHero
@@ -84,8 +85,8 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit) {
     val categorias by viewModel.categorias.collectAsStateWithLifecycle()
     val cartoes by viewModel.cartoes.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val iaSuportada = remember { iaAvancadaSuportada(context) }
     val estadoIa by GerenciadorDeModelo.estado.collectAsStateWithLifecycle()
+    val iaNoChat = rememberIaNoChat(estadoIa)
     LaunchedEffect(estadoIa) { if (estadoIa is EstadoModelo.Pronto) viewModel.prepararModelo() }
     val formato = ValoresVisiveis.formato(remember { NumberFormat.getCurrencyInstance(LocalePtBr) })
     var mostrarIa by rememberSaveable { mutableStateOf(false) }
@@ -124,7 +125,7 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
-            if (iaSuportada) PilulaIaAvancada(estadoIa) { mostrarIa = true }
+            if (iaNoChat?.suportada == true) PilulaIaAvancada(estadoIa) { mostrarIa = true }
         }
 
         if (conversa.isEmpty()) {
@@ -132,14 +133,22 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = RoxoHero, modifier = Modifier.size(34.dp))
                     Spacer(Modifier.height(12.dp))
-                    Text(
-                        "Pergunte sobre seus gastos,\nanote um gasto ou peça ajuda\npara economizar.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
+                    // Enquanto não se sabe a situação da IA, só o ícone: o convite não pisca para quem já a tem
+                    if (iaNoChat?.convite?.semIa == true) {
+                        ConviteSemIa(iaNoChat, estadoIa) { mostrarIa = true }
+                    } else if (iaNoChat != null) {
+                        Text(
+                            "Pergunte sobre seus gastos,\nanote um gasto ou peça ajuda\npara economizar.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
+            // Sem suporte à IA avançada não há o que instalar: ficam as perguntas que o app responde sozinho
+            if (iaNoChat?.suportada == false) PerguntasEmBotoes(Perguntas.SUGESTOES_INICIAIS, viewModel::perguntar)
+            if (iaNoChat?.convite == ConviteDaIa.NOVA_VERSAO) AvisoDeNovaVersao { mostrarIa = true }
         } else {
             LazyColumn(
                 state = lista,
