@@ -15,15 +15,12 @@ import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.data.Orcamento
 import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.data.Transacao
-import com.example.financacelular.data.idDaCategoriaFatura
 import com.example.financacelular.ia.AlertaDispensado
 import com.example.financacelular.ia.AnaliseCompleta
 import com.example.financacelular.ia.AnaliseDoAssistente
 import com.example.financacelular.ia.EstadoAssistente
 import com.example.financacelular.ia.GastoPedido
-import com.example.financacelular.ia.IaFinanceira
 import com.example.financacelular.ia.Mensagem
-import com.example.financacelular.ia.Pergunta
 import com.example.financacelular.ia.Perguntas
 import com.example.financacelular.ia.RespondedorDePerguntas
 import com.example.financacelular.ia.llm.ArquivosProntos
@@ -257,29 +254,23 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    /** Sem a IA avançada (ou quando ela falha), só as perguntas prontas têm resposta. */
     private suspend fun responder(texto: String): Pair<String, List<String>> {
-        IaFinanceira.iniciar(getApplication())
-        val cfg = IaFinanceira.config()
-        val vetor = if (cfg == null) null else IaFinanceira.vetorizarPergunta(texto)
-        if (cfg == null || vetor == null) return TEXTO_INDISPONIVEL to Perguntas.SUGESTOES_INICIAIS
         val (e, analiseAtual) = ultima ?: return TEXTO_NAO_ENTENDI to Perguntas.SUGESTOES_INICIAIS
-        val faturaId = idDaCategoriaFatura(e.categorias)
-        val despesas = e.categorias.filter { it.tipo == TipoTransacao.DESPESA && it.id != faturaId }
-        val vetoresCategorias = IaFinanceira.vetoresDasCategorias(despesas)
-        val hoje = LocalDate.now()
-        val entendida: Pergunta = withContext(Dispatchers.Default) {
-            Perguntas.entender(texto, vetor, vetoresCategorias, despesas.associate { it.id to it.nome }, e.mes, hoje, cfg.intencoes)
+        val entendida = Perguntas.pronta(texto, e.mes)
+        if (entendida == null) {
+            val pronta = withContext(Dispatchers.IO) { GerenciadorDeModelo.arquivosProntos(getApplication()) != null }
+            return Perguntas.textoSemResposta(pronta) to Perguntas.SUGESTOES_INICIAIS
         }
         val pronto = analiseAtual.estado as? EstadoAssistente.Pronto
         val r = RespondedorDePerguntas.responderEmSegundoPlano(
             entendida, e.transacoes, e.categorias, e.recorrentes, e.orcamentos,
-            pronto?.recomendacoes.orEmpty(), analiseAtual.atipicos, hoje,
+            pronto?.recomendacoes.orEmpty(), analiseAtual.atipicos, LocalDate.now(),
         )
         return r.texto to r.sugestoes
     }
 
     private companion object {
-        const val TEXTO_INDISPONIVEL = "As perguntas não estão disponíveis neste aparelho."
         const val TEXTO_NAO_ENTENDI = "Ainda não sei responder isso."
         const val TEMPO_LIMITE_PADRAO_MS = 60_000L
     }

@@ -1,39 +1,17 @@
 package com.example.financacelular.ia
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.YearMonth
-import kotlin.math.sqrt
 
 class PerguntasTest {
     private val hoje = LocalDate.of(2026, 11, 26)
     private val global = YearMonth.of(2026, 11)
 
-    /** 2-d: logit 0 = (3, 0), logit 1 = (0, 3); sem centroides (porta de similaridade desligada). */
-    private val cfg = ConfigIntencoes(
-        nomes = listOf("TOTAL_DO_MES", "RANKING_CATEGORIAS"),
-        pesos = listOf(floatArrayOf(3f, 0f), floatArrayOf(0f, 3f)),
-        vieses = floatArrayOf(0f, 0f),
-        limiar = 0.6f,
-        similaridadeCategoria = 0.6f,
-    )
-
-    private val mercado = 1L
-    private val restaurantes = 2L
-    private val nomes = mapOf(mercado to "Mercado", restaurantes to "Restaurantes")
-
-    /** Vetor unitário com cosseno [c] em relação a (1, 0). */
-    private fun comCosseno(c: Float) = floatArrayOf(c, sqrt(1 - c * c))
-
-    private fun entender(
-        texto: String,
-        vetor: FloatArray = floatArrayOf(1f, 0f),
-        categorias: List<Pair<Long, FloatArray>> = emptyList(),
-        config: ConfigIntencoes = cfg,
-    ) = Perguntas.entender(texto, vetor, categorias, nomes, global, hoje, config)
+    private fun intencao(texto: String) = Perguntas.pronta(texto, global)?.intencao
 
     @Test
     fun extrairMesSemDataOuEsteMesUsaOMesGlobal() {
@@ -68,118 +46,52 @@ class PerguntasTest {
     }
 
     @Test
-    fun categoriaPorNomeExato() {
-        val p = entender(
-            "quanto gastei com mercado",
-            categorias = listOf(mercado to floatArrayOf(0f, 1f), restaurantes to floatArrayOf(0f, -1f)),
+    fun asPerguntasIniciaisSaoReconhecidas() {
+        assertEquals(
+            listOf(
+                Intencao.RANKING_CATEGORIAS, Intencao.TOTAL_DO_MES, Intencao.COMPARAR_MES_ANTERIOR, Intencao.COMO_ECONOMIZAR,
+            ),
+            Perguntas.SUGESTOES_INICIAIS.map(::intencao),
         )
-        assertEquals(mercado, p.categoriaId)
     }
 
     @Test
-    fun categoriaPorNomeIgnoraAcentoECaixa() {
-        val p = Perguntas.entender(
-            "QUANTO GASTEI COM FARMÁCIA", floatArrayOf(1f, 0f), listOf(7L to floatArrayOf(0f, 1f)),
-            mapOf(7L to "Farmácia"), global, hoje, cfg,
-        )
-        assertEquals(7L, p.categoriaId)
+    fun asDemaisPerguntasProntasSaoReconhecidas() {
+        assertEquals(Intencao.TOTAL_DO_MES, intencao("Quanto gastei esse mês?"))
+        assertEquals(Intencao.MAIOR_GASTO, intencao("Qual foi meu maior gasto?"))
+        assertEquals(Intencao.ORCAMENTO_RESTANTE, intencao("Quanto ainda posso gastar?"))
+        assertEquals(Intencao.POUPANCA, intencao("Quanto sobrou esse mês?"))
+        assertEquals(Intencao.RECEITAS, intencao("Quanto recebi esse mês?"))
+        assertEquals(Intencao.ATIPICOS, intencao("Tem algum gasto fora do padrão?"))
+        assertEquals(Intencao.ASSINATURAS, intencao("Quais são minhas assinaturas?"))
     }
 
     @Test
-    fun categoriaPorNomeNaoCasaPedacoDePalavra() {
-        val p = Perguntas.entender(
-            "quanto gastei com carros", floatArrayOf(1f, 0f), listOf(7L to floatArrayOf(0f, 1f)),
-            mapOf(7L to "Carro"), global, hoje, cfg,
-        )
+    fun caixaAcentoEPontuacaoNaoImportam() {
+        assertEquals(Intencao.RANKING_CATEGORIAS, intencao("  ONDE estou gastando mais!! "))
+        assertEquals(Intencao.TOTAL_DO_MES, intencao("quanto gastei este mes"))
+    }
+
+    @Test
+    fun aPerguntaProntaValeParaOMesAbertoSemCategoria() {
+        val p = Perguntas.pronta("Gastei mais que no mês passado?", YearMonth.of(2026, 8))!!
+        assertEquals(YearMonth.of(2026, 8), p.mes)
         assertNull(p.categoriaId)
     }
 
     @Test
-    fun categoriaPorSimilaridade() {
-        val achou = entender("quanto gastei com comida", categorias = listOf(restaurantes to comCosseno(0.7f)))
-        assertEquals(restaurantes, achou.categoriaId)
-        val longe = entender("quanto gastei com comida", categorias = listOf(restaurantes to comCosseno(0.4f)))
-        assertNull(longe.categoriaId)
+    fun textoLivreNaoEhRespondido() {
+        assertNull(intencao("quanto gastei com mercado?"))
+        assertNull(intencao("Quanto gastei em outubro?"))
+        assertNull(intencao(""))
     }
 
     @Test
-    fun entendeAIntencaoDeMaiorProbabilidade() {
-        val a = entender("quanto gastei", vetor = floatArrayOf(1f, 0f))
-        assertEquals(Intencao.TOTAL_DO_MES, a.intencao)
-        val b = entender("onde gasto mais", vetor = floatArrayOf(0f, 1f))
-        assertEquals(Intencao.RANKING_CATEGORIAS, b.intencao)
-        assertEquals(global, b.mes)
-    }
-
-    @Test
-    fun perguntaForaDoEscopoNaoResponde() {
-        // logits (0,3 ; 0,3): probabilidade 0,5, abaixo do limiar 0,6
-        val p = entender("qual a capital da frança", vetor = floatArrayOf(0.1f, 0.1f))
-        assertEquals(Intencao.DESCONHECIDA, p.intencao)
-        assertEquals(0.5f, p.confianca, 1e-4f)
-    }
-
-    @Test
-    fun longeDeTodosOsCentroidesNaoResponde() {
-        val comPorta = cfg.copy(
-            centroides = listOf(floatArrayOf(0f, 1f), floatArrayOf(0f, -1f)), similaridadeMinima = 0.5f,
-        )
-        // confiança alta (0,95) na intenção 0, mas o vetor é ortogonal aos dois centroides
-        val p = entender("me conta uma piada", vetor = floatArrayOf(1f, 0f), config = comPorta)
-        assertEquals(Intencao.DESCONHECIDA, p.intencao)
-        val perto = entender("quanto gastei", vetor = floatArrayOf(0.2f, 0.98f), config = comPorta.copy(similaridadeMinima = 0.5f))
-        assertEquals(Intencao.RANKING_CATEGORIAS, perto.intencao)
-    }
-
-    @Test
-    fun vetorDeOutroTamanhoNaoQuebra() {
-        val p = entender("quanto gastei", vetor = FloatArray(5))
-        assertEquals(Intencao.DESCONHECIDA, p.intencao)
-    }
-
-    @Test
-    fun compararUsaOMesGlobalMesmoDizendoMesPassado() {
-        val comparar = cfg.copy(nomes = listOf("COMPARAR_MES_ANTERIOR", "RANKING_CATEGORIAS"))
-        val p = entender("gastei mais que no mês passado", config = comparar)
-        assertEquals(Intencao.COMPARAR_MES_ANTERIOR, p.intencao)
-        assertEquals(global, p.mes)
-        val explicito = entender("compara com outubro", config = comparar)
-        assertEquals(YearMonth.of(2026, 10), explicito.mes)
-    }
-
-    @Test
-    fun configSemIntencoesRecusaTudo() {
-        val p = entender("quanto gastei", config = ConfigIntencoes.VAZIA)
-        assertEquals(Intencao.DESCONHECIDA, p.intencao)
-    }
-
-    @Test
-    fun nomeDeIntencaoDesconhecidoNoJsonViraDesconhecida() {
-        val p = entender("quanto gastei", config = cfg.copy(nomes = listOf("OUTRA_COISA", "RANKING_CATEGORIAS")))
-        assertEquals(Intencao.DESCONHECIDA, p.intencao)
-    }
-
-    /** Modelo real (ONNX no JVM) + `intencoes` do `modelo_ia.json` + `teste.csv`: o mesmo número do pytest, em Kotlin. */
-    @Test
-    fun modeloRealEntendeOTesteCsv() {
-        val config = GoldenIa.config()
-        assertEquals(12, config.intencoes.nomes.size)
-        assertTrue(config.intencoes.nomes.all { n -> Intencao.entries.any { it.name == n } })
-        val linhas = java.io.File("../ia/intencoes/teste.csv").readLines(Charsets.UTF_8).drop(1).filter { it.isNotBlank() }
-            .map { it.substringBefore(',') to it.substringAfter(',').replace("{cat}", "Mercado") }
-        val vetorizador = VetorizadorOnnx.criar(GoldenIa.asset("modelo.onnx").readBytes(), GoldenIa.tokenizador(), config)
-        val previstas = vetorizador.use { v ->
-            val vetores = v.vetorizar(linhas.map { NormalizacaoTexto.paraModelo(it.second) })
-            linhas.indices.map { i ->
-                Perguntas.entender(linhas[i].second, vetores[i], emptyList(), emptyMap(), global, hoje, config.intencoes).intencao
-            }
+    fun osExemplosDoAvisoSaoPerguntasQueRespondemos() {
+        for (ativa in listOf(true, false)) {
+            val exemplos = Regex("\"([^\"]+)\"").findAll(Perguntas.textoSemResposta(ativa)).map { it.groupValues[1] }.toList()
+            assertEquals(if (ativa) 1 else 3, exemplos.size)
+            exemplos.forEach { assertNotNull(it, intencao(it)) }
         }
-        val conhecidas = linhas.indices.filter { linhas[it].first != "DESCONHECIDA" }
-        val fora = linhas.indices.filter { linhas[it].first == "DESCONHECIDA" }
-        val acuracia = conhecidas.count { previstas[it].name == linhas[it].first }.toDouble() / conhecidas.size
-        val recusa = fora.count { previstas[it] == Intencao.DESCONHECIDA }.toDouble() / fora.size
-        println("INTENCOES_KOTLIN acuracia=$acuracia recusaForaDoEscopo=$recusa")
-        assertTrue("acurácia $acuracia", acuracia >= 0.85)
-        assertTrue("recusa $recusa", recusa >= 0.80)
     }
 }
