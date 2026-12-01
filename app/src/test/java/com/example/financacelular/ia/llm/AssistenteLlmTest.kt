@@ -120,6 +120,21 @@ class AssistenteLlmTest {
     }
 
     @Test
+    fun `quem pede desde sempre recebe os numeros do historico inteiro`() = runTest {
+        val antiga = Transacao(
+            id = 9, valorCentavos = 10_000, data = YearMonth.of(2024, 3).atDay(5), categoriaId = 1, tipo = TipoTransacao.DESPESA,
+        )
+        suspend fun promptDaResposta(p: String): String {
+            val motor = MotorFalso("""{"chamadas":[{"f":"consultar"}]}""", "x")
+            AssistenteLlm(motor, contrato, 30_000).responder(p, emptyList(), dados.copy(transacoes = transacoes + antiga))
+                .toList(ArrayList())
+            return motor.prompts[1]
+        }
+        assertTrue(promptDaResposta("quanto gastei desde sempre?").contains("De março de 2024 a novembro você gastou R$ 1.200"))
+        assertTrue(promptDaResposta("quanto gastei esse mês?").contains("Em novembro você gastou R$ 1.100"))
+    }
+
+    @Test
     fun `categorias do plano sao as de despesa sem Fatura`() = runTest {
         val motor = MotorFalso(planoComposto, fraseTotal)
         coletar(motor)
@@ -138,8 +153,10 @@ class AssistenteLlmTest {
     @Test
     fun `plano de analise executa a analise`() = runTest {
         val motor = MotorFalso("""{"chamadas":[{"f":"posso_gastar","valor":80}]}""", "")
-        coletar(motor)
-        assertTrue(motor.prompts[1], "cabe" in motor.prompts[1])
+        val eventos = coletar(motor)
+        // posso_gastar sai com a frase do app: o modelo não reescreve
+        assertTrue("$eventos", "cabe" in (eventos.first() as Frase).texto)
+        assertEquals(1, motor.prompts.size)
     }
 
     @Test

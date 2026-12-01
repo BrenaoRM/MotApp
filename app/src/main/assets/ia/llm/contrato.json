@@ -1,19 +1,26 @@
 {
-  "contrato": 2,
-  "valores": {"tipo": ["despesa", "receita"], "periodo": ["hoje", "ontem", "semana", "semana_anterior", "atual", "anterior", "ultimos_3", "ultimos_6", "ultimos_12", "ano", "ano_anterior"], "agrupar": ["categoria", "nome", "dia", "mes", "pagamento"], "medida": ["total", "quantidade", "media", "maior", "menor"]},
+  "contrato": 4,
+  "valores": {"tipo": ["despesa", "receita"], "periodo": ["hoje", "ontem", "semana", "semana_anterior", "atual", "anterior", "ultimos_3", "ultimos_6", "ultimos_12", "ano", "ano_anterior"], "agrupar": ["categoria", "nome", "dia", "mes", "pagamento", "dia_semana", "lancamento"], "medida": ["total", "quantidade", "media", "maior", "menor"], "falta": ["periodo", "categoria", "valor", "assunto"], "pagamento": ["debito", "credito", "dinheiro"], "dia_semana": ["segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo"]},
   "ferramentas": [
-    {"nome": "consultar", "intencao": "CONSULTAR", "campos": ["tipo", "periodo", "categoria", "texto", "agrupar", "medida", "comparar_com"], "obrigatorios": [], "descricao": "soma, conta, lista ou compara gastos e ganhos por período, categoria e nome"},
+    {"nome": "consultar", "intencao": "CONSULTAR", "campos": ["tipo", "periodo", "dia", "ate_mes", "ate_dia", "dia_semana", "categoria", "texto", "pagamento", "cartao", "acima", "abaixo", "agrupar", "medida", "comparar_com"], "obrigatorios": [], "descricao": "soma, conta, lista ou compara gastos e ganhos por data, categoria, nome, forma de pagamento, cartão e valor"},
     {"nome": "explicar_mudanca", "intencao": "EXPLICAR_MUDANCA", "campos": ["mes", "categoria"], "obrigatorios": [], "descricao": "por que o mês subiu ou caiu em relação ao anterior"},
     {"nome": "posso_gastar", "intencao": "POSSO_GASTAR", "campos": ["valor", "categoria"], "obrigatorios": ["valor"], "descricao": "se um gasto de certo valor cabe no mês"},
     {"nome": "projecao_mes", "intencao": "PROJECAO_MES", "campos": [], "obrigatorios": [], "descricao": "estimativa de como o mês atual vai terminar"},
     {"nome": "resumo_do_mes", "intencao": "RESUMO_DO_MES", "campos": [], "obrigatorios": [], "descricao": "resumo geral da situação no mês"},
     {"nome": "orcamento_restante", "intencao": "ORCAMENTO_RESTANTE", "campos": ["mes", "categoria"], "obrigatorios": [], "descricao": "quanto resta do orçamento, opcionalmente de uma categoria"},
     {"nome": "assinaturas", "intencao": "ASSINATURAS", "campos": [], "obrigatorios": [], "descricao": "assinaturas e gastos recorrentes"},
-    {"nome": "poupanca", "intencao": "POUPANCA", "campos": ["mes"], "obrigatorios": [], "descricao": "quanto sobrou ou foi poupado no mês"},
-    {"nome": "atipicos", "intencao": "ATIPICOS", "campos": ["mes"], "obrigatorios": [], "descricao": "gastos fora do padrão no mês"},
-    {"nome": "como_economizar", "intencao": "COMO_ECONOMIZAR", "campos": [], "obrigatorios": [], "descricao": "onde dá para economizar"}
+    {"nome": "poupanca", "intencao": "POUPANCA", "campos": ["periodo"], "obrigatorios": [], "descricao": "quanto sobrou ou foi poupado no período"},
+    {"nome": "atipicos", "intencao": "ATIPICOS", "campos": ["periodo"], "obrigatorios": [], "descricao": "gastos fora do padrão no período"},
+    {"nome": "como_economizar", "intencao": "COMO_ECONOMIZAR", "campos": [], "obrigatorios": [], "descricao": "onde dá para economizar"},
+    {"nome": "fatura", "intencao": "FATURA", "campos": ["mes", "cartao"], "obrigatorios": [], "descricao": "valor, fechamento, vencimento e situação da fatura do cartão"},
+    {"nome": "parcelas", "intencao": "PARCELAS", "campos": [], "obrigatorios": [], "descricao": "compras parceladas em andamento e quanto falta pagar"},
+    {"nome": "divergencias", "intencao": "DIVERGENCIAS", "campos": ["mes", "categoria"], "obrigatorios": [], "descricao": "categorias que fogem da média dos meses anteriores"},
+    {"nome": "metas", "intencao": "METAS", "campos": [], "obrigatorios": [], "descricao": "andamento das metas e quanto falta"},
+    {"nome": "investimentos", "intencao": "INVESTIMENTOS", "campos": [], "obrigatorios": [], "descricao": "quanto está investido, por tipo, e os aportes do mês"},
+    {"nome": "agenda", "intencao": "AGENDA", "campos": [], "obrigatorios": [], "descricao": "afazeres atrasados e próximos"},
+    {"nome": "perguntar", "intencao": "PERGUNTAR", "campos": ["falta"], "obrigatorios": ["falta"], "descricao": "a pergunta é sobre as finanças mas falta algo para escolher a consulta"}
   ],
-  "sistema_plano": "Você traduz a pergunta da pessoa em chamadas de ferramentas financeiras. Responda só com o JSON das ferramentas. Use lista vazia se a pergunta não for sobre as finanças da pessoa. No máximo 4 chamadas.",
-  "sistema_resposta": "Você responde sobre as finanças da pessoa em português. Use só os fatos dados, não invente números, cite mês e categoria junto de cada valor. No máximo 4 frases curtas e 1 conselho se houver fato de economia.",
+  "sistema_plano": "Você traduz a pergunta da pessoa em chamadas de ferramentas financeiras. Responda só com o JSON das ferramentas. Use perguntar quando faltar o período, a categoria, o valor ou o assunto. Use lista vazia se a pergunta não for sobre as finanças da pessoa. No máximo 4 chamadas.",
+  "sistema_resposta": "Você responde sobre as finanças da pessoa em português do Brasil, em tom natural, variando o jeito de começar e de dizer. Responda primeiro à pergunta, depois compare com o que os fatos trouxerem. Use só os fatos dados, não invente números, cite mês e categoria junto de cada valor. No máximo 6 frases curtas e 1 conselho se houver fato de economia.",
   "texto_recusa": "Só consigo falar sobre os seus gastos e receitas."
 }

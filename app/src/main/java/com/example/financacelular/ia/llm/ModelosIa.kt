@@ -1,6 +1,11 @@
 package com.example.financacelular.ia.llm
 
-enum class ModoIa(val titulo: String) { RAPIDA("Rápida"), MEDIA("Média"), INTELIGENTE("Inteligente") }
+enum class ModoIa(val titulo: String) {
+    RAPIDA("Rápida"), MEDIA("Média"), INTELIGENTE("Padrão"),
+
+    /** Qwen3.5 4B, para celulares de 8 GB ou mais (o limite de RAM vem do catálogo). */
+    COMPLETA("Completa"),
+}
 
 /** [adaptador] = ajuste LoRA aplicado sobre o primeiro arquivo (a base), em vez de um shard. */
 data class ArquivoDeModelo(val nome: String, val url: String, val sha256: String, val bytes: Long, val adaptador: Boolean = false)
@@ -20,7 +25,7 @@ data class ModeloDisponivel(
 
 object ModelosIa {
     /** Igual ao "contrato" de assets/ia/llm/contrato.json: só modelo deste contrato é carregado. */
-    const val CONTRATO_DO_APP = 2
+    const val CONTRATO_DO_APP = 4
 
     /** Verifica a assinatura do catálogo; a chave privada fica só no PC do dono (ver publicar_catalogo.py). */
     const val CHAVE_DO_CATALOGO = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEs8rnOYB/et2YRiu0V0OdYQhNuCpG1ON9nPnPMLEJ4vnYAAYXrRAHXFLkx74DAZodqsVoriXKJuT3HGvWh84Z4Q=="
@@ -69,29 +74,6 @@ object ModelosIa {
         ),
     )
 
-    private const val DOWNLOADS = "https://github.com/BrenaoRM/MotApp/releases/download"
-
-    private fun arquivo(release: String, nome: String, sha256: String, bytes: Long, adaptador: Boolean = false) =
-        ArquivoDeModelo(nome, "$DOWNLOADS/$release/$nome", sha256, bytes, adaptador)
-
-    /**
-     * Lista embutida, usada sem catálogo guardado: a base (Qwen3.5 2B, não muda) e o adaptador do contrato do app.
-     * Nomes, hashes e tamanhos são os de `publicar_catalogo.py`.
-     */
-    val disponiveis: List<ModeloDisponivel> = listOf(
-        ModeloDisponivel(
-            ModoIa.INTELIGENTE,
-            listOf(
-                arquivo(
-                    "modelo-ia-base", "qwen35-2b-base-q4km-bbff619e.gguf",
-                    "bbff619ea4624be233dbeb5837bb45bfdfcf2024accd63ad2ef25fb115b0bd11", 1_322_975_808L,
-                ),
-                arquivo(
-                    "modelo-ia-v3", "motapp-inteligente-adaptador-79a13558.gguf",
-                    "79a13558640b60421ae3a91efc49f46d9db50b6875c927a3e24045b888fdb536", 21_837_152L, adaptador = true,
-                ),
-            ),
-            RAM_MINIMA_INTELIGENTE, 90_000L, CONTRATO_DO_APP,
-        ),
-    )
+    /** Lista embutida, usada sem catálogo guardado. Preencher com a base e o adaptador do contrato 3 ao publicá-los. */
+    val disponiveis: List<ModeloDisponivel> = emptyList()
 }

@@ -55,7 +55,7 @@ object GerenciadorDeModelo {
     private const val PREF_BAIXANDO = "baixando"
     private const val PREF_INSTALADO = "instalado" // o modelo instalado por inteiro (JSON)
     private const val PREF_CONSULTA = "catalogo_consultado"
-    private const val UM_DIA_MS = 24 * 60 * 60 * 1000L
+    private const val INTERVALO_DA_CONSULTA_MS = 60 * 60 * 1000L
 
     private val _estado = MutableStateFlow<EstadoModelo>(EstadoModelo.Desativado)
     val estado: StateFlow<EstadoModelo> = _estado
@@ -196,9 +196,9 @@ object GerenciadorDeModelo {
         RepositorioDeCatalogo.guardado(pastaDoCatalogo(context), chavePublica(ModelosIa.CHAVE_DO_CATALOGO), ModelosIa.CONTRATO_DO_APP)
             ?.modelos ?: ModelosIa.disponiveis
 
-    /** Consulta o catálogo, no máximo uma vez por dia. Bloqueia: chamar fora da thread principal. */
+    /** Consulta o catálogo, no máximo uma vez por hora. Bloqueia: chamar fora da thread principal. */
     fun consultarCatalogo(context: Context, agora: Long = System.currentTimeMillis()) {
-        if (agora - prefs(context).getLong(PREF_CONSULTA, 0L) in 0 until UM_DIA_MS) return
+        if (agora - prefs(context).getLong(PREF_CONSULTA, 0L) in 0 until INTERVALO_DA_CONSULTA_MS) return
         val chave = chavePublica(ModelosIa.CHAVE_DO_CATALOGO)
         if (RepositorioDeCatalogo.baixar(pastaDoCatalogo(context), chave, ModelosIa.CONTRATO_DO_APP) != null) {
             prefs(context).edit().putLong(PREF_CONSULTA, agora).apply()
@@ -302,8 +302,16 @@ object GerenciadorDeModelo {
         return if (todos) File(pasta, nomeNoDisco(modelo.arquivos.first())).absolutePath else null
     }
 
-    /** Nome por conteúdo: versões diferentes do mesmo arquivo nunca colidem, e modos com o mesmo arquivo o compartilham. */
-    internal fun nomeNoDisco(arquivo: ArquivoDeModelo) = arquivo.sha256.lowercase().take(12) + "-" + arquivo.nome
+    private val PARTE_DE_MODELO = Regex("""-\d{5}-of-\d{5}\.gguf$""")
+
+    /**
+     * Nome por conteúdo: versões diferentes do mesmo arquivo nunca colidem, e modos com o mesmo arquivo o compartilham.
+     * Parte de um modelo dividido fica com o nome do catálogo (que já leva o hash): o llama.cpp acha as outras partes
+     * trocando o número no nome da primeira.
+     */
+    internal fun nomeNoDisco(arquivo: ArquivoDeModelo) =
+        if (PARTE_DE_MODELO.containsMatchIn(arquivo.nome)) arquivo.nome
+        else arquivo.sha256.lowercase().take(12) + "-" + arquivo.nome
 
     internal fun espacoSuficiente(restanteBytes: Long, livreBytes: Long) = livreBytes >= restanteBytes + FOLGA_BYTES
 

@@ -24,7 +24,7 @@ __pycache__/
 # IA LLM local (pesos, binarios, dados gerados e venv nao vao pro git)
 ia/llm/modelos/
 ia/llm/bin/
-ia/llm/dados/gerados/
+ia/llm/dados/gerados*/
 ia/llm/.venv/
 ia/llm/unsloth_compiled_cache/
 ia/llm/catalogo/

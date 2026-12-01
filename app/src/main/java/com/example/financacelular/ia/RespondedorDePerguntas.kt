@@ -1,12 +1,15 @@
 package com.example.financacelular.ia
 
+import com.example.financacelular.ia.llm.DadosDaConversa
 import com.example.financacelular.data.Categoria
 import com.example.financacelular.data.DespesaRecorrente
 import com.example.financacelular.data.Orcamento
 import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.data.Transacao
 import com.example.financacelular.data.conjuntoFaturasPagas
+import com.example.financacelular.data.SituacaoLancamento
 import com.example.financacelular.data.estaRealizada
+import com.example.financacelular.data.situacao
 import com.example.financacelular.data.idDaCategoriaFatura
 import com.example.financacelular.ia.llm.Fato
 import com.example.financacelular.ia.llm.ItemDoFato
@@ -49,6 +52,12 @@ object RespondedorDePerguntas {
         Intencao.POSSO_GASTAR to listOf("Como vou terminar o mês?", "Quanto ainda posso gastar?"),
         Intencao.PROJECAO_MES to listOf("Como posso economizar?", "Onde estou gastando mais?"),
         Intencao.RESUMO_DO_MES to listOf("Por que gastei mais este mês?", "Como posso economizar?"),
+        Intencao.FATURA to listOf("Quais parcelas faltam pagar?", "Quanto gastei no crédito?"),
+        Intencao.PARCELAS to listOf("Quanto está a fatura deste mês?", "Como posso economizar?"),
+        Intencao.DIVERGENCIAS to listOf("Como posso economizar?", "Onde estou gastando mais?"),
+        Intencao.METAS to listOf("Quanto sobrou esse mês?", "Quanto tenho investido?"),
+        Intencao.INVESTIMENTOS to listOf("Como estão minhas metas?", "Quanto sobrou esse mês?"),
+        Intencao.AGENDA to listOf("Quanto está a fatura deste mês?", "Quais são minhas assinaturas?"),
     )
 
     /** A resposta como texto. Pura: roda em qualquer thread. */
@@ -77,7 +86,8 @@ object RespondedorDePerguntas {
         val base = Base(transacoes, categorias, hoje)
         return when (p.intencao) {
             Intencao.DESCONHECIDA, Intencao.CONSULTAR, Intencao.EXPLICAR_MUDANCA, Intencao.POSSO_GASTAR,
-            Intencao.PROJECAO_MES, Intencao.RESUMO_DO_MES -> Fato(p.intencao, null, TEXTO_DESCONHECIDA, emptyList())
+            Intencao.PROJECAO_MES, Intencao.RESUMO_DO_MES, Intencao.PERGUNTAR, Intencao.FATURA, Intencao.PARCELAS,
+            Intencao.DIVERGENCIAS, Intencao.METAS, Intencao.INVESTIMENTOS, Intencao.AGENDA -> Fato(p.intencao, null, TEXTO_DESCONHECIDA, emptyList())
             Intencao.TOTAL_DO_MES -> totalDoMes(p, base)
             Intencao.RANKING_CATEGORIAS -> ranking(p, base)
             Intencao.GASTO_EM_CATEGORIA -> gastoEmCategoria(p, base)
@@ -134,6 +144,15 @@ object RespondedorDePerguntas {
         /** Realizadas (a regra de [estaRealizada] já deixa de fora pagamento de fatura) e fora da categoria Fatura. */
         private val validas = transacoes.filter { it.categoriaId != faturaId && it.estaRealizada(pagas, hoje) }
 
+        /** Compras no cartão de faturas ainda não pagas; só entram quando se pergunta por crédito ou cartão. */
+        private val faturaAberta by lazy {
+            transacoes.filter {
+                it.categoriaId != faturaId && it.situacao(pagas, hoje) == SituacaoLancamento.NA_FATURA_EM_ABERTO
+            }
+        }
+
+        fun estaEmAberto(t: Transacao): Boolean = t.situacao(pagas, hoje) == SituacaoLancamento.NA_FATURA_EM_ABERTO
+
         fun despesas(mes: YearMonth): List<Transacao> = deTipo(TipoTransacao.DESPESA, mes)
         fun receitas(mes: YearMonth): List<Transacao> = deTipo(TipoTransacao.RECEITA, mes)
 
@@ -161,9 +180,10 @@ object RespondedorDePerguntas {
                 .groupBy { it.categoriaId }.mapValues { (_, l) -> l.sumOf { it.valorCentavos } }
 
         /** Realizados do [tipo] no intervalo: por data da compra (dias) ou por mês de competência. */
-        fun noIntervalo(tipo: TipoTransacao, i: Intervalo): List<Transacao> {
+        fun noIntervalo(tipo: TipoTransacao, i: Intervalo, comFaturaAberta: Boolean = false): List<Transacao> {
             val meses = i.meses.map { it.toString() }.toSet()
-            return validas.filter {
+            val fonte = if (comFaturaAberta) validas + faturaAberta else validas
+            return fonte.filter {
                 it.tipo == tipo && if (i.porDia) (it.dataCompra ?: it.data) in i.inicio..i.fim else mesDe(it) in meses
             }
         }
@@ -172,6 +192,10 @@ object RespondedorDePerguntas {
         fun previstas(tipo: TipoTransacao, mes: YearMonth): List<Transacao> = transacoes.filter {
             it.tipo == tipo && it.categoriaId != faturaId && it.pagaFaturaDoCartaoId == null && mesDe(it) == mes.toString()
         }
+
+        /** O mês do primeiro lançamento realizado do [tipo]. */
+        fun primeiroMes(tipo: TipoTransacao): YearMonth? =
+            validas.filter { it.tipo == tipo }.minOfOrNull { mesDe(it) }?.let(YearMonth::parse)
 
         fun meses(): List<YearMonth> = validas.filter { it.tipo == TipoTransacao.DESPESA }
             .map { YearMonth.parse(mesDe(it)) }.distinct()
@@ -386,6 +410,64 @@ object RespondedorDePerguntas {
         return Fato(
             p.intencao, null, "Em média você gasta ${formatarReaisInteiros(total / meses.size)} por mês$com ($periodo).",
             if (meses.size == 1) listOf(media) else listOf(media, num(null, meses.size)),
+        )
+    }
+
+    /** `poupanca` do contrato 3: um mês responde como sempre; vários somam o período. */
+    internal fun sobraNoPeriodo(codigo: String, dados: DadosDaConversa): Fato {
+        val b = Base(dados.transacoes, dados.categorias, dados.hoje)
+        val i = resolverPeriodo(codigo, dados.mesAtual, dados.hoje)
+            ?: return Fato(Intencao.POUPANCA, null, TEXTO_DESCONHECIDA, emptyList())
+        if (!i.porDia && i.meses.size == 1) return poupanca(Pergunta(Intencao.POUPANCA, 1f, i.meses.single(), null), b)
+        val renda = b.noIntervalo(TipoTransacao.RECEITA, i).sumOf { it.valorCentavos }
+        if (renda == 0L) {
+            return Fato(
+                Intencao.POUPANCA, i.rotulo, "${i.abertura} não encontrei receitas, então não dá para calcular quanto sobrou.", emptyList(),
+            )
+        }
+        val gasto = b.noIntervalo(TipoTransacao.DESPESA, i).sumOf { it.valorCentavos }
+        val saldo = renda - gasto
+        val inicio = "${i.abertura} você recebeu ${formatarReaisInteiros(renda)} e gastou ${formatarReaisInteiros(gasto)}:"
+        val itens = listOf(reais(null, renda), reais(null, gasto), reais(null, abs(saldo)))
+        return if (saldo >= 0) {
+            Fato(
+                Intencao.POUPANCA, i.rotulo, "$inicio sobraram ${formatarReaisInteiros(saldo)} (${porcento(saldo, renda)}% da renda).",
+                itens + pct(null, porcento(saldo, renda)),
+            )
+        } else {
+            Fato(Intencao.POUPANCA, i.rotulo, "$inicio faltaram ${formatarReaisInteiros(-saldo)}.", itens)
+        }
+    }
+
+    /** `atipicos` do contrato 3: um mês responde como sempre; vários listam o que caiu no período. */
+    internal fun foraDoPadraoNoPeriodo(codigo: String, dados: DadosDaConversa): Fato {
+        val b = Base(dados.transacoes, dados.categorias, dados.hoje)
+        val i = resolverPeriodo(codigo, dados.mesAtual, dados.hoje)
+            ?: return Fato(Intencao.ATIPICOS, null, TEXTO_DESCONHECIDA, emptyList())
+        if (!i.porDia && i.meses.size == 1) {
+            return atipicosDoMes(Pergunta(Intencao.ATIPICOS, 1f, i.meses.single(), null), b, dados.atipicos)
+        }
+        val achados = dados.atipicos.mapNotNull { a ->
+            val t = b.transacao(a.transacaoId) ?: return@mapNotNull null
+            val dia = t.dataCompra ?: t.data
+            val dentro = if (i.porDia) dia in i.inicio..i.fim else YearMonth.from(dia) in i.meses
+            if (!dentro) return@mapNotNull null
+            Triple(a, t.descricao?.takeIf { it.isNotBlank() } ?: b.nome(t.categoriaId), YearMonth.from(dia))
+        }.sortedByDescending { it.third }.take(5)
+        if (achados.isEmpty()) {
+            return Fato(Intencao.ATIPICOS, i.rotulo, "${i.abertura} não vi nada fora do padrão.", emptyList())
+        }
+        val trechos = achados.map { (a, onde, m) ->
+            "$onde, ${formatarReaisInteiros(a.valorCentavos)} em ${rotulo(m, b.hoje)} (${motivo(a)})"
+        }
+        val abertura = i.abertura.replaceFirstChar { it.lowercase() }
+        return Fato(
+            Intencao.ATIPICOS, null, "Fora do padrão $abertura: ${trechos.joinToString("; ")}.",
+            // "nos últimos 3 meses": o número do período também precisa estar nos itens
+            Regex("[0-9]+").findAll(abertura).map { ItemDoFato(null, TipoValor.NUMERO, it.value) }.toList() +
+            achados.flatMap { (a, _, m) ->
+                listOfNotNull(reais(rotulo(m, b.hoje), a.valorCentavos), a.valorReferenciaCentavos?.let { reais(rotulo(m, b.hoje), it) })
+            },
         )
     }
 

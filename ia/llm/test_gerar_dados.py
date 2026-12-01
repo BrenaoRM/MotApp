@@ -1,5 +1,7 @@
 import difflib
 import json
+import random
+import re
 from pathlib import Path
 
 import pytest
@@ -9,7 +11,7 @@ import contrato
 import gerar_planos as gp
 import gerar_respostas as gr
 
-TESTE = Path(__file__).resolve().parent / "teste" / "perguntas_v2.jsonl"
+TESTE = Path(__file__).resolve().parent / "teste" / "perguntas_v4.jsonl"
 FATOS = gr.FATOS
 
 
@@ -36,8 +38,8 @@ def _exemplos():
 
 def test_toda_saida_passa_no_ler_plano_e_na_gramatica():
     for e in _exemplos():
-        assert gp.aceita_pela_gramatica(e["saida"], e["mes_atual"], e["categorias"]), e
-        lido = gp.ler_plano(e["saida"], e["mes_atual"], e["categorias"])
+        assert gp.aceita_pela_gramatica(e["saida"], e["mes_atual"], e["categorias"], e["cartoes"]), e
+        lido = gp.ler_plano(e["saida"], e["mes_atual"], e["categorias"], e["cartoes"])
         assert lido is not None and len(lido) == len(e["chamadas"]), e
         assert [c["f"] for c in e["chamadas"]] == [c["ferramenta"] for c in lido]
 
@@ -47,7 +49,7 @@ def test_ler_plano_descarta_o_que_nao_vale():
     ler = lambda s: gp.ler_plano('{"chamadas":[%s]}' % s, "2026-11", cats)
     assert gp.ler_plano("lixo", "2026-11", cats) is None
     assert ler("") == []
-    for ruim in ('{"f":"xx"}', '{"f":"poupanca","mes":"2026-13"}', '{"f":"posso_gastar"}', '{"f":"consultar","periodo":"amanha"}',
+    for ruim in ('{"f":"xx"}', '{"f":"poupanca","periodo":"2026-13"}', '{"f":"perguntar","falta":"nada"}', '{"f":"posso_gastar"}', '{"f":"consultar","periodo":"amanha"}',
                  '{"f":"consultar","medida":"soma"}', '{"f":"consultar","categoria":"Outra"}'):
         assert ler(ruim) == [], ruim
     c = ler('{"f":"consultar","periodo":"anterior","categoria":"Pet \\"Rex\\""}')[0]
@@ -100,11 +102,12 @@ def test_perguntas_de_teste_bem_formadas():
     assert any(l["pergunta"] == "No que é melhor eu gastar menos? e em que eu gastei mais nesse mês, "
                                 "quero que me fale também no que gastei mais no mês passado" for l in linhas)
     for l in linhas:
-        assert set(l) == {"pergunta", "mes_atual", "categorias", "historico", "plano_esperado"}
+        assert set(l) - {"cartoes"} == {"pergunta", "mes_atual", "categorias", "historico", "plano_esperado"}
+        cartoes = l.get("cartoes", [])
         esperado = [dict(c) for c in l["plano_esperado"]]
         plano = gp.serializar_plano(esperado)
-        assert gp.aceita_pela_gramatica(plano, l["mes_atual"], l["categorias"]), l
-        assert len(gp.ler_plano(plano, l["mes_atual"], l["categorias"])) == len(esperado), l
+        assert gp.aceita_pela_gramatica(plano, l["mes_atual"], l["categorias"], cartoes), l
+        assert len(gp.ler_plano(plano, l["mes_atual"], l["categorias"], cartoes)) == len(esperado), l
     assert sum(not l["plano_esperado"] for l in linhas) >= 20
     usadas = [c["f"] for l in linhas for c in l["plano_esperado"]]
     assert all(usadas.count(f["nome"]) >= 8 for f in contrato.carregar()["ferramentas"])
@@ -148,7 +151,8 @@ def test_sem_conector_repetido_nas_perguntas(planos):
     for q in _perguntas(pasta, ("plano_treino.jsonl", "plano_valid.jsonl")):
         palavras = q.split()
         for k in range(len(palavras) - 1):
-            assert palavras[k] != palavras[k + 1], q
+            # "4/4" vira "4 4" na normalização: é uma data, não palavra repetida
+            assert palavras[k] != palavras[k + 1] or palavras[k].isdigit(), q
         for k in range(len(palavras) - 3):
             assert palavras[k:k + 2] != palavras[k + 2:k + 4], q
     assert gp.limpar("Quero saber quero saber quanto, e agora agora") == "Quero saber quanto, e agora"
@@ -204,17 +208,17 @@ def test_avaliar_resposta():
 
 
 def test_limite_de_frases_vem_do_contrato_e_conselho_so_com_economia_com_itens():
-    assert gr.MAX_FRASES == 4
+    assert gr.MAX_FRASES == 6
     fato = {"ferramenta": "TOTAL_DO_MES", "periodo": None, "frase": "x", "itens": [{"rotulo": None, "tipo": "numero", "valor": "7"}]}
-    cinco = "Gastou 7. Gastou 7. Gastou 7. Gastou 7. Gastou 7."
-    assert gr.avaliar_resposta(cinco, [fato]) == "tamanho"
-    assert gr.avaliar_resposta("Gastou 7. Gastou 7. Gastou 7. Gastou 7.", [fato]) is None
+    seis = " ".join(["Gastou 7."] * 6)
+    assert gr.avaliar_resposta(seis + " Gastou 7.", [fato]) == "tamanho"
+    assert gr.avaliar_resposta(seis, [fato]) is None
     vazio = {"ferramenta": "COMO_ECONOMIZAR", "periodo": None, "frase": "Não vi nada para ajustar.", "itens": []}
     cheio = {"ferramenta": "COMO_ECONOMIZAR", "periodo": None, "frase": "Revise 7 assinaturas.",
              "itens": [{"rotulo": None, "tipo": "numero", "valor": "7"}]}
     assert not gr._tem_economia([vazio]) and gr._tem_economia([cheio])
     assert gr.avaliar_resposta("Gastou 7. Conselho: revise as assinaturas.", [fato]) == "meta"
-    assert gr.avaliar_resposta("Gastou 7. Gastou 7. Gastou 7. Gastou 7. Conselho: revise as assinaturas.", [fato, cheio]) is None
+    assert gr.avaliar_resposta(seis + " Conselho: revise as assinaturas.", [fato, cheio]) is None
 
 
 @pytest.mark.skipif(not FATOS.exists(), reason="fatos.jsonl não gerado")
@@ -226,7 +230,8 @@ def test_caso_de_resposta_usa_fatos_verificaveis_e_sem_itens_so_deterministico()
     for i in range(200):
         pergunta, escolhidos, det = gr.montar_caso(i, com, sem)
         assert "{" not in pergunta, pergunta
-        assert pergunta and 1 <= len(escolhidos) <= 4
+        # até 4 fatos pedidos; a média e o conselho do app vêm além deles
+        assert pergunta and 1 <= sum("chamada" in f for f in escolhidos) <= 4
         assert all(gr.fato_se_verifica(f) for f in escolhidos)
         if i % gr.SEM_ITENS_A_CADA == 0:
             assert det and len(escolhidos) == 1 and not escolhidos[0]["itens"]
@@ -263,3 +268,131 @@ def test_professor_gera_respostas_verificadas(tmp_path):
     assert resultado["aprovadas"] >= 6
     linhas = [json.loads(l) for l in (tmp_path / "resposta_treino.jsonl").read_text(encoding="utf-8").splitlines()]
     assert linhas and all(l["prompt"].endswith("<|im_start|>assistant\n") and l["saida"] for l in linhas)
+
+
+def test_continuacoes_e_perguntar_estao_nos_exemplos():
+    exemplos = _exemplos()
+    depois = [e for e in exemplos if e["historico"] and '"perguntar"' in e["historico"][-1][1]]
+    sobre = [e for e in exemplos if e["historico"] and e["chamadas"] == [{"f": "atipicos", "periodo": "ultimos_6"}]]
+    assert len(depois) >= 800 and len(sobre) >= 300, (len(depois), len(sobre))
+    for e in exemplos:
+        if len(e["chamadas"]) > 1:
+            assert all(c["f"] != "perguntar" for c in e["chamadas"]), e
+    assert gp.ler_plano('{"chamadas":[{"f":"perguntar","falta":"valor"},{"f":"assinaturas"}]}', "2026-11", [])[0]["ferramenta"] == "assinaturas"
+
+
+def test_registros_do_dono_ficam_fora_do_treino():
+    guarda = gp.Guarda()
+    assert not guarda.aceita("Teve mais algum? Você disse que são dois")
+
+
+def test_reforco_de_recusa_so_gera_fora_do_escopo():
+    ex = [gp.montar_exemplo(i) for i in range(gp.TOTAL_BASE, gp.TOTAL)]
+    assert len(ex) >= 1000
+    assert all(e["chamadas"] == [] for e in ex)
+    assert 0.35 <= sum(bool(e["historico"]) for e in ex) / len(ex) <= 0.65
+    textos = " ".join(gp.normalizar(e["pergunta"]) for e in ex)
+    assert all(pista in textos for pista in ("posso", "investir", "dolar"))
+
+
+def test_recusas_novas_ficam_fora_do_treino():
+    novas = [json.loads(l) for l in gp.RECUSAS_NOVAS.read_text(encoding="utf-8").splitlines()]
+    assert len(novas) >= 20 and all(l["plano_esperado"] == [] for l in novas)
+    guarda = gp.Guarda()
+    assert all(guarda.parecida_com_teste(gp.normalizar(l["pergunta"])) for l in novas)
+
+
+def test_recortes_do_contrato_4_aparecem_e_a_pergunta_os_diz():
+    import collections
+    vistos = collections.Counter()
+    for e in _exemplos():
+        for c in e["chamadas"]:
+            vistos.update(k for k in ("dia", "ate_dia", "dia_semana", "pagamento", "cartao", "acima", "abaixo") if k in c)
+            texto = gp.normalizar(e["pergunta"])
+            if "cartao" in c:
+                assert c["cartao"] in e["cartoes"]
+                assert gp.normalizar(c["cartao"]) in texto, e
+            if "dia" in c and not e["historico"]:
+                assert str(c["dia"]) in texto, e
+    assert all(vistos[k] >= 150 for k in ("dia", "ate_dia", "dia_semana", "pagamento", "cartao", "acima", "abaixo")), vistos
+
+
+def test_media_sem_periodo_olha_os_ultimos_seis_meses():
+    def periodo(campos):
+        return gp.ler_plano('{"chamadas":[{"f":"consultar",%s}]}' % campos, "2026-11", [])[0]["periodo"]
+
+    assert periodo('"medida":"media"') == "ultimos_6"
+    for campos in ('"medida":"media","periodo":"atual"', '"medida":"media","dia":5', '"medida":"media","ate_mes":"atual"',
+                   '"medida":"media","comparar_com":"anterior"', '"medida":"total"'):
+        assert periodo(campos) == "2026-11", campos
+    assert periodo('"medida":"media","periodo":"2026-08"') == "2026-08"
+
+
+def test_texto_com_nome_de_categoria_vira_a_categoria():
+    cats = ["🍔 Lanche", "Saúde"]
+
+    def ler(campos):
+        return gp.ler_plano('{"chamadas":[{"f":"consultar",%s}]}' % campos, "2026-11", cats)[0]
+
+    assert (ler('"texto":"lanche"')["categoria"], ler('"texto":"lanche"')["texto"]) == ("🍔 Lanche", None)
+    assert ler('"texto":"saude"')["categoria"] == "Saúde"
+    assert (ler('"texto":"uber"')["categoria"], ler('"texto":"uber"')["texto"]) == (None, "uber")
+    assert ler('"categoria":"Saúde","texto":"lanche"')["texto"] == "lanche"
+    assert ler('"tipo":"receita","texto":"lanche"')["categoria"] is None
+
+
+def test_conselho_fora_de_economia_e_rejeitado():
+    fatos = [{"ferramenta": "CONSULTAR", "periodo": "novembro", "frase": "Em novembro você gastou R$ 10.",
+              "itens": [{"rotulo": None, "tipo": "reais", "valor": "10"}]}]
+    assert gr.avaliar_resposta("Em novembro você gastou R$ 10. Revise seus gastos.", fatos) == "meta"
+    assert chr(8) not in gr._CONSELHO.pattern
+
+
+def test_periodo_entre_meses_diz_as_duas_pontas():
+    rnd = random.Random(3)
+    dias = {"f": "consultar", "periodo": "2026-10", "dia": 4, "ate_mes": "2026-11", "ate_dia": 6}
+    meses = {"f": "consultar", "periodo": "2025-12", "ate_mes": "2026-02"}
+    for _ in range(60):
+        cru = gp.texto_da_chamada(dias, rnd)
+        t = gp.normalizar(cru)
+        assert re.search(r"\b4\b", t) and re.search(r"\b6\b", t), t
+        assert ("outubro" in t and "novembro" in t) or ("4/10" in cru and "6/11" in cru), cru
+        t = gp.normalizar(gp.texto_da_chamada(meses, rnd))
+        assert "dezembro" in t and "fevereiro" in t, t
+
+
+def test_periodos_entre_meses_aparecem_no_treino():
+    cs = [c for e in _exemplos() for c in e["chamadas"] if "ate_mes" in c]
+    assert len(cs) >= 300
+    assert sum("dia" in c and "ate_dia" in c for c in cs) >= 100
+    assert sum("dia" not in c and "ate_dia" not in c for c in cs) >= 80
+    assert any(c["ate_mes"] == "atual" for c in cs)
+
+
+def test_professor_recebe_um_estilo_por_pergunta_e_o_treino_nao(monkeypatch):
+    vistos = []
+    frase = "Em novembro você gastou R$ 10."
+    monkeypatch.setattr(gp, "completar", lambda prompt, **kw: vistos.append(prompt) or frase)
+    fato = {"ferramenta": "CONSULTAR", "periodo": "novembro", "frase": frase,
+            "itens": [{"rotulo": None, "tipo": "reais", "valor": "10"}]}
+    for n in range(60):
+        prompt, _, _ = gr._tentar("pergunta numero %d" % n, [fato], False)
+        assert not any(e and e in prompt for e in gr.ESTILOS)
+    pedidos = [e for e in gr.ESTILOS if e]
+    assert all(sum(e in p for e in pedidos) <= 1 for p in vistos)
+    assert len({e for p in vistos for e in pedidos if e in p}) >= 10
+    assert not any("gerúndio" in e for e in pedidos)
+    assert "Diga cada período do jeito que o fato diz" in vistos[0] and "Não faça contas" in vistos[0]
+
+
+def test_resposta_leva_o_contexto_do_fato_e_a_conversa():
+    base = {"ferramenta": "CONSULTAR", "periodo": "novembro", "frase": "Em novembro você gastou R$ 10.",
+            "itens": [{"rotulo": None, "tipo": "reais", "valor": "10"}], "chamada": {"f": "consultar"}}
+    extra = {"ferramenta": "CONSULTAR", "periodo": None, "frase": "Para comparar, a média foi de R$ 8.",
+             "itens": [{"rotulo": None, "tipo": "reais", "valor": "8"}]}
+    _, fatos, _ = gr.montar_caso(1, [dict(base, contexto=[extra])] * 5, [base])
+    assert extra in fatos
+    conversa = gr.conversa_do_caso(1, [base])
+    assert conversa and not gr.conversa_do_caso(2, [base])
+    prompt = contrato.montar_prompt_resposta("agora", [base], conversa)
+    assert gr._pergunta_da_resposta(prompt) == "agora"

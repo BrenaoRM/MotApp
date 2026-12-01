@@ -1,6 +1,8 @@
 package com.example.financacelular.ia
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
@@ -28,5 +30,26 @@ class PeriodosTest {
         assertEquals("semana passada", p("semana_anterior").rotulo)
     }
 
+    @Test fun `ultimos N meses vale para qualquer N`() {
+        assertEquals(4 to "últimos 4 meses", p("ultimos_4").let { it.meses.size to it.rotulo })
+        assertNull(resolverPeriodo("ultimos_0", YearMonth.of(2026, 11), hoje))
+        assertNull(resolverPeriodo("ultimos_x", YearMonth.of(2026, 11), hoje))
+    }
+
     @Test fun invalido() = assertNull(resolverPeriodo("amanha", YearMonth.of(2026, 11), hoje))
+
+    @Test fun `reconhece quem pede o historico inteiro`() {
+        listOf(
+            "quanto gastei desde sempre?", "Média mensal de transporte em todo o período", "quanto gastei no histórico todo",
+            "meu maior gasto de todos os tempos", "quanto recebi desde o começo", "gastos desde que comecei a usar o app",
+            "quanto foi com Lazer na vida toda", "e em todo o meu histórico?",
+            "desde o primeiro registro até hoje quanto gastei", "gasto por mês no período inteiro",
+        ).forEach { assertTrue(it, pedeTodoOHistorico(it)) }
+        // quem diz um período específico fica com ele
+        listOf(
+            "quanto gastei esse mês", "quanto gastei desde o começo do ano", "desde o início de outubro quanto foi",
+            "quanto gastei desde sempre e em outubro", "em 2025 gastei quanto no período todo", "gastei o dia todo",
+            "todos os gastos do mês passado", "média mensal de transporte", "quanto foi no período todo da semana passada",
+        ).forEach { assertFalse(it, pedeTodoOHistorico(it)) }
+    }
 }

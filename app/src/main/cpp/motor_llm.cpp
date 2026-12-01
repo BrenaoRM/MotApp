@@ -131,6 +131,8 @@ Java_com_example_financacelular_ia_llm_MotorLlm_nativeCarregar(
     llama_context_params cp = llama_context_default_params();
     cp.n_ctx = static_cast<uint32_t>(contexto);
     cp.n_batch = static_cast<uint32_t>(contexto);
+    // lote físico menor que o padrão (512): no 4B a memória de trabalho cai ~380 MB, sem mudar a resposta
+    cp.n_ubatch = 128;
     cp.n_threads = threads;
     cp.n_threads_batch = threads;
     cp.no_perf = true;
@@ -247,8 +249,13 @@ Java_com_example_financacelular_ia_llm_MotorLlm_nativeGerar(
             return nullptr;
         }
         llama_sampler_chain_add(amostrador, sg);
+        llama_sampler_chain_add(amostrador, llama_sampler_init_greedy());
+    } else {
+        // a escrita varia de uma vez para outra; os números continuam conferidos pelo app
+        llama_sampler_chain_add(amostrador, llama_sampler_init_top_p(0.9f, 1));
+        llama_sampler_chain_add(amostrador, llama_sampler_init_temp(0.6f));
+        llama_sampler_chain_add(amostrador, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     }
-    llama_sampler_chain_add(amostrador, llama_sampler_init_greedy());
 
     llama_batch_ext *lote = llama_batch_ext_init(m->ctx);
     std::string texto;      // tudo o que foi gerado

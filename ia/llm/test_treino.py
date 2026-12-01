@@ -105,8 +105,10 @@ def test_orquestracao_reconhece_linha_final_do_gerador():
     import rodar_treinos as rt
     assert rt.LINHA_FINAL.match("{'tentativas': 7000, 'aprovadas': 6500, 'rejeicoes': {}, 'fatos_pulados': 3}")
     assert not rt.LINHA_FINAL.match("[respostas] tentativas 288  aprovadas 257 (89%)")
-    assert [n for n, _ in rt.MODOS] == ["rapida", "media", "inteligente"]
-    assert dict(rt.MODOS) == {"rapida": "0.6B", "media": "1.7B", "inteligente": "Qwen3.5-2B"}
+    assert [n for n, _ in rt.MODOS] == ["rapida", "media", "inteligente", "completa"]
+    assert dict(rt.MODOS) == {"rapida": "0.6B", "media": "1.7B", "inteligente": "Qwen3.5-2B", "completa": "Qwen3.5-4B"}
+    assert tl.CONFIG["Qwen3.5-4B"] == (1, 16, True)
+    assert rt.escolher_modos("completa") == [("completa", "Qwen3.5-4B")]
 
 
 @pytest.mark.parametrize("base", sorted(tl.CONFIG))
@@ -126,7 +128,38 @@ def test_oom_retry_mantem_o_lote_efetivo():
     assert rt.CONFIG_LOTE == {k: (v[0], v[1]) for k, v in tl.CONFIG.items()}
 
 
-def test_exportar_divide_na_mesma_unidade_do_llama():
+def test_so_treino_nao_funde_nem_avalia(monkeypatch, tmp_path):
+    import rodar_treinos as rt
+    chamadas = []
+    for nome in ("LORA", "GGUF", "RESULTADOS"):
+        monkeypatch.setattr(rt, nome, tmp_path / nome)
+    monkeypatch.setattr(rt, "etapa", lambda nome, cmd, saida_log=None: chamadas.append(nome) or 0)
+    rt.modo("completa", "Qwen3.5-4B", so_treino=True)
+    assert chamadas == ["completa treino (Qwen3.5-4B)"]
+
+
+def test_falta_de_memoria_no_lote_minimo_retoma_do_checkpoint(monkeypatch, tmp_path):
+    import rodar_treinos as rt
+    codigos = iter([3, 0])
+    chamadas = []
+    for nome in ("LORA", "GGUF", "RESULTADOS"):
+        monkeypatch.setattr(rt, nome, tmp_path / nome)
+    monkeypatch.setattr(rt, "etapa", lambda nome, cmd, saida_log=None: chamadas.append(nome) or next(codigos))
+    monkeypatch.setattr(rt, "ESPERA_OOM", 0)
+    rt.modo("completa", "Qwen3.5-4B", so_treino=True)
+    assert len(chamadas) == 2 and "retomada 2" in chamadas[1] and "lote/2" not in chamadas[1]
+
+
+def test_adaptador_de_cada_modo_usa_a_base_dele():
+    import rodar_tudo
+    quatro = [" ".join(map(str, c)) for c in rodar_tudo.comandos_do_adaptador("completa")]
+    assert "completa" in quatro[0] and "motapp-completa-adaptador.gguf" in quatro[0] and "qwen35-4b-base-q4km.gguf" in quatro[0]
+    assert "qwen35-4b-base-q4km.gguf" in quatro[1] and "--nome completa-adaptador" in quatro[1]
+    dois = " ".join(map(str, rodar_tudo.comandos_do_adaptador("inteligente")[0]))
+    assert "qwen35-2b-base-q4km.gguf" in dois and "motapp-inteligente-adaptador.gguf" in dois
+
+
+
     assert ex.LIMITE_PARTE == 1900 * 1024 * 1024
 
 

@@ -16,6 +16,7 @@ class ContratoLlmTest {
     private val contrato = ContratoLlm(GoldenIa.asset("llm/contrato.json").readText(Charsets.UTF_8))
     private val nov = YearMonth.of(2026, 11)
     private val categorias = listOf("Alimentação", "Lazer", "Pet \"Rex\"")
+    private val cartoes = listOf("Inter", "Cartão \"da casa\"")
     private val fatos = listOf(
         Fato(
             Intencao.RANKING_CATEGORIAS, "novembro", "Em novembro, Alimentação foi a categoria com mais gastos: R$ 1.200.",
@@ -32,15 +33,19 @@ class ContratoLlmTest {
         val h = listOf("Quanto gastei em Lazer?" to "{\"chamadas\":[{\"f\":\"gasto_categoria\",\"mes\":\"atual\",\"categoria\":\"Lazer\"}]}")
         assertEquals(
             GoldenIa.recurso("llm/prompt_plano.txt"),
-            contrato.promptPlano("Onde gastei mais este mês e no anterior?", nov, categorias, h),
+            contrato.promptPlano("Onde gastei mais este mês e no anterior?", nov, categorias, h, cartoes),
         )
     }
 
-    @Test fun promptRespostaGolden() =
-        assertEquals(GoldenIa.recurso("llm/prompt_resposta.txt"), contrato.promptResposta("Onde gastei mais?", fatos))
+    @Test fun promptRespostaGolden() {
+        assertEquals(
+            GoldenIa.recurso("llm/prompt_resposta.txt"),
+            contrato.promptResposta("Onde gastei mais?", fatos, listOf("Quanto gastei em outubro?" to "Em outubro foram R$ 900.")),
+        )
+    }
 
     @Test fun gramaticaGolden() =
-        assertEquals(GoldenIa.recurso("llm/gramatica_plano.gbnf"), contrato.gramaticaPlano(nov, categorias))
+        assertEquals(GoldenIa.recurso("llm/gramatica_plano.gbnf"), contrato.gramaticaPlano(nov, categorias, cartoes))
 
     @Test fun gramaticaSemCategoriasGolden() {
         val g = contrato.gramaticaPlano(nov, emptyList())
@@ -63,8 +68,10 @@ class ContratoLlmTest {
     private fun ler(chamada: String) = contrato.lerPlano("{\"chamadas\":[$chamada]}", nov, mapa)
 
     @Test fun lerPlanoResolveMeses() {
-        val r = ler("{\"f\":\"poupanca\",\"mes\":\"anterior\"},{\"f\":\"atipicos\",\"mes\":\"2026-08\"}")
-        assertEquals(listOf(Chamada("poupanca", YearMonth.of(2026, 10), null), Chamada("atipicos", YearMonth.of(2026, 8), null)), r)
+        val r = ler("{\"f\":\"orcamento_restante\",\"mes\":\"anterior\"},{\"f\":\"explicar_mudanca\",\"mes\":\"2026-08\"}")
+        assertEquals(
+            listOf(Chamada("orcamento_restante", YearMonth.of(2026, 10), null), Chamada("explicar_mudanca", YearMonth.of(2026, 8), null)), r,
+        )
     }
 
     @Test fun consultaGanhaOsPadroes() = assertEquals(
@@ -106,7 +113,7 @@ class ContratoLlmTest {
 
     @Test fun intencaoPorFerramenta() {
         assertEquals(Intencao.CONSULTAR, contrato.intencao("consultar"))
-        assertEquals(2, contrato.versao)
+        assertEquals(4, contrato.versao)
         assertEquals("Só consigo falar sobre os seus gastos e receitas.", contrato.textoRecusa)
     }
 }
