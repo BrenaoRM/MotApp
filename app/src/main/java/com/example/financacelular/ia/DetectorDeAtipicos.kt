@@ -6,14 +6,26 @@ import com.example.financacelular.data.chaveDoEstabelecimento
 import com.example.financacelular.data.conjuntoFaturasPagas
 import com.example.financacelular.data.estaRealizada
 import java.time.LocalDate
-import kotlin.math.ceil
+import java.time.temporal.ChronoUnit
 
-/** Por que um gasto foi marcado, na ordem de prioridade em que é decidido. */
-enum class MotivoAtipico { DUPLICADO, VALOR_ALTO_NO_LOCAL, VALOR_ALTO_NA_CATEGORIA, LOCAL_NOVO_CARO }
+/** Por que um gasto foi marcado. */
+enum class MotivoAtipico { DUPLICADO, VALOR_ALTO_NO_LOCAL }
 
 /**
- * Gasto fora do padrão. [valorReferenciaCentavos] é o valor típico que explica o [motivo] (mediana do local ou da
- * categoria); null quando não há um (duplicado, ou referência que não descreve o motivo).
+ * Um gasto do hábito da pessoa, já filtrado e agrupado ([DetectorDeAtipicos.gastosParaAnalise]): compra parcelada
+ * vira um gasto só, no dia da compra. [chave] identifica o estabelecimento (`"#cat<id>"` quando não há descrição).
+ */
+data class GastoParaAnalise(
+    val transacaoId: Long,
+    val data: LocalDate,
+    val valorCentavos: Long,
+    val categoriaId: Long,
+    val chave: String,
+)
+
+/**
+ * Gasto fora do padrão. [pontuacao] só ordena a lista (cobrança repetida primeiro, depois quantas vezes o costume).
+ * [valorReferenciaCentavos] é o valor típico do lugar; null na cobrança repetida.
  */
 data class Atipico(
     val transacaoId: Long,
@@ -24,11 +36,20 @@ data class Atipico(
 )
 
 /**
- * Detector de gastos fora do padrão da própria pessoa (porte do FinIA): atributos de [AtributosDeGasto] +
- * [IsolationForest]; marca a fração `contaminacao` mais atípica e explica cada uma com um [MotivoAtipico].
- * Puro e sem Android: roda fora da thread principal.
+ * Gastos fora do padrão da própria pessoa, por duas regras: cobrança repetida (mesmo lugar e valor em poucos dias,
+ * quando esse par não é hábito) e valor muito acima do costume naquele lugar. Puro e sem Android.
  */
 object DetectorDeAtipicos {
+    const val MINIMO_DE_GASTOS = 20
+    private const val VALOR_MINIMO_CENTAVOS = 3_000L
+    private const val MESES_DE_HISTORICO = 6L
+    private const val DIAS_DA_REPETICAO = 3L
+
+    /** Mesmo lugar e valor mais vezes que isto na janela é hábito (o almoço de todo dia), não cobrança repetida. */
+    private const val VEZES_DE_HABITO = 3
+    private const val VISITAS_PARA_COSTUME = 3
+    private const val VEZES_O_COSTUME = 3.0
+    private const val PONTUACAO_DA_REPETIDA = 1_000_000.0
 
     /**
      * Só o hábito: despesas que não são pagamento de fatura, nem da categoria Fatura, nem recorrentes. Compra
@@ -67,45 +88,46 @@ object DetectorDeAtipicos {
     }
 
     /**
-     * Atípicos dos últimos `mesesHistorico` meses (contados do gasto mais recente), do mais ao menos atípico.
-     * Vazio com menos de `minimoGastos` gastos. Os [dispensados] saem depois da seleção: dispensar um não
-     * promove outro.
+     * Atípicos dos últimos 6 meses (contados do gasto mais recente), repetidas primeiro. Vazio com menos de
+     * [MINIMO_DE_GASTOS] gastos na janela. Os [dispensados] ficam de fora. Gasto sem descrição não tem lugar e não
+     * é comparado.
      */
-    fun detectar(gastos: List<GastoParaAnalise>, cfg: ConfigAtipicos, dispensados: Set<Long>): List<Atipico> {
-        val pontuados = pontuar(gastos, cfg)
-        if (pontuados.isEmpty()) return emptyList()
-        val quantos = ceil(cfg.contaminacao.emDouble() * pontuados.size - 1e-6).toInt()
-        val z = cfg.zLimite.emDouble()
-        return pontuados
-            .sortedWith(compareByDescending<Pair<AtributosGasto, Double>> { it.second }.thenBy { it.first.gasto.transacaoId })
-            .take(quantos)
-            .filter { it.first.gasto.valorCentavos >= cfg.valorMinimoCentavos }
-            .mapNotNull { (a, s) ->
-                motivo(a, z)?.let { (m, ref) -> Atipico(a.gasto.transacaoId, s, m, a.gasto.valorCentavos, ref) }
-            }
-            .filter { it.transacaoId !in dispensados }
-    }
-
-    /** Atributos e pontuação de cada gasto da janela (vazio se não há gastos suficientes). */
-    internal fun pontuar(gastos: List<GastoParaAnalise>, cfg: ConfigAtipicos): List<Pair<AtributosGasto, Double>> {
+    fun detectar(gastos: List<GastoParaAnalise>, dispensados: Set<Long>): List<Atipico> {
         if (gastos.isEmpty()) return emptyList()
-        val corte = gastos.maxOf { it.data }.minusMonths(cfg.mesesHistorico.toLong())
-        val janela = gastos.filter { it.data.isAfter(corte) }
-        if (janela.size < cfg.minimoGastos) return emptyList()
-        val atributos = AtributosDeGasto.calcular(janela, cfg)
-        val x = atributos.map { it.vetor() }
-        val floresta = IsolationForest(cfg.arvores, cfg.amostra, cfg.semente.toLong()).apply { treinar(x) }
-        return atributos.mapIndexed { i, a -> a to floresta.pontuacao(x[i]) }
+        val corte = gastos.maxOf { it.data }.minusMonths(MESES_DE_HISTORICO)
+        val janela = gastos.filter { it.data.isAfter(corte) }.sortedWith(compareBy({ it.data }, { it.transacaoId }))
+        if (janela.size < MINIMO_DE_GASTOS) return emptyList()
+        val vezes = janela.groupingBy { it.chave to it.valorCentavos }.eachCount()
+        val anteriores = HashMap<String, MutableList<GastoParaAnalise>>()
+        val achados = ArrayList<Atipico>()
+        for (g in janela) {
+            if (g.chave.startsWith("#")) continue
+            val doLugar = anteriores.getOrPut(g.chave) { mutableListOf() }
+            if (g.valorCentavos >= VALOR_MINIMO_CENTAVOS) {
+                val repetida = vezes.getValue(g.chave to g.valorCentavos) <= VEZES_DE_HABITO && doLugar.any {
+                    it.valorCentavos == g.valorCentavos && ChronoUnit.DAYS.between(it.data, g.data) <= DIAS_DA_REPETICAO
+                }
+                if (repetida) {
+                    achados += Atipico(g.transacaoId, PONTUACAO_DA_REPETIDA, MotivoAtipico.DUPLICADO, g.valorCentavos, null)
+                } else if (doLugar.size >= VISITAS_PARA_COSTUME) {
+                    val costume = mediana(doLugar.map { it.valorCentavos })
+                    val quantas = g.valorCentavos / costume
+                    if (quantas >= VEZES_O_COSTUME) {
+                        achados += Atipico(
+                            g.transacaoId, quantas, MotivoAtipico.VALOR_ALTO_NO_LOCAL, g.valorCentavos, Math.round(costume),
+                        )
+                    }
+                }
+            }
+            doLugar += g
+        }
+        return achados.filter { it.transacaoId !in dispensados }
+            .sortedWith(compareByDescending<Atipico> { it.pontuacao }.thenBy { it.transacaoId })
     }
 
-    /** Motivo e valor de referência, por prioridade; null quando nada explica o gasto (não é listado). */
-    internal fun motivo(a: AtributosGasto, zLimite: Double): Pair<MotivoAtipico, Long?>? = when {
-        a.duplicado -> MotivoAtipico.DUPLICADO to null
-        a.zChave > zLimite && a.chaveConhecida -> MotivoAtipico.VALOR_ALTO_NO_LOCAL to a.valorReferenciaCentavos
-        // Com local conhecido a referência é a do local, que não descreve "caro para a categoria"
-        a.zCategoria > zLimite ->
-            MotivoAtipico.VALOR_ALTO_NA_CATEGORIA to a.valorReferenciaCentavos.takeIf { !a.chaveConhecida }
-        !a.chaveConhecida -> MotivoAtipico.LOCAL_NOVO_CARO to a.valorReferenciaCentavos
-        else -> null
+    private fun mediana(valores: List<Long>): Double {
+        val s = valores.sorted()
+        val meio = s.size / 2
+        return if (s.size % 2 == 1) s[meio].toDouble() else (s[meio - 1] + s[meio]) / 2.0
     }
 }

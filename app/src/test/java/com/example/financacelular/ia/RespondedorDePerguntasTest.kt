@@ -349,14 +349,14 @@ class RespondedorDePerguntasTest {
         val atipicos = listOf(
             Atipico(posto.id, 0.8, MotivoAtipico.VALOR_ALTO_NO_LOCAL, 45000, 15000),
             Atipico(dupla.id, 0.7, MotivoAtipico.DUPLICADO, 6000, null),
-            Atipico(deOutubro.id, 0.9, MotivoAtipico.VALOR_ALTO_NA_CATEGORIA, 99900, 20000),
-            Atipico(semDescricao.id, 0.6, MotivoAtipico.LOCAL_NOVO_CARO, 30000, null),
+            Atipico(deOutubro.id, 0.9, MotivoAtipico.VALOR_ALTO_NO_LOCAL, 99900, 20000),
+            Atipico(semDescricao.id, 0.6, MotivoAtipico.VALOR_ALTO_NO_LOCAL, 30000, null),
             Atipico(-1, 0.5, MotivoAtipico.DUPLICADO, 100, null), // lançamento que não existe mais
         )
         assertEquals(
             "Fora do padrão em novembro: Posto Shell, R\$ 450 (acima do comum no local, típico R\$ 150); " +
-                "iFood, R\$ 60 (possível duplicado); Mercado, R\$ 300 (local novo e caro). " +
-                "Em outros meses: Mercado, R\$ 999 em outubro (acima do comum na categoria, típico R\$ 200).",
+                "iFood, R\$ 60 (possível duplicado); Mercado, R\$ 300 (acima do comum no local). " +
+                "Em outros meses: Mercado, R\$ 999 em outubro (acima do comum no local, típico R\$ 200).",
             responder(pergunta(Intencao.ATIPICOS), transacoes, atipicos = atipicos),
         )
         assertEquals("Não vi nada fora do padrão em novembro.", responder(pergunta(Intencao.ATIPICOS), transacoes))
@@ -388,18 +388,6 @@ class RespondedorDePerguntasTest {
         )
         assertEquals("Para economizar: Revise assinaturas (Impacto de R\$ 120/mês); Defina orçamentos.", f.frase)
         assertTrue(Verificador.verificarFrase(f.frase, listOf(f), null).first)
-    }
-
-    @Test
-    fun atipicosMotivoValorAltoNaCategoria() {
-        val t = gasto(800, restaurantes, descricao = "Jantar")
-        assertEquals(
-            "Fora do padrão em novembro: Jantar, R\$ 800 (acima do comum na categoria, típico R\$ 200).",
-            responder(
-                pergunta(Intencao.ATIPICOS), listOf(t),
-                atipicos = listOf(Atipico(t.id, 0.9, MotivoAtipico.VALOR_ALTO_NA_CATEGORIA, 80000, 20000)),
-            ),
-        )
     }
 
     @Test

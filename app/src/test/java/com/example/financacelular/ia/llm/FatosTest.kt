@@ -221,7 +221,7 @@ class FatosTest {
     @Test
     fun atipicos() {
         val t = gasto(800, lazer, descricao = "Show")
-        val a = Atipico(t.id, 3.0, MotivoAtipico.VALOR_ALTO_NA_CATEGORIA, 80_000, 20_000)
+        val a = Atipico(t.id, 3.0, MotivoAtipico.VALOR_ALTO_NO_LOCAL, 80_000, 20_000)
         val f = fato(Intencao.ATIPICOS, listOf(t), atipicos = listOf(a))
         assertEquals(listOf(ItemDoFato("Show", REAIS, "800"), ItemDoFato("Show", REAIS, "200")), f.itens)
     }

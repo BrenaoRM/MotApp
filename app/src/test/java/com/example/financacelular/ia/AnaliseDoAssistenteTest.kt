@@ -10,7 +10,6 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 class AnaliseDoAssistenteTest {
-    private val cfg = GoldenIa.config()
     private val hoje = LocalDate.of(2026, 11, 30)
     private val novembro = YearMonth.of(2026, 11)
     private val outubro = YearMonth.of(2026, 10)
@@ -37,14 +36,14 @@ class AnaliseDoAssistenteTest {
         return saida
     }
 
-    private val joalheria = despesa(900, LocalDate.of(2026, 10, 20), 500000, "Joalheria Ouro")
-    private val posto = despesa(901, LocalDate.of(2026, 11, 12), 180000, "Posto Shell")
-    private val tudo = historico() + joalheria + posto
+    private val emOutubro = despesa(900, LocalDate.of(2026, 10, 20), 500000, "Padaria Pão")
+    private val emNovembro = despesa(901, LocalDate.of(2026, 11, 12), 180000, "Mercado Bom")
+    private val tudo = historico() + emOutubro + emNovembro
 
     private fun montar(
         t: List<Transacao>, mes: YearMonth = novembro, dispensados: Set<Long> = emptySet(),
-        genericas: Map<Long, String> = emptyMap(), cats: List<Categoria> = categorias,
-    ) = AnaliseDoAssistente.montar(t, cats, emptyList(), emptyList(), dispensados, mes, cfg, genericas, hoje)
+        cats: List<Categoria> = categorias,
+    ) = AnaliseDoAssistente.montar(t, cats, emptyList(), emptyList(), dispensados, mes, hoje)
 
     private fun avulsas(n: Int) = historico().filter { it.tipo == TipoTransacao.DESPESA && it.recorrenteId == null }.take(n)
 
@@ -81,7 +80,7 @@ class AnaliseDoAssistenteTest {
     @Test
     fun parcelasDeUmaCompraContamComoUmGasto() {
         val parcelas = (1..3).map { n ->
-            despesa(950L + n, LocalDate.of(2026, 10, 25).plusMonths(n - 1L), 100000, "Loja X").copy(
+            despesa(950L + n, LocalDate.of(2026, 10, 25).plusMonths(n - 1L), 100000, "Lanche Rei").copy(
                 numeroParcela = n, totalParcelas = 3, grupoParcelamentoId = "g1", dataCompra = LocalDate.of(2026, 10, 20),
             )
         }
@@ -92,7 +91,7 @@ class AnaliseDoAssistenteTest {
     @Test
     fun mesDaCompraParceladaEhODaDataDeCompra() {
         val parcelas = (1..2).map { n ->
-            despesa(950L + n, LocalDate.of(2026, 10, 25).plusMonths(n - 1L), 250000, "Loja X").copy(
+            despesa(950L + n, LocalDate.of(2026, 10, 25).plusMonths(n - 1L), 250000, "Lanche Rei").copy(
                 numeroParcela = n, totalParcelas = 2, grupoParcelamentoId = "g1", dataCompra = LocalDate.of(2026, 10, 20),
             )
         }
@@ -109,7 +108,7 @@ class AnaliseDoAssistenteTest {
     fun atipicosDoMesSoDoMesGlobal() {
         val nov = montar(tudo, novembro) as EstadoAssistente.Pronto
         assertEquals(listOf(901L), nov.atipicosDoMes.map { it.atipico.transacaoId })
-        assertEquals("Posto Shell", nov.atipicosDoMes.single().descricao)
+        assertEquals("Mercado Bom", nov.atipicosDoMes.single().descricao)
         assertEquals("Mercado", nov.atipicosDoMes.single().nomeCategoria)
         val out = montar(tudo, outubro) as EstadoAssistente.Pronto
         assertEquals(listOf(900L), out.atipicosDoMes.map { it.atipico.transacaoId })
@@ -122,16 +121,20 @@ class AnaliseDoAssistenteTest {
     }
 
     @Test
-    fun funcionaSemIa() {
-        val pronto = montar(tudo, novembro, genericas = emptyMap()) as EstadoAssistente.Pronto
-        assertEquals(1, pronto.atipicosDoMes.size)
-        assertTrue(pronto.recomendacoes.any { it.codigo == CodigoRecomendacao.POUPANCA_BAIXA })
+    fun categoriaDiscricionariaEhReconhecidaPeloNome() {
+        // Lazer: 700 de 4000 por mês = 17,5% da renda, acima dos 10%; "Mercado" não tem limite
+        val comLazer = historico().map { if (it.categoriaId == 1L) it.copy(categoriaId = 4) else it }
+        val cats = categorias + Categoria(4, "  LAZER ", TipoTransacao.DESPESA)
+        val pronto = montar(comLazer, cats = cats) as EstadoAssistente.Pronto
+        assertEquals(listOf(4L), pronto.recomendacoes.filter { it.codigo == CodigoRecomendacao.EXCESSO_CATEGORIA }.map { it.categoriaId })
+        val semNome = montar(historico()) as EstadoAssistente.Pronto
+        assertTrue(semNome.recomendacoes.none { it.codigo == CodigoRecomendacao.EXCESSO_CATEGORIA })
     }
 
     @Test
     fun atipicoDoMesCorrenteNaoEntraNoImpactoDoRecomendador() {
         // Um gasto enorme neste mês (incompleto) não pode ser dividido pelos 4 meses fechados
-        val grande = despesa(902, LocalDate.of(2026, 11, 15), 1800000, "Posto Shell")
+        val grande = despesa(902, LocalDate.of(2026, 11, 15), 1800000, "Padaria Pão")
         val pronto = montar(historico() + grande, novembro) as EstadoAssistente.Pronto
         assertEquals(listOf(902L), pronto.atipicosDoMes.map { it.atipico.transacaoId })
         assertTrue(pronto.recomendacoes.none { it.codigo == CodigoRecomendacao.GASTOS_ATIPICOS })
@@ -139,7 +142,7 @@ class AnaliseDoAssistenteTest {
 
     @Test
     fun atipicoDeMesFechadoEntraNoImpacto() {
-        val grande = despesa(902, LocalDate.of(2026, 10, 15), 1800000, "Joalheria Ouro")
+        val grande = despesa(902, LocalDate.of(2026, 10, 15), 1800000, "Padaria Pão")
         val pronto = montar(historico() + grande, novembro) as EstadoAssistente.Pronto
         assertTrue(pronto.recomendacoes.any { it.codigo == CodigoRecomendacao.GASTOS_ATIPICOS })
     }

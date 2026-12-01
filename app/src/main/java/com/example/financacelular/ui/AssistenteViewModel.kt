@@ -71,7 +71,6 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
 
     /** Entradas e análise da mesma rodada, trocadas juntas para o chat nunca ler um par misturado. */
     @Volatile private var ultima: Pair<Entradas, AnaliseCompleta>? = null
-    private var genericasCache: Pair<List<Pair<Long, String>>, Map<Long, String>>? = null
 
     private val categoriasCompartilhadas = repository.listarCategorias().distinctUntilChanged()
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
@@ -100,26 +99,14 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
             valores[3] as List<Orcamento>, (valores[4] as List<Long>).toSet(), valores[5] as YearMonth,
         )
     }.mapLatest { e ->
-        IaFinanceira.iniciar(getApplication())
-        // Depois de iniciar, config() só espera a leitura do asset: null aqui é falha definitiva, não demora
-        val cfg = IaFinanceira.config() ?: return@mapLatest EstadoAssistente.Indisponivel
-        val genericas = genericasDe(e.categorias)
         val resultado = withContext(Dispatchers.Default) {
             AnaliseDoAssistente.analisar(
-                e.transacoes, e.categorias, e.recorrentes, e.orcamentos, e.dispensados, e.mes, cfg, genericas, LocalDate.now(),
+                e.transacoes, e.categorias, e.recorrentes, e.orcamentos, e.dispensados, e.mes, LocalDate.now(),
             )
         }
         ultima = e to resultado
         resultado.estado
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), EstadoAssistente.Carregando)
-
-    private suspend fun genericasDe(categorias: List<Categoria>): Map<Long, String> {
-        val faturaId = idDaCategoriaFatura(categorias)
-        val despesas = categorias.filter { it.tipo == TipoTransacao.DESPESA && it.id != faturaId }
-        val assinatura = despesas.map { it.id to it.nome }
-        genericasCache?.takeIf { it.first == assinatura }?.let { return it.second }
-        return withContext(Dispatchers.Default) { IaFinanceira.genericasDasCategorias(despesas) }.also { genericasCache = assinatura to it }
-    }
 
     /** "Está certo": o alerta não volta (fica gravado no banco). */
     fun dispensar(transacaoId: Long) {

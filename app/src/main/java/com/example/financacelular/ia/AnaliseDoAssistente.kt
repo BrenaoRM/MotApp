@@ -5,6 +5,7 @@ import com.example.financacelular.data.DespesaRecorrente
 import com.example.financacelular.data.Orcamento
 import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.data.Transacao
+import com.example.financacelular.data.chaveDoEstabelecimento
 import com.example.financacelular.data.conjuntoFaturasPagas
 import com.example.financacelular.data.estaRealizada
 import com.example.financacelular.data.idDaCategoriaFatura
@@ -16,9 +17,6 @@ data class AtipicoParaTela(val atipico: Atipico, val descricao: String, val data
 
 sealed interface EstadoAssistente {
     data object Carregando : EstadoAssistente
-
-    /** O config da IA não abriu (asset ausente ou corrompido): sem ele não há como analisar. */
-    data object Indisponivel : EstadoAssistente
 
     data class PoucosDados(val gastos: Int, val minimo: Int) : EstadoAssistente
     data class Pronto(
@@ -35,6 +33,14 @@ internal data class AnaliseCompleta(val estado: EstadoAssistente, val atipicos: 
 object AnaliseDoAssistente {
     private const val MESES_MAXIMO = 6
 
+    /** Nome (como em [chaveDoEstabelecimento]) → grupo que tem limite em [LIMITES_DISCRICIONARIOS_PADRAO]. */
+    private val GRUPO_PELO_NOME = mapOf(
+        "restaurantes e delivery" to "Restaurantes e Delivery", "restaurantes" to "Restaurantes e Delivery",
+        "delivery" to "Restaurantes e Delivery", "comida fora" to "Restaurantes e Delivery",
+        "lazer e assinaturas" to "Lazer e Assinaturas", "lazer" to "Lazer e Assinaturas",
+        "assinaturas" to "Lazer e Assinaturas", "compras" to "Compras", "vestuario" to "Compras",
+    )
+
     fun montar(
         transacoes: List<Transacao>,
         categorias: List<Categoria>,
@@ -42,11 +48,8 @@ object AnaliseDoAssistente {
         orcamentos: List<Orcamento>,
         dispensados: Set<Long>,
         mesAtual: YearMonth,
-        cfg: ConfigIa,
-        genericaDaCategoria: Map<Long, String>,
         hoje: LocalDate = LocalDate.now(),
-    ): EstadoAssistente =
-        analisar(transacoes, categorias, recorrentes, orcamentos, dispensados, mesAtual, cfg, genericaDaCategoria, hoje).estado
+    ): EstadoAssistente = analisar(transacoes, categorias, recorrentes, orcamentos, dispensados, mesAtual, hoje).estado
 
     internal fun analisar(
         transacoes: List<Transacao>,
@@ -55,17 +58,16 @@ object AnaliseDoAssistente {
         orcamentos: List<Orcamento>,
         dispensados: Set<Long>,
         mesAtual: YearMonth,
-        cfg: ConfigIa,
-        genericaDaCategoria: Map<Long, String>,
         hoje: LocalDate,
     ): AnaliseCompleta {
         val nomes = categorias.associate { it.id to it.nome }
         val faturaId = idDaCategoriaFatura(categorias)
         val gastos = DetectorDeAtipicos.gastosParaAnalise(transacoes, faturaId, nomes, hoje)
-        if (gastos.size < cfg.atipicos.minimoGastos) {
-            return AnaliseCompleta(EstadoAssistente.PoucosDados(gastos.size, cfg.atipicos.minimoGastos), emptyList())
+        val minimo = DetectorDeAtipicos.MINIMO_DE_GASTOS
+        if (gastos.size < minimo) {
+            return AnaliseCompleta(EstadoAssistente.PoucosDados(gastos.size, minimo), emptyList())
         }
-        val atipicos = DetectorDeAtipicos.detectar(gastos, cfg.atipicos, dispensados)
+        val atipicos = DetectorDeAtipicos.detectar(gastos, dispensados)
         val gastoPorId = gastos.associateBy { it.transacaoId }
         val porId = transacoes.associateBy { it.id }
         val doMes = atipicos.mapNotNull { a ->
@@ -75,8 +77,9 @@ object AnaliseDoAssistente {
             val descricao = porId[a.transacaoId]?.descricao?.takeIf { it.isNotBlank() } ?: nomeCategoria
             AtipicoParaTela(a, descricao, gasto.data, nomeCategoria)
         }
-        val entrada = entradaDoRecomendador(transacoes, categorias, recorrentes, orcamentos, atipicos, mesAtual, genericaDaCategoria, faturaId, hoje)
-        val recomendacoes = Recomendador.recomendar(entrada, cfg.generico.discricionarias)
+        val grupos = categorias.mapNotNull { c -> GRUPO_PELO_NOME[chaveDoEstabelecimento(c.nome)]?.let { c.id to it } }.toMap()
+        val entrada = entradaDoRecomendador(transacoes, categorias, recorrentes, orcamentos, atipicos, mesAtual, grupos, faturaId, hoje)
+        val recomendacoes = Recomendador.recomendar(entrada)
         val economia = recomendacoes.sumOf { it.economiaMensalCentavos }
         return AnaliseCompleta(EstadoAssistente.Pronto(economia, recomendacoes, doMes), atipicos)
     }
@@ -127,8 +130,6 @@ object AnaliseDoAssistente {
             MotivoAtipico.DUPLICADO -> "Cobrado mais de uma vez em poucos dias, com o mesmo valor."
             MotivoAtipico.VALOR_ALTO_NO_LOCAL ->
                 if (vezes != null && vezes >= 2) "${vezes}× o que você costuma gastar aqui." else "Acima do que você costuma gastar aqui."
-            MotivoAtipico.VALOR_ALTO_NA_CATEGORIA -> "Alto para essa categoria."
-            MotivoAtipico.LOCAL_NOVO_CARO -> "Lugar novo com valor alto."
         }
     }
 
@@ -136,7 +137,5 @@ object AnaliseDoAssistente {
     fun resumoDoMotivo(a: Atipico): String = when (a.motivo) {
         MotivoAtipico.DUPLICADO -> "Cobrança repetida"
         MotivoAtipico.VALOR_ALTO_NO_LOCAL -> "Valor alto no local"
-        MotivoAtipico.VALOR_ALTO_NA_CATEGORIA -> "Valor alto na categoria"
-        MotivoAtipico.LOCAL_NOVO_CARO -> "Lugar novo e caro"
     }
 }
