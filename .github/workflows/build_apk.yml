@@ -33,7 +33,7 @@ jobs:
       - name: Processador da máquina
         run: lscpu | grep -E "Model name|Flags" | grep -oE "Model name.*|avx[a-z0-9_]*vnni" | sort -u
 
-      # Testes e lint barram a release. Não compilam código nativo, então não precisam do NDK.
+      # Testes e lint barram a release. Não compilam código nativo; o NDK, se o AGP pedir, o próprio Gradle baixa.
       - name: Testes unitários e lint
         run: ./gradlew testDebugUnitTest lintDebug --build-cache -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
 
