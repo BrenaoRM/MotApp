@@ -226,3 +226,10 @@ val MIGRATION_18_19 = object : Migration(18, 19) {
         }
     }
 }
+
+/** 19 -> 20: sai o cache de vetores (`ia_vetor`) do classificador antigo. Nenhum dado da pessoa fica nele. */
+val MIGRATION_19_20 = object : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS `ia_vetor`")
+    }
+}

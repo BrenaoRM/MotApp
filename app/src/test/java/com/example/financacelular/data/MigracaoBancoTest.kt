@@ -16,7 +16,7 @@ class MigracaoBancoTest {
     @get:Rule
     val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDatabase::class.java)
 
-    private val todas = arrayOf(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
+    private val todas = arrayOf(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
 
     @Test
     fun migraDoSchema8AoAtualSemPerderDados() {
@@ -38,7 +38,7 @@ class MigracaoBancoTest {
         }
 
         // runMigrationsAndValidate compara o resultado com o schema exportado da versão atual
-        val db = helper.runMigrationsAndValidate(NOME, 19, true, *todas)
+        val db = helper.runMigrationsAndValidate(NOME, 20, true, *todas)
 
         db.query("SELECT COUNT(*), SUM(valorCentavos) FROM transacoes").use {
             it.moveToFirst()
@@ -241,6 +241,28 @@ class MigracaoBancoTest {
         assertEquals(1, contar("Vestuário"))
         db.query("SELECT COUNT(*) FROM categorias").use { it.moveToFirst(); assertEquals(5, it.getInt(0)) }
         db.query("SELECT COUNT(*) FROM transacoes").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+    }
+
+    @Test
+    fun migra19Para20ApagaSoOCacheDeVetores() {
+        helper.createDatabase(NOME, 19).apply {
+            execSQL("INSERT INTO categorias (id, nome, tipo) VALUES (1, 'Mercado', 'DESPESA')")
+            execSQL(
+                "INSERT INTO transacoes (id, valorCentavos, data, categoriaId, tipo, descricao, formaPagamento, anoMes, numeroParcela, totalParcelas) " +
+                    "VALUES (1, 5000, '2026-11-01', 1, 'DESPESA', 'Pão', 'DEBITO', '2026-11', 1, 1)"
+            )
+            execSQL("INSERT INTO ia_vetor (chave, vetor, versaoModelo) VALUES ('pão', x'00000000', 1)")
+            execSQL("INSERT INTO ia_alerta_dispensado (transacaoId, dispensadoEm) VALUES (1, 10)")
+            execSQL("INSERT INTO estabelecimento_categoria (chave, tipo, categoriaId) VALUES ('padaria', 'DESPESA', 1)")
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(NOME, 20, true, MIGRATION_19_20)
+
+        db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ia_vetor'").use { assertEquals(0, it.count) }
+        for (tabela in listOf("categorias", "transacoes", "ia_alerta_dispensado", "estabelecimento_categoria")) {
+            db.query("SELECT COUNT(*) FROM $tabela").use { it.moveToFirst(); assertEquals(tabela, 1, it.getInt(0)) }
+        }
     }
 
     @Test
