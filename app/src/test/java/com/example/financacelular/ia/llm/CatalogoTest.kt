@@ -82,7 +82,7 @@ class CatalogoTest {
         assertNull(RepositorioDeCatalogo.guardado(pasta, par.public, 3))
     }
 
-    /** Gerado por ia/llm/test_publicar.py: o app aceita o que o script assina. */
+    /** Gerado por ia/llm/test_publicar.py (MotApp-treino): o app aceita o que o script assina. */
     @Test fun aceitaOCatalogoDoScript() {
         val chave = chavePublica(GoldenIa.recurso("llm/catalogo/chave.pub").trim())
         val c = lerCatalogo(

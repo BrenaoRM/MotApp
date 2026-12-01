@@ -8,8 +8,8 @@ project(motor_llm C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Versão do llama.cpp: fonte única em ia/llm/VERSAO_LLAMA_CPP (a mesma do treino e da avaliação no PC)
-file(READ "${CMAKE_CURRENT_LIST_DIR}/../../../../ia/llm/VERSAO_LLAMA_CPP" VERSAO_LLAMA_CPP)
+# Versão do llama.cpp: fonte única em VERSAO_LLAMA_CPP, ao lado deste arquivo (o treino, no MotApp-treino, lê daqui)
+file(READ "${CMAKE_CURRENT_LIST_DIR}/VERSAO_LLAMA_CPP" VERSAO_LLAMA_CPP)
 string(STRIP "${VERSAO_LLAMA_CPP}" VERSAO_LLAMA_CPP)
 
 # Só a biblioteca: sem servidor, ferramentas, testes, OpenMP, curl ou OpenSSL

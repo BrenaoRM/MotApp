@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Mesmos casos do ia/llm/test_verificador.py: os dois verificadores precisam concordar. */
+/** Mesmos casos do ia/llm/test_verificador.py (MotApp-treino): os dois verificadores precisam concordar. */
 class VerificadorTest {
     private val casos = GoldenIa.recurso("llm/casos_verificador.jsonl").lines().filter { it.isNotBlank() }.map { JSONObject(it) }
 

@@ -5,7 +5,7 @@ import java.time.YearMonth
 
 /**
  * Verificador de frases da IA avançada: todo número da resposta precisa vir dos [Fato]s.
- * Mesma semântica (e mesmos passos) de ia/llm/verificador.py; os dois testes leem casos_verificador.jsonl.
+ * Mesma semântica (e mesmos passos) de ia/llm/verificador.py (no MotApp-treino); os dois testes leem casos_verificador.jsonl.
  */
 object Verificador {
     private val FIM_DE_FRASE = Regex("""(?<=[.!?])[ \t\r\n]+|[\r\n]+""")
