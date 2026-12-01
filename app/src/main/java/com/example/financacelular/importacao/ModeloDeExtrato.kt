@@ -28,6 +28,10 @@ class ModeloDeExtrato(json: String) {
 
     init {
         val o = JSONObject(json)
+        val versao = o.optInt("versao", 1)
+        require(versao == VERSAO) {
+            "modelo_extrato.json versão $versao; o app espera $VERSAO (entrada = textoDoModelo)"
+        }
         classes = o.getJSONArray("classes").let { a -> List(a.length()) { a.getString(it) } }
         limiarConfianca = o.getDouble("limiar_confianca")
         limiarMargem = o.getDouble("limiar_margem")
@@ -59,9 +63,9 @@ class ModeloDeExtrato(json: String) {
         intercept = DoubleArray(ic.length()) { ic.getDouble(it) }
     }
 
-    /** Recebe a descrição bruta; normaliza internamente (primeiro passo do pipeline Python). */
+    /** Recebe a descrição bruta; normaliza internamente (primeiro passo do pipeline Python, `model_text`). */
     fun probabilidades(descricao: String): DoubleArray {
-        val texto = NormalizadorDeDescricao.normalizar(descricao).lowercase(Locale.ROOT)
+        val texto = NormalizadorDeDescricao.textoDoModelo(descricao).lowercase(Locale.ROOT)
         val cols = ArrayList<Int>()
         val vals = ArrayList<Double>()
         var base = 0
@@ -103,6 +107,8 @@ class ModeloDeExtrato(json: String) {
 
     companion object {
         private const val ASSET = "ia/extrato/modelo_extrato.json"
+        /** Formato do JSON gerado por `export_android.py` que este código entende. */
+        const val VERSAO = 2
         @Volatile private var instancia: ModeloDeExtrato? = null
 
         fun doAsset(context: Context): ModeloDeExtrato =

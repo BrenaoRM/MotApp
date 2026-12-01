@@ -19,6 +19,24 @@ class RegrasGoldenTest {
     @Test fun normalizadaIgualAoPython() =
         conferir("normalizada", { NormalizadorDeDescricao.normalizar(it.descricao) }, { it.normalizada })
 
+    @Test fun textoDoModeloIgualAoPython() =
+        conferir("texto_modelo", { NormalizadorDeDescricao.textoDoModelo(it.descricao) }, { it.textoModelo })
+
+    @Test fun textoDoModeloTiraBancoRecebedorSoEmTransferencia() {
+        assertEquals(
+            "transferencia enviada pelo pix - carrefour",
+            NormalizadorDeDescricao.textoDoModelo(
+                "Transferência enviada pelo Pix - CARREFOUR - 75.337.429/0001-10 - CAIXA ECONOMICA (0104) Agência: 1 Conta: 5-2",
+            ),
+        )
+        assertEquals("compra no debito - loja a - filial b", NormalizadorDeDescricao.textoDoModelo("Compra no débito - LOJA A - FILIAL B"))
+        val bruto = "Transferência enviada pelo Pix - NIKE - 66.499.179/0001-59 - BANCO INTER (0077)"
+        assertEquals(
+            NormalizadorDeDescricao.textoDoModelo(bruto),
+            NormalizadorDeDescricao.textoDoModelo(NormalizadorDeDescricao.normalizar(bruto)),
+        )
+    }
+
     @Test fun estabelecimentoIgualAoPython() =
         conferir("estabelecimento", { NormalizadorDeDescricao.estabelecimento(it.descricao) }, { it.estabelecimento })
 
