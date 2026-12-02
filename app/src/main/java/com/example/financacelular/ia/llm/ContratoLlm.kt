@@ -236,7 +236,7 @@ class ContratoLlm(json: String) {
         private val REGRA_DO_CAMPO = mapOf(
             "comparar_com" to "periodo", "ate_mes" to "mes", "ate_dia" to "dia", "dia_semana" to "dia-semana", "acima" to "valor", "abaixo" to "valor",
         )
-        private val FORMAS = mapOf(
+        internal val FORMAS = mapOf(
             "debito" to FormaPagamento.DEBITO, "credito" to FormaPagamento.CARTAO_CREDITO, "dinheiro" to FormaPagamento.DINHEIRO,
         )
         private const val REGRA_TEXTO = "texto ::= \"\\\"\" [^\"\\\\\\x00-\\x1F]{1,30} \"\\\"\""

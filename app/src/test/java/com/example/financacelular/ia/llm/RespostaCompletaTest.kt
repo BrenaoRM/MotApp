@@ -69,11 +69,11 @@ class RespostaCompletaTest {
     private suspend fun frases(a: AssistenteLlm, pergunta: String, memoria: List<Troca> = emptyList()) =
         a.responder(pergunta, emptyList(), dados(), memoria = memoria).toList().filterIsInstance<EventoResposta.Frase>().map { it.texto }
 
-    @Test fun oContextoNaoCitadoEntraNaResposta() = runTest {
-        val a = AssistenteLlm(motor(plano, "Em novembro você gastou R$ 910 em Comida. "), contrato, 30_000)
-        val ditas = frases(a, "quanto gastei com comida?")
-        assertEquals(3, ditas.size)
-        assertTrue(ditas.last(), "R$ 91." in ditas.last())
+    @Test fun aMediaDosMesesAnterioresNaoEntraSemSerPedida() = runTest {
+        val prompts = ArrayList<String>()
+        val a = AssistenteLlm(motor(plano, "Em novembro você gastou R$ 910 em Comida. ", prompts), contrato, 30_000)
+        assertEquals(listOf("Em novembro você gastou R$ 910 em Comida."), frases(a, "quanto gastei com comida?"))
+        assertFalse(prompts.last(), "Para comparar" in prompts.last())
     }
 
     private val anterior = Troca(

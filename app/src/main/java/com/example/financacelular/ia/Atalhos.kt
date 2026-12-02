@@ -54,6 +54,17 @@ object Atalhos {
     /** Pergunta de compra ou com valor em dinheiro, mesmo sem palavra de finanças. */
     private val COMPRA = Regex("\\b(posso|da pra|consigo|vale a pena|comprar|pedir)\\b")
     private val DINHEIRO = Regex("r\\$\\s*\\d|\\d\\s*(reais|real|contos?)\\b")
+    private val CUMPRIMENTOS = listOf(
+        "Posso mostrar seus gastos, anotar um gasto novo ou ajudar você a economizar. Como posso ajudar?",
+        "Quer ver como está o mês ou anotar um gasto?",
+        "Estou aqui para olhar suas contas com você. O que quer saber?",
+        "Por onde começamos: os gastos do mês, as faturas ou um jeito de economizar?",
+    )
+    private val AGRADECIMENTOS = listOf(
+        "De nada! Quando quiser, é só perguntar.",
+        "Por nada! Se quiser ver mais alguma coisa, é só falar.",
+        "Imagina! Estou por aqui.",
+    )
     private const val SO_FINANCAS =
         "Só consigo ajudar com as suas finanças: gastos, ganhos, orçamento e como economizar."
 
@@ -109,6 +120,8 @@ object Atalhos {
         categorias: List<Categoria>,
         mesGlobal: YearMonth,
         hoje: LocalDate,
+        nome: String = "",
+        variacao: Int = 0,
     ): RespostaDeAtalho? {
         val t = normalizado(texto)
         fun totais(): Triple<String, Long, Long> {
@@ -118,10 +131,12 @@ object Atalhos {
         }
         return when {
             PEDE_REGISTRO.matches(t) && CITA_GASTO.containsMatchIn(t) -> registrar(texto, categorias, hoje)
-            CUMPRIMENTO.matches("$t ") -> RespostaDeAtalho(
-                "Oi! Posso mostrar seus gastos, anotar um gasto novo ou ajudar você a economizar. Como posso ajudar?",
-            )
-            AGRADECIMENTO.matches("$t ") -> RespostaDeAtalho("De nada! Quando quiser, é só perguntar.")
+            CUMPRIMENTO.matches("$t ") -> {
+                val primeiro = nome.trim().substringBefore(' ')
+                val oi = if (primeiro.isEmpty()) "Oi!" else "Oi, $primeiro!"
+                RespostaDeAtalho("$oi ${CUMPRIMENTOS[variacao.mod(CUMPRIMENTOS.size)]}")
+            }
+            AGRADECIMENTO.matches("$t ") -> RespostaDeAtalho(AGRADECIMENTOS[variacao.mod(AGRADECIMENTOS.size)])
             INVESTIMENTO.containsMatchIn(t) -> totais().let { (mes, renda, gasto) -> investir(mes, renda, gasto) }
             DIVIDA.containsMatchIn(t) -> RespostaDeAtalho(
                 "Liste o que deve, com juros e parcelas. Pague primeiro a dívida de juros mais altos (cartão e cheque " +

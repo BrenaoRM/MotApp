@@ -21,6 +21,7 @@ import com.example.financacelular.ia.Perguntas
 import com.example.financacelular.ia.Planejamento
 import com.example.financacelular.ia.Recomendacao
 import com.example.financacelular.ia.RespondedorDePerguntas
+import com.example.financacelular.ia.Sugestoes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -46,6 +47,7 @@ data class DadosDaConversa(
     val metas: List<Meta> = emptyList(),
     val investimentos: List<InvestimentoEntity> = emptyList(),
     val afazeres: List<AfazerEntity> = emptyList(),
+    val nome: String = "",
 )
 
 /** Uma pergunta e o que foi mostrado como resposta. [planoJson] nulo = o modelo não planejou esta troca. */
@@ -107,6 +109,7 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
             var consumido = 0 // quanto do texto visível já virou frase
             var periodo: String? = null
             val aprovadas = ArrayList<String>()
+            var reprovou = false
             val emitidas = HashSet<String>() // frases já mostradas, normalizadas
 
             leitura@ for (m in canal) {
@@ -127,8 +130,9 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                                 frase, fatos + citaveis(plano.anteriores, frase), periodo, dados.mesAtual, dados.hoje.year,
                             )
                             if (!ok) {
-                                interrompida = true
-                                break@leitura
+                                // só a frase sem comprovação some; o resto da resposta continua
+                                reprovou = true
+                                continue
                             }
                             periodo = novo
                             if (!emitidas.add(normalizada(frase))) continue // repetida: não conta para o limite
@@ -159,14 +163,17 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                 }
                 p.chamadas.any { it.ferramenta in FRASE_DO_APP } -> {
                     for (f in p.fatos.map { it.frase }.distinct()) emit(EventoResposta.Frase(f))
-                    emit(EventoResposta.Fim(p.json, sugestoesDepois(p.chamadas)))
+                    emit(EventoResposta.Fim(p.json, sugestoesDepois(p.chamadas, dados)))
                 }
-                aprovadas.isEmpty() && !terminou && !interrompida -> emit(EventoResposta.UsarSistemaAtual)
+                aprovadas.isEmpty() && !terminou && !interrompida && !reprovou -> emit(EventoResposta.UsarSistemaAtual)
                 else -> {
+                    // cortada = tempo esgotado, erro ou última frase sem fim: aí faltou parte da resposta
+                    var cortada = !terminou && !interrompida
                     if (terminou && !interrompida) {
                         // A última frase só passa com .!? no fim: o motor não diz se parou no limite de tokens, e
                         // frase sem pontuação pode ter sido cortada no meio (o fato dela entra com a frase pronta).
                         val resto = semPensamento(bruto.toString())?.substring(consumido)?.trim()
+                        cortada = !resto.isNullOrEmpty() && resto.last() !in ".!?"
                         if (!resto.isNullOrEmpty() && resto.last() in ".!?" && aprovadas.size < maxFrases(p.fatos) &&
                             Verificador.verificarFrase(
                                 resto, p.fatos + citaveis(p.anteriores, resto), periodo, dados.mesAtual, dados.hoje.year,
@@ -177,8 +184,12 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
                             emit(EventoResposta.Frase(resto))
                         }
                     }
-                    for (f in fatosNaoCitados(aprovadas, p.fatos, dados)) if (emitidas.add(normalizada(f.frase))) emit(EventoResposta.Frase(f.frase))
-                    emit(EventoResposta.Fim(p.json, sugestoesDepois(p.chamadas)))
+                    // as frases prontas são só a reserva: resposta cortada, ou o modelo não citou dado nenhum
+                    val semCitacao = fatosNaoCitados(aprovadas, p.fatos, dados)
+                    if (cortada || semCitacao.size == p.fatos.size) {
+                        for (f in semCitacao) if (emitidas.add(normalizada(f.frase))) emit(EventoResposta.Frase(f.frase))
+                    }
+                    emit(EventoResposta.Fim(p.json, sugestoesDepois(p.chamadas, dados)))
                 }
             }
         }
@@ -218,8 +229,7 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
             }
             val pedidos = chamadas.distinct()
             val doApp = chamadas.any { it.ferramenta in FRASE_DO_APP }
-            val contexto = if (doApp) emptyList() else pedidos.flatMap { c -> c.consulta?.let { Consultas.contexto(it, dados) }.orEmpty() }
-            val fatos = pedidos.map { executar(it, dados) } + contexto.distinct()
+            val fatos = pedidos.map { executar(it, dados) }
             val conversa = if (continua) memoria.takeLast(TROCAS_NA_ESCRITA) else emptyList()
             canal.send(Interno.Plano(json, chamadas, fatos, conversa.flatMap { it.fatos }))
             if (chamadas.isEmpty() || doApp) return
@@ -236,8 +246,11 @@ class AssistenteLlm(private val motor: MotorDeTexto, private val contrato: Contr
         }
     }
 
-    private fun sugestoesDepois(chamadas: List<Chamada>) =
-        RespondedorDePerguntas.SUGESTOES_DEPOIS[contrato.intencao(chamadas.first().ferramenta)] ?: Perguntas.SUGESTOES_INICIAIS
+    private fun sugestoesDepois(chamadas: List<Chamada>, dados: DadosDaConversa) = Sugestoes.doContexto(
+        chamadas.first().consulta,
+        RespondedorDePerguntas.SUGESTOES_DEPOIS[contrato.intencao(chamadas.first().ferramenta)] ?: Perguntas.SUGESTOES_INICIAIS,
+        dados,
+    )
 
     internal fun executar(c: Chamada, dados: DadosDaConversa): Fato = when (c.ferramenta) {
         "consultar" -> Consultas.consultar(c.consulta ?: Consulta(), dados)

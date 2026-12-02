@@ -1,6 +1,8 @@
 package com.example.financacelular.ia
 
 import com.example.financacelular.data.AfazerEntity
+import com.example.financacelular.data.DespesaRecorrente
+import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.ia.llm.DadosDaConversa
 import com.example.financacelular.ia.llm.Fato
 import com.example.financacelular.ia.llm.ItemDoFato
@@ -13,12 +15,14 @@ object Planejamento {
     private const val MAX_LINHAS = 5
     private const val MAX_NOME = 40
     private const val MESES_DA_SOBRA = 3L
+    private const val MAX_LINHAS_DO_CONTRATO_CINCO = 15
+    private const val MESES_DE_APORTES = 12
 
-    fun metas(dados: DadosDaConversa): Fato {
+    fun metas(dados: DadosDaConversa, maxLinhas: Int = MAX_LINHAS): Fato {
         if (dados.metas.isEmpty()) return semDados(Intencao.METAS, "Você não tem metas cadastradas.")
         val itens = ArrayList<ItemDoFato>()
         val ordenadas = dados.metas.sortedByDescending { it.valorAtualCentavos.toDouble() / maxOf(it.valorAlvoCentavos, 1L) }
-        val partes = ordenadas.take(MAX_LINHAS).map { m ->
+        val partes = ordenadas.take(maxLinhas).map { m ->
             val nome = m.nome.take(MAX_NOME)
             if (m.valorAtualCentavos >= m.valorAlvoCentavos) {
                 itens += reais(nome, m.valorAlvoCentavos)
@@ -89,6 +93,108 @@ object Planejamento {
         if (atrasados.isNotEmpty()) partes += "atrasados: " + atrasados.takeLast(MAX_LINHAS).joinToString("; ", transform = ::linha)
         if (proximos.isNotEmpty()) partes += "próximos: " + proximos.take(MAX_LINHAS).joinToString("; ", transform = ::linha)
         return Fato(Intencao.AGENDA, null, "Na agenda, ${partes.joinToString("; ")}.", itens)
+    }
+
+    /** Todos os orçamentos do mês, pela regra da tela de Orçamento, do mais usado ao menos. */
+    fun orcamentos(mes: YearMonth, dados: DadosDaConversa): Fato {
+        val base = RespondedorDePerguntas.Base(dados.transacoes, dados.categorias, dados.hoje)
+        val c = Citador(dados.hoje)
+        val quando = c.mes(mes)
+        val gasto = base.gastoDoOrcamento(mes)
+        val todos = dados.orcamentos.map { it.categoriaId }.distinct().filter { it != base.faturaId }
+            .mapNotNull { id -> limiteDoMes(dados.orcamentos, id, mes)?.let { Triple(id, gasto[id] ?: 0L, it) } }
+            .sortedByDescending { (_, g, limite) -> g.toDouble() / limite }
+        if (todos.isEmpty()) return semDados(Intencao.ORCAMENTO_RESTANTE, "Não há orçamento definido para $quando.")
+        val linhas = todos.take(MAX_LINHAS_DO_CONTRATO_CINCO).map { (id, g, limite) ->
+            val nome = base.nome(id).take(MAX_NOME)
+            val valores = "${c.reais(nome, g)} de ${c.reais(nome, limite)}"
+            val usado = c.porcento(nome, g * 100 / limite)
+            val resto = if (g > limite) "passou" else "restam"
+            "- $nome $valores ($usado, $resto ${c.reais(nome, limite - g)})"
+        }
+        val total = "Total: ${c.reais(null, todos.sumOf { it.second })} de ${c.reais(null, todos.sumOf { it.third })}"
+        val frase = (listOf("Orçamentos de $quando:") + linhas + total).joinToString("\n")
+        return Fato(Intencao.ORCAMENTO_RESTANTE, null, frase, c.itens)
+    }
+
+    /** Gastos e ganhos fixos cadastrados, do maior para o menor. */
+    fun recorrentes(dados: DadosDaConversa): Fato {
+        if (dados.recorrentes.isEmpty()) return semDados(Intencao.ASSINATURAS, "Não há gastos nem ganhos fixos cadastrados.")
+        val c = Citador(dados.hoje)
+        val (ganhos, gastos) = dados.recorrentes.partition { it.tipo == TipoTransacao.RECEITA }
+        fun linhas(lista: List<DespesaRecorrente>, tipo: String) =
+            lista.sortedByDescending { it.valorCentavos }.take(MAX_LINHAS_DO_CONTRATO_CINCO).map { r ->
+                val nome = r.nome.take(MAX_NOME)
+                val como = if (r.tipo == TipoTransacao.RECEITA) "" else {
+                    val cartao = dados.cartoes.firstOrNull { it.id == r.cartaoId }?.nome?.take(MAX_NOME)
+                    when {
+                        r.semCartao -> ", débito"
+                        cartao != null -> ", cartão $cartao"
+                        else -> ", crédito"
+                    }
+                }
+                "- $tipo: $nome ${c.reais(nome, r.valorCentavos)}, dia ${c.numero(nome, r.diaDoMes.toLong())}$como"
+            }
+        val corpo = linhas(gastos, "Gasto") + linhas(ganhos, "Ganho")
+        val total = "Total por mês: gastos ${c.reais(null, gastos.sumOf { it.valorCentavos })}; " +
+            "ganhos ${c.reais(null, ganhos.sumOf { it.valorCentavos })}"
+        return Fato(Intencao.ASSINATURAS, null, (listOf("Fixos por mês:") + corpo + total).joinToString("\n"), c.itens)
+    }
+
+    /** Cada investimento pelo nome, o total por tipo e os aportes dos últimos meses com aporte. */
+    fun investimentosDetalhados(dados: DadosDaConversa): Fato {
+        val lista = dados.investimentos
+        if (lista.isEmpty()) return semDados(Intencao.INVESTIMENTOS, "Você não tem investimentos registrados.")
+        val c = Citador(dados.hoje)
+        val total = lista.sumOf { it.valorInvestidoCentavos }
+        val linhas = arrayListOf("Investimentos: ${c.reais(null, total)} no total")
+        for (i in lista.sortedByDescending { it.valorInvestidoCentavos }.take(MAX_LINHAS_DO_CONTRATO_CINCO)) {
+            val nome = i.nome.take(MAX_NOME)
+            val valor = c.reais(nome, i.valorInvestidoCentavos)
+            linhas += "- $nome (${i.categoria.take(MAX_NOME)}) $valor, aplicado em ${c.dia(nome, i.data)}"
+        }
+        linhas += "Por tipo: " + lista.groupBy { it.categoria.take(MAX_NOME) }
+            .map { (tipo, l) -> tipo to l.sumOf { it.valorInvestidoCentavos } }
+            .sortedByDescending { it.second }.take(MAX_LINHAS_DO_CONTRATO_CINCO).joinToString("; ") { (tipo, valor) ->
+                val porcento = if (total > 0) Math.round(valor * 100.0 / total) else 0L
+                "$tipo ${c.reais(tipo, valor)} (${c.porcento(tipo, porcento)})"
+            }
+        linhas += "Aportes por mês: " + lista.groupBy { YearMonth.from(it.data) }.toSortedMap().entries.toList()
+            .takeLast(MESES_DE_APORTES).joinToString("; ") { (mes, l) ->
+                "${c.mes(mes)} ${c.reais(null, l.sumOf { it.valorInvestidoCentavos })}"
+            }
+        return Fato(Intencao.INVESTIMENTOS, null, linhas.joinToString("\n"), c.itens)
+    }
+
+    /**
+     * Os afazeres de um período do contrato (null = todos), com os concluídos se pedido. A semana vai até domingo:
+     * na agenda, o que ainda vem também é desta semana.
+     */
+    fun agendaNoPeriodo(codigo: String?, concluidos: Boolean, dados: DadosDaConversa): Fato {
+        val periodo = codigo?.takeIf { it != TODO_O_HISTORICO }?.let {
+            resolverPeriodo(it, dados.mesAtual, dados.hoje)
+                ?: return semDados(Intencao.AGENDA, "Não entendi o período pedido.")
+        }
+        val fim = periodo?.let { if (codigo == "semana") it.inicio.plusDays(6) else it.fim }
+        val lista = dados.afazeres
+            .filter { concluidos || !it.concluido }
+            .filter { periodo == null || it.data in periodo.inicio..fim!! }
+            .sortedBy { it.data }
+        if (lista.isEmpty()) {
+            val onde = if (periodo == null) "Não há afazeres pendentes na agenda." else "Não há afazeres neste período."
+            return semDados(Intencao.AGENDA, onde)
+        }
+        val c = Citador(dados.hoje)
+        val cabecalho = if (periodo == null) "Afazeres pendentes:" else {
+            c.itens += RespondedorDePerguntas.numerosDoTexto(periodo.rotulo)
+            "Afazeres (${periodo.rotulo}):"
+        }
+        val linhas = lista.take(MAX_LINHAS_DO_CONTRATO_CINCO).map { a ->
+            val titulo = a.titulo.take(MAX_NOME)
+            val situacao = if (a.concluido) " (feito)" else if (a.data < dados.hoje) " (atrasado)" else ""
+            "- ${c.dia(titulo, a.data)} $titulo$situacao"
+        }
+        return Fato(Intencao.AGENDA, null, (listOf(cabecalho) + linhas).joinToString("\n"), c.itens)
     }
 
     /** Renda menos gasto, na média dos meses anteriores com algum lançamento; 0 sem histórico. */

@@ -1,6 +1,7 @@
 package com.example.financacelular.ia.llm
 
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.File
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -14,7 +15,26 @@ interface MotorDeTexto {
      * `prefixo`: início fixo do prompt cujo processamento fica guardado entre gerações ("" = sem cache).
      */
     suspend fun gerar(prompt: String, gramatica: String?, maxTokens: Int, prefixo: String = "", aoPedaco: (String) -> Unit): String
+
+    /**
+     * Como [gerar], dentro de uma conversa: o que já foi processado continua valendo quando o prompt só acrescenta ao
+     * anterior, a amostragem é a de conversa e a [gramatica] só vale depois que o modelo abre uma chamada de função.
+     */
+    suspend fun continuar(prompt: String, gramatica: String?, maxTokens: Int, prefixo: String, aoPedaco: (String) -> Unit): String =
+        gerar(prompt, gramatica, maxTokens, prefixo, aoPedaco)
+
+    /**
+     * Processa um começo de conversa e guarda o estado, aproveitando o de um começo menor ou o gravado no [arquivo]
+     * (que é escrito quando foi preciso processar). Sem isso, a primeira geração processa o começo inteiro.
+     */
+    suspend fun preparar(prefixo: String, arquivo: File?) {}
+
     fun liberar()
+}
+
+/** De onde veio o estado do último [MotorDeTexto.preparar] e quanto custou. */
+data class Preparo(val origem: Origem, val tokensProcessados: Long, val micros: Long) {
+    enum class Origem { MEMORIA, ARQUIVO, PROCESSADO }
 }
 
 /** Tokens e tempos da última geração (prompt processado, sem o prefixo que veio do cache, e tokens gerados). */
@@ -27,7 +47,7 @@ data class EstatisticasGeracao(
 )
 
 /**
- * llama.cpp via JNI (libmotor_llm.so), decodificação gulosa, KV cache em q8_0. Guarda o estado depois dos dois últimos
+ * llama.cpp via JNI (libmotor_llm.so), KV cache em q8_0. [gerar] com gramática é guloso; [continuar] é o da conversa. Guarda o estado depois dos dois últimos
  * prefixos usados (plano e resposta), então só o resto do prompt é processado. As gerações rodam uma de cada vez numa
  * thread própria; [liberar] entra na mesma fila, então nunca solta o modelo no meio de uma geração.
  *
@@ -48,55 +68,78 @@ class MotorLlm private constructor(handle: Long) : MotorDeTexto {
     var ultimaGeracao: EstatisticasGeracao? = null
         private set
 
-    override suspend fun gerar(prompt: String, gramatica: String?, maxTokens: Int, prefixo: String, aoPedaco: (String) -> Unit): String {
+    @Volatile
+    var ultimoPreparo: Preparo? = null
+        private set
+
+    override suspend fun gerar(prompt: String, gramatica: String?, maxTokens: Int, prefixo: String, aoPedaco: (String) -> Unit) =
+        executar(prompt, gramatica, maxTokens, prefixo, conversa = false, aoPedaco)
+
+    override suspend fun continuar(prompt: String, gramatica: String?, maxTokens: Int, prefixo: String, aoPedaco: (String) -> Unit) =
+        executar(prompt, gramatica, maxTokens, prefixo, conversa = true, aoPedaco)
+
+    private suspend fun executar(
+        prompt: String, gramatica: String?, maxTokens: Int, prefixo: String, conversa: Boolean, aoPedaco: (String) -> Unit,
+    ): String {
         // resto nunca vazio: a geração precisa dos logits do último token processado
         require(prefixo.isEmpty() || (prompt.length > prefixo.length && prompt.startsWith(prefixo))) { "prefixo não é início do prompt" }
         val tamanhoPrefixo = prefixo.toByteArray().size
-        return suspendCancellableCoroutine { cont ->
-            val tarefa = fun(id: Long) = Runnable {
-                val h = synchronized(trava) { handle }
-                if (h == 0L) {
-                    cont.resumeWithException(IllegalStateException("MotorLlm já liberado"))
-                    return@Runnable
-                }
-                // marca antes de olhar isActive: ou o cancelamento vê este id, ou esta tarefa vê o cancelamento
-                emAndamento.set(id)
-                try {
-                    if (!cont.isActive) return@Runnable
-                    val est = LongArray(6)
-                    val resultado = runCatching {
-                        nativeGerar(h, id, prompt.toByteArray(), tamanhoPrefixo, gramatica?.toByteArray(), maxTokens, Receptor(aoPedaco), est)
-                    }
-                    ultimaGeracao = EstatisticasGeracao(est[0], est[1], est[2], est[3], est[5])
-                    resultado.fold(
-                        { bytes ->
-                            when {
-                                liberado -> cont.resumeWithException(IllegalStateException("MotorLlm liberado durante a geração"))
-                                // parou por cancelamento: nunca devolve o texto cortado como se tivesse terminado
-                                est[4] != 0L -> cont.resumeWithException(CancellationException("geração cancelada"))
-                                bytes == null -> cont.resumeWithException(IllegalStateException("falha na geração do llama.cpp"))
-                                else -> cont.resume(String(bytes, Charsets.UTF_8))
-                            }
-                        },
-                        { cont.resumeWithException(it) },
-                    )
-                } finally {
-                    emAndamento.set(0)
-                }
+        return naFila { h, id ->
+            val est = LongArray(6)
+            val resultado = runCatching {
+                nativeGerar(
+                    h, id, prompt.toByteArray(), tamanhoPrefixo, gramatica?.toByteArray(), maxTokens, Receptor(aoPedaco),
+                    est, conversa,
+                )
             }
-            // id e lugar na fila juntos: a ordem dos ids é a ordem de execução
-            val id = synchronized(trava) {
-                val id = geracoes.incrementAndGet()
-                try {
-                    fila.execute(tarefa(id))
-                } catch (_: RejectedExecutionException) {
-                    cont.resumeWithException(IllegalStateException("MotorLlm já liberado"))
-                    return@suspendCancellableCoroutine
-                }
-                id
-            }
-            cont.invokeOnCancellation { cancelar(id) }
+            ultimaGeracao = EstatisticasGeracao(est[0], est[1], est[2], est[3], est[5])
+            val bytes = resultado.getOrThrow()
+            // parou por cancelamento: nunca devolve o texto cortado como se tivesse terminado
+            if (est[4] != 0L) throw CancellationException("geração cancelada")
+            String(checkNotNull(bytes) { "falha na geração do llama.cpp" }, Charsets.UTF_8)
         }
+    }
+
+    override suspend fun preparar(prefixo: String, arquivo: File?) {
+        naFila { h, id ->
+            val est = LongArray(2)
+            val origem = nativePreparar(h, id, prefixo.toByteArray(), arquivo?.absolutePath?.toByteArray(), est)
+            check(origem >= 0) { "não foi possível preparar o começo da conversa" }
+            ultimoPreparo = Preparo(Preparo.Origem.entries[origem], est[0], est[1])
+        }
+    }
+
+    /** Roda [trabalho] (handle, id) na thread do motor, uma tarefa por vez, cancelável pela coroutine. */
+    private suspend fun <T> naFila(trabalho: (Long, Long) -> T): T = suspendCancellableCoroutine { cont ->
+        val tarefa = fun(id: Long) = Runnable {
+            val h = synchronized(trava) { handle }
+            if (h == 0L) {
+                cont.resumeWithException(IllegalStateException("MotorLlm já liberado"))
+                return@Runnable
+            }
+            // marca antes de olhar isActive: ou o cancelamento vê este id, ou esta tarefa vê o cancelamento
+            emAndamento.set(id)
+            try {
+                if (!cont.isActive) return@Runnable
+                val resultado = runCatching { trabalho(h, id) }
+                if (liberado) cont.resumeWithException(IllegalStateException("MotorLlm liberado durante a geração"))
+                else cont.resumeWith(resultado)
+            } finally {
+                emAndamento.set(0)
+            }
+        }
+        // id e lugar na fila juntos: a ordem dos ids é a ordem de execução
+        val id = synchronized(trava) {
+            val id = geracoes.incrementAndGet()
+            try {
+                fila.execute(tarefa(id))
+            } catch (_: RejectedExecutionException) {
+                cont.resumeWithException(IllegalStateException("MotorLlm já liberado"))
+                return@suspendCancellableCoroutine
+            }
+            id
+        }
+        cont.invokeOnCancellation { cancelar(id) }
     }
 
     /** Cancela só a geração `id`, e só se ela já estiver no llama.cpp (na fila, a própria tarefa vê o cancelamento e não roda). */
@@ -153,7 +196,12 @@ class MotorLlm private constructor(handle: Long) : MotorDeTexto {
             maxTokens: Int,
             receptor: Any,
             estatisticas: LongArray,
+            conversa: Boolean,
         ): ByteArray?
+
+        @JvmStatic private external fun nativePreparar(
+            handle: Long, geracao: Long, prefixo: ByteArray, arquivo: ByteArray?, estatisticas: LongArray,
+        ): Int
 
         @JvmStatic private external fun nativeLiberar(handle: Long)
     }

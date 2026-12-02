@@ -517,16 +517,17 @@ object RespondedorDePerguntas {
             if (detalhe.isEmpty()) r.titulo else "${r.titulo} ($detalhe)"
         }
         // Título e detalhe citam valores e percentuais: viram itens para a frase não ter número solto
-        val itens = trechos.flatMap { t ->
-            NUMERO_NO_TEXTO.findAll(t).map { m ->
-                val tipo = when {
-                    m.groups[1] != null -> TipoValor.REAIS
-                    m.groups[3] != null -> TipoValor.PORCENTO
-                    else -> TipoValor.NUMERO
-                }
-                ItemDoFato(null, tipo, m.groupValues[2])
-            }.toList()
-        }
+        val itens = trechos.flatMap(::numerosDoTexto)
         return Fato(p.intencao, null, "Para economizar: ${trechos.joinToString("; ")}.", itens)
     }
+
+    /** Os números escritos em [texto], como itens sem rótulo. */
+    internal fun numerosDoTexto(texto: String): List<ItemDoFato> = NUMERO_NO_TEXTO.findAll(texto).map { m ->
+        val tipo = when {
+            m.groups[1] != null -> TipoValor.REAIS
+            m.groups[3] != null -> TipoValor.PORCENTO
+            else -> TipoValor.NUMERO
+        }
+        ItemDoFato(null, tipo, m.groupValues[2])
+    }.toList()
 }

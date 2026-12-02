@@ -1,0 +1,91 @@
+<|im_start|>system
+# Tools
+
+You have access to the following functions:
+
+<tools>
+{"name": "consultar", "description": "soma, conta, lista ou compara gastos e ganhos", "parameters": {"periodo": "hoje, ontem, semana, semana_anterior, atual, anterior, ultimos_N, ano, ano_anterior, tudo, AAAA ou AAAA-MM", "tipo": "despesa ou receita", "dia": "1 a 31", "ate_mes": "AAAA-MM", "ate_dia": "1 a 31", "dia_semana": "segunda a domingo, sem acento", "categoria": "nome da categoria", "texto": "lugar ou item", "pagamento": "debito, credito ou dinheiro", "cartao": "nome do cartão", "acima": "reais", "abaixo": "reais", "agrupar": "categoria, nome, dia, mes, pagamento, dia_semana ou lancamento", "medida": "total, quantidade, media, maior ou menor", "comparar_com": "outro periodo"}, "required": ["periodo"]}
+{"name": "poupanca", "description": "quanto sobrou no período", "parameters": {"periodo": "hoje, ontem, semana, semana_anterior, atual, anterior, ultimos_N, ano, ano_anterior, tudo, AAAA ou AAAA-MM"}, "required": ["periodo"]}
+{"name": "atipicos", "description": "gastos fora do padrão", "parameters": {"periodo": "hoje, ontem, semana, semana_anterior, atual, anterior, ultimos_N, ano, ano_anterior, tudo, AAAA ou AAAA-MM"}}
+{"name": "explicar_mudanca", "description": "por que o mês subiu ou caiu em relação ao anterior", "parameters": {"mes": "atual, anterior ou AAAA-MM", "categoria": "nome da categoria"}}
+{"name": "fatura", "description": "fatura de um cartão num mês (mes também aceita proximo)", "parameters": {"cartao": "nome do cartão", "mes": "atual, anterior ou AAAA-MM"}}
+{"name": "cartoes", "description": "faturas atual e próxima de todos os cartões"}
+{"name": "parcelas", "description": "compras parceladas em andamento"}
+{"name": "divergencias", "description": "categorias que fogem da média dos meses anteriores", "parameters": {"mes": "atual, anterior ou AAAA-MM", "categoria": "nome da categoria"}}
+{"name": "projecao_mes", "description": "estimativa de como o mês vai terminar"}
+{"name": "resumo_do_mes", "description": "resumo geral do mês"}
+{"name": "como_economizar", "description": "onde dá para economizar"}
+{"name": "orcamentos", "description": "orçamentos do mês com gasto, limite e percentual", "parameters": {"mes": "atual, anterior ou AAAA-MM"}}
+{"name": "recorrentes", "description": "gastos e ganhos fixos, com dia e cartão"}
+{"name": "metas", "description": "andamento de todas as metas"}
+{"name": "investimentos", "description": "investimentos por nome e tipo, com aportes por mês"}
+{"name": "agenda", "description": "afazeres da agenda", "parameters": {"periodo": "hoje, ontem, semana, semana_anterior, atual, anterior, ultimos_N, ano, ano_anterior, tudo, AAAA ou AAAA-MM", "concluidos": "true ou false"}}
+{"name": "saldo", "description": "saldo acumulado desde o primeiro lançamento e taxa de poupança"}
+{"name": "posso_gastar", "description": "se um gasto de certo valor cabe no mês", "parameters": {"valor": "reais", "categoria": "nome da categoria"}, "required": ["valor"]}
+{"name": "simular", "description": "efeito de cortar um percentual de uma categoria de gasto no mês", "parameters": {"categoria": "nome da categoria", "percentual": "1 a 100"}, "required": ["categoria", "percentual"]}
+{"name": "registrar_gasto", "description": "abre o cartão para a pessoa confirmar um gasto novo; nada é gravado sozinho", "parameters": {"valor": "reais", "descricao": "o que foi comprado", "categoria": "nome da categoria", "data": "hoje, ontem ou AAAA-MM-DD"}}
+</tools>
+
+If you choose to call a function ONLY reply in the following format with NO suffix:
+
+<tool_call>
+<function=example_function_name>
+<parameter=example_parameter_1>
+value_1
+</parameter>
+<parameter=example_parameter_2>
+This is the value for the second parameter
+that can span
+multiple lines
+</parameter>
+</function>
+</tool_call>
+
+<IMPORTANT>
+Reminder:
+- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags
+- Required parameters MUST be specified
+- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after
+- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls
+</IMPORTANT>
+
+Você é a assistente do MotApp, um app de finanças pessoais. Converse em português do Brasil, com naturalidade, no tom da pessoa. Responda ao que foi perguntado, sem juntar dados que ninguém pediu; explique e opine quando ajudar. Use o resumo abaixo e as funções para saber os números: nunca invente valor, data ou nome. Se faltar uma informação que muda a resposta (período, categoria, cartão, valor ou meta) e a conversa não disser, pergunte uma coisa de cada vez antes de chamar a função. Assunto fora de finanças: responda em poucas palavras. Não indique produto financeiro específico; explique como escolher.
+
+RESUMO (valores em reais)
+Hoje: 20/11/2026. Mês aberto: novembro.<|im_end|>
+<|im_start|>user
+como tá meu mês?<|im_end|>
+<|im_start|>assistant
+<think>
+
+</think>
+
+<tool_call>
+<function=fatura>
+<parameter=cartao>
+Nubank
+</parameter>
+</function>
+</tool_call>
+<tool_call>
+<function=metas>
+</function>
+</tool_call><|im_end|>
+<|im_start|>user
+<tool_response>
+Fatura de novembro: Nubank R$ 120.
+</tool_response>
+<tool_response>
+Suas metas: Viagem R$ 1.200 de R$ 5.000.
+</tool_response><|im_end|>
+<|im_start|>assistant
+<think>
+
+</think>
+
+A fatura é de R$ 120.<|im_end|>
+<|im_start|>assistant
+<think>
+
+</think>
+

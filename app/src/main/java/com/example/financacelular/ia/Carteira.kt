@@ -8,6 +8,7 @@ import com.example.financacelular.data.calcularVencimentoFatura
 import com.example.financacelular.data.chaveFatura
 import com.example.financacelular.data.conjuntoFaturasPagas
 import com.example.financacelular.data.estaComFaturaPaga
+import com.example.financacelular.data.mesDaFaturaDaCompra
 import com.example.financacelular.ia.llm.DadosDaConversa
 import com.example.financacelular.ia.llm.Fato
 import com.example.financacelular.ia.llm.ItemDoFato
@@ -62,17 +63,59 @@ object Carteira {
         return fato("Fatura de $rotulo: ${partes.joinToString("; ")}$soma.", itens)
     }
 
-    fun parcelas(dados: DadosDaConversa): Fato {
+    /**
+     * Uma linha por fatura de cada cartão: a que fechou e não foi paga, a aberta hoje e, com [comProxima], a seguinte.
+     * Cartão sem compra nenhuma nelas ganha uma linha dizendo isso.
+     */
+    internal fun linhasDasFaturas(dados: DadosDaConversa, comProxima: Boolean, c: Citador): List<String> {
+        val pagas = conjuntoFaturasPagas(dados.transacoes)
+        val totais = dados.transacoes.filter { it.formaPagamento == FormaPagamento.CARTAO_CREDITO }
+            .groupBy { it.chaveFatura() }.mapValues { (_, l) -> l.sumOf { it.valorCentavos } }
+        return dados.cartoes.flatMap { cartao ->
+            val nome = cartao.nome.take(MAX_NOME)
+            fun total(m: YearMonth) = totais[FaturaChave(cartao.id, m.toString())] ?: 0L
+            fun paga(m: YearMonth) = FaturaChave(cartao.id, m.toString()) in pagas
+            val aberta = mesDaFaturaDaCompra(dados.hoje, cartao.diaFechamento)
+            val meses = listOfNotNull(
+                aberta.minusMonths(1).takeUnless(::paga), aberta, aberta.plusMonths(1).takeIf { comProxima },
+            ).filter { total(it) > 0 }
+            if (meses.isEmpty()) return@flatMap listOf("- $nome: sem compras na fatura de ${c.mes(aberta)}")
+            meses.map { m ->
+                val fecha = m.atDay(minOf(cartao.diaFechamento, m.lengthOfMonth()))
+                val vence = calcularVencimentoFatura(m, cartao.diaVencimento, cartao.diaFechamento)
+                "- $nome: fatura de ${c.mes(m)} ${c.reais(nome, total(m))} ${if (paga(m)) "paga" else "em aberto"}, " +
+                    "fecha ${c.dia(nome, fecha)}, vence ${c.dia(nome, vence)}"
+            }
+        }
+    }
+
+    fun cartoes(dados: DadosDaConversa): Fato {
+        if (dados.cartoes.isEmpty()) return Fato(Intencao.FATURA, null, "Você não tem cartão cadastrado.", emptyList())
+        val c = Citador(dados.hoje)
+        val linhas = linhasDasFaturas(dados, comProxima = true, c)
+        return Fato(Intencao.FATURA, null, (listOf("Cartões:") + linhas).joinToString("\n"), c.itens)
+    }
+
+    private fun anoMes(t: Transacao) = t.anoMes ?: t.data.toString().take(7)
+
+    /**
+     * As parcelas que faltam de cada compra em andamento (deste mês em diante, em fatura não paga), em ordem de mês;
+     * primeiro as compras com mais a pagar.
+     */
+    internal fun comprasEmAndamento(dados: DadosDaConversa): List<List<Transacao>> {
         val pagas = conjuntoFaturasPagas(dados.transacoes)
         val atual = dados.mesAtual.toString()
-        fun anoMes(t: Transacao) = t.anoMes ?: t.data.toString().take(7)
-        // em andamento: tem parcela deste mês em diante numa fatura não paga
-        val abertas = dados.transacoes
+        return dados.transacoes
             .filter { it.tipo == TipoTransacao.DESPESA && it.grupoParcelamentoId != null }
             .groupBy { it.grupoParcelamentoId }.values
             .map { grupo -> grupo.filter { anoMes(it) >= atual && !it.estaComFaturaPaga(pagas) }.sortedBy(::anoMes) }
             .filter { it.isNotEmpty() }
             .sortedByDescending { l -> l.sumOf { it.valorCentavos } }
+    }
+
+    fun parcelas(dados: DadosDaConversa): Fato {
+        val atual = dados.mesAtual.toString()
+        val abertas = comprasEmAndamento(dados)
         if (abertas.isEmpty()) {
             return Fato(Intencao.PARCELAS, null, "Você não tem compras parceladas em andamento.", emptyList())
         }

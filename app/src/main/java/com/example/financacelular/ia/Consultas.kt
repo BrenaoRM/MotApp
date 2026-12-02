@@ -57,7 +57,8 @@ object Consultas {
         FormaPagamento.DINHEIRO to "em dinheiro",
     )
 
-    fun consultar(c: Consulta, dados: DadosDaConversa): Fato {
+    /** [maxLinhas] = quantos grupos ou lançamentos uma lista mostra (o contrato 5 pede mais). */
+    fun consultar(c: Consulta, dados: DadosDaConversa, maxLinhas: Int = MAX_GRUPOS): Fato {
         fun intervaloDe(codigo: String, ateMes: YearMonth?) =
             resolverPeriodo(codigo, dados.mesAtual, dados.hoje)?.recortar(c.dia, ateMes, c.ateDia, dados.hoje)
         val base = RespondedorDePerguntas.Base(dados.transacoes, dados.categorias, dados.hoje)
@@ -118,7 +119,7 @@ object Consultas {
                 Medida.MENOR -> compareBy<Transacao> { it.valorCentavos }
                 else -> compareByDescending<Transacao> { dia(it) }
             }.thenBy { it.id }
-            val partes = lista.sortedWith(ordem).take(MAX_GRUPOS).map { t ->
+            val partes = lista.sortedWith(ordem).take(maxLinhas).map { t ->
                 val nome = nomeDe(t)
                 val d = dia(t)
                 val quando = "dia ${d.dayOfMonth}" + if (intervalo.meses.size > 1) " de ${nomeDoMes(d.monthValue)}" else ""
@@ -177,7 +178,7 @@ object Consultas {
                 itens += reais(nome, valor)
                 return "$nome ${formatarReaisInteiros(valor)}"
             }
-            val partes = ordenados.take(MAX_GRUPOS).map { (nome, valor) ->
+            val partes = ordenados.take(maxLinhas).map { (nome, valor) ->
                 val texto1 = parte(nome, valor)
                 if (!comPorcento) texto1 else {
                     val p = Math.round(valor * 100.0 / total)
@@ -185,7 +186,7 @@ object Consultas {
                     "$texto1 ($p%)"
                 }
             }.toMutableList()
-            val resto = ordenados.drop(MAX_GRUPOS)
+            val resto = ordenados.drop(maxLinhas)
             if (resto.isNotEmpty() && (c.medida == Medida.TOTAL || contar)) partes += parte("outros", resto.sumOf { it.second })
             val por = when (c.agrupar) {
                 Agrupamento.CATEGORIA -> "categoria"

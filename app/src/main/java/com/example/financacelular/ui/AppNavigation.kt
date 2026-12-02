@@ -548,7 +548,11 @@ fun AppNavigation(configuracoesViewModel: ConfiguracoesViewModel) {
                         )
                     }
                     composable(ROTA_CONVERSA) {
-                        ConversaScreen(viewModel = assistenteViewModel, aoVoltar = { navController.navigateUp() })
+                        ConversaScreen(
+                            viewModel = assistenteViewModel,
+                            aoVoltar = { navController.navigateUp() },
+                            aoVerLancamentos = { navController.navigate(ROTA_EXTRATO) { launchSingleTop = true } },
+                        )
                     }
                     composable(ROTA_CONFIGURACOES) {
                         ConfiguracoesScreen(

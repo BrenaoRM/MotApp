@@ -6,6 +6,7 @@ import com.example.financacelular.data.Transacao
 import com.example.financacelular.ia.GoldenIa
 import com.example.financacelular.ia.Perguntas
 import com.example.financacelular.ia.RespondedorDePerguntas
+import com.example.financacelular.ia.Sugestoes
 import com.example.financacelular.ia.llm.EventoResposta.Fim
 import com.example.financacelular.ia.llm.EventoResposta.Frase
 import com.example.financacelular.ia.llm.EventoResposta.UsarSistemaAtual
@@ -105,7 +106,9 @@ class AssistenteLlmTest {
         return eventos
     }
 
-    private val sugestoesTotal = RespondedorDePerguntas.SUGESTOES_DEPOIS.getValue(contrato.intencao("consultar"))
+    private val sugestoesTotal by lazy {
+        Sugestoes.doContexto(null, RespondedorDePerguntas.SUGESTOES_DEPOIS.getValue(contrato.intencao("consultar")), dados)
+    }
 
     @Test
     fun `pergunta composta vira 3 chamadas e as frases aprovadas saem na ordem`() = runTest {
@@ -143,11 +146,15 @@ class AssistenteLlmTest {
     }
 
     @Test
-    fun `frase com valor trocado corta a geracao e completa com as frases prontas`() = runTest {
-        val motor = MotorFalso(planoComposto, "$fraseTotal Com Alimentação foram R$ 900. $fraseReceita", travaNoFim = true)
-        val eventos = coletar(motor)
-        assertEquals(listOf(Frase(fraseTotal), Frase(prontas[1]), Frase(prontas[2]), Fim(planoComposto, sugestoesTotal)), eventos)
-        assertEquals(1, motor.cancelados)
+    fun `frase com valor trocado some e as seguintes continuam`() = runTest {
+        val motor = MotorFalso(planoComposto, "$fraseTotal Com Alimentação foram R$ 900. $fraseReceita")
+        assertEquals(listOf(Frase(fraseTotal), Frase(fraseReceita), Fim(planoComposto, sugestoesTotal)), coletar(motor))
+    }
+
+    @Test
+    fun `sem nenhum dado citado entram as frases prontas`() = runTest {
+        val motor = MotorFalso(planoComposto, "Com Alimentação foram R$ 900.")
+        assertEquals(prontas.map { Frase(it) } + Fim(planoComposto, sugestoesTotal), coletar(motor))
     }
 
     @Test
@@ -256,21 +263,18 @@ class AssistenteLlmTest {
     }
 
     @Test
-    fun `modelo que termina sem citar todos os fatos tem os outros completados`() = runTest {
+    fun `modelo que termina a resposta nao tem frase pronta colada`() = runTest {
         val motor = MotorFalso(planoComposto, fraseTotal)
         val eventos = coletar(motor)
-        assertEquals(listOf(Frase(fraseTotal), Frase(prontas[1]), Frase(prontas[2]), Fim(planoComposto, sugestoesTotal)), eventos)
+        assertEquals(listOf(Frase(fraseTotal), Fim(planoComposto, sugestoesTotal)), eventos)
         assertEquals(1, motor.terminados)
     }
 
     @Test
-    fun `frase sem numero passa e os fatos que ela comenta entram com a frase pronta`() = runTest {
+    fun `frase sem numero passa sem frase pronta quando algum dado foi citado`() = runTest {
         val semNumero = "Alimentação foi o destaque do mês."
         val eventos = coletar(MotorFalso(planoComposto, "$fraseTotal $semNumero"))
-        assertEquals(
-            listOf(Frase(fraseTotal), Frase(semNumero), Frase(prontas[1]), Frase(prontas[2]), Fim(planoComposto, sugestoesTotal)),
-            eventos,
-        )
+        assertEquals(listOf(Frase(fraseTotal), Frase(semNumero), Fim(planoComposto, sugestoesTotal)), eventos)
     }
 
     @Test

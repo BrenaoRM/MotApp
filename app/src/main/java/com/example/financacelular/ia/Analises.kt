@@ -80,6 +80,23 @@ object Analises {
         return Fato(Intencao.POSSO_GASTAR, periodo, frase, itens)
     }
 
+    /** Quanto o mês de hoje deve fechar em gastos, a conta da [projecaoDoMes]; null se não dá para estimar. */
+    internal fun estimativaDoFim(dados: DadosDaConversa): Long? {
+        val c = Contas(dados)
+        if (c.mes != YearMonth.from(dados.hoje) || dados.hoje.dayOfMonth < DIA_MINIMO_DA_PROJECAO) return null
+        val previstas = c.base.previstas(TipoTransacao.DESPESA, c.mes)
+        val faltam = c.faltam(TipoTransacao.DESPESA)
+        if (previstas.isEmpty() && faltam == 0L) return null
+        return previstas.sumOf { it.valorCentavos } + faltam + ritmo(c, c.gastos(c.mes, null))
+    }
+
+    /** O que ainda falta do mês na média diária; só o que não é recorrente nem parcela, que já estão no previsto. */
+    private fun ritmo(c: Contas, realizados: List<Transacao>): Long {
+        val dia = c.dados.hoje.dayOfMonth
+        val avulsos = realizados.filter { it.recorrenteId == null && it.totalParcelas <= 1 }.sumOf { it.valorCentavos }
+        return avulsos * (c.mes.lengthOfMonth() - dia) / dia
+    }
+
     fun projecaoDoMes(dados: DadosDaConversa): Fato {
         val c = Contas(dados)
         val periodo = c.rotulo(c.mes)
@@ -94,9 +111,7 @@ object Analises {
             return Fato(i, periodo, frase, listOf(numero(DIA_MINIMO_DA_PROJECAO)))
         }
         val realizados = c.gastos(c.mes, null)
-        // A média diária só leva o que não é recorrente nem parcela: esses já estão no previsto
-        val avulsos = realizados.filter { it.recorrenteId == null && it.totalParcelas <= 1 }.sumOf { it.valorCentavos }
-        val ritmo = avulsos * (c.mes.lengthOfMonth() - dia) / dia
+        val ritmo = ritmo(c, realizados)
         val fim = previstas.sumOf { it.valorCentavos } + faltam + ritmo
         val ate = realizados.sumOf { it.valorCentavos }
         val porVencer = (fim - ritmo - ate).coerceAtLeast(0)
@@ -171,6 +186,44 @@ object Analises {
             } + "."
         }
         return Fato(i, periodo, frase, itens)
+    }
+
+    /** Tudo o que entrou e saiu desde o primeiro lançamento realizado até o mês aberto. */
+    fun saldo(dados: DadosDaConversa): Fato {
+        val c = Contas(dados)
+        val i = Intencao.POUPANCA
+        val primeiro = listOfNotNull(c.base.primeiroMes(TipoTransacao.RECEITA), c.base.primeiroMes(TipoTransacao.DESPESA))
+            .minOrNull()?.takeIf { it <= c.mes }
+            ?: return Fato(i, null, "Ainda não há lançamentos para calcular o saldo.", emptyList())
+        val tudo = Intervalo(primeiro.atDay(1), c.mes.atEndOfMonth(), false, "")
+        val ganhos = c.base.noIntervalo(TipoTransacao.RECEITA, tudo).sumOf { it.valorCentavos }
+        val gastos = c.base.noIntervalo(TipoTransacao.DESPESA, tudo).sumOf { it.valorCentavos }
+        val t = Citador(dados.hoje)
+        val quando = if (primeiro == c.mes) "Em ${t.mes(c.mes)}" else "De ${t.mes(primeiro)} a ${t.mes(c.mes)}"
+        val saldo = ganhos - gastos
+        var frase = "$quando: ganhos ${t.reais(null, ganhos)}; gastos ${t.reais(null, gastos)}; "
+        frase += (if (saldo >= 0) "sobra acumulada " else "faltam ") + t.reais(null, saldo)
+        if (saldo >= 0 && ganhos > 0) frase += " (guardou ${t.porcento(null, saldo * 100 / ganhos)} do que ganhou)"
+        return Fato(i, null, "$frase.", t.itens)
+    }
+
+    /** Quanto um corte de [percentual]% na categoria mudaria o mês aberto. */
+    fun simular(categoriaId: Long, percentual: Int, dados: DadosDaConversa): Fato {
+        val c = Contas(dados)
+        val i = Intencao.COMO_ECONOMIZAR
+        val t = Citador(dados.hoje)
+        val quando = t.mes(c.mes)
+        val nome = c.base.nome(categoriaId).take(MAX_NOME)
+        val gastos = c.base.despesas(c.mes)
+        val daCategoria = gastos.filter { it.categoriaId == categoriaId }.sumOf { it.valorCentavos }
+        if (daCategoria == 0L) return Fato(i, null, "Não há gastos em $nome em $quando para simular.", t.itens)
+        val corte = daCategoria * percentual / 100
+        val total = gastos.sumOf { it.valorCentavos }
+        val frase = "Cortando ${t.porcento(null, percentual.toLong())} de $nome em $quando: " +
+            "de ${t.reais(nome, daCategoria)} para ${t.reais(nome, daCategoria - corte)}, " +
+            "economia de ${t.reais(nome, corte)}.\n" +
+            "O gasto do mês iria de ${t.reais(null, total)} para ${t.reais(null, total - corte)}."
+        return Fato(i, null, frase, t.itens)
     }
 
     fun resumoDoMes(dados: DadosDaConversa): Fato {

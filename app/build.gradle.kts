@@ -125,6 +125,10 @@ android {
             test.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             // `-Dexportar.fatos=<saida.jsonl>` liga o ExportarFatosParaTreino (dados de treino do LLM)
             providers.systemProperty("exportar.fatos").orNull?.let { test.systemProperty("exportar.fatos", it) }
+            // exportar.cenarios=<saida.jsonl> (e exportar.quantos=N): cenários do gerador de conversas
+            for (nome in listOf("exportar.cenarios", "exportar.quantos")) {
+                providers.systemProperty(nome).orNull?.let { test.systemProperty(nome, it) }
+            }
         }
     }
     // Os schemas exportados do Room (schemas/) chegam ao teste de migração como assets do build debug

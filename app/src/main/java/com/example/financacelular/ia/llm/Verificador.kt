@@ -36,6 +36,8 @@ object Verificador {
     )
     private val MES_PASSADO = Regex("""\b(?:mes passado|ultimo mes)\b""")
     private val ANO_PASSADO = Regex("""\bano (?:passado|anterior)\b""")
+    private val ESTE_MES = Regex("""\b(?:neste|nesse|deste|desse|este|esse) mes\b""")
+    private val ESTE_ANO = Regex("""\b(?:neste|nesse|deste|desse|este|esse) ano\b""")
     private val ULTIMOS = Regex("ultimos (3|6|12) meses")
     private val POR_EXTENSO = mapOf("3" to "tres", "6" to "seis", "12" to "doze")
     private val REAIS = Regex("""r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)""")
@@ -126,14 +128,20 @@ object Verificador {
         return lido
     }
 
-    /** "mês passado" vira o mês anterior, "ano passado" o ano anterior e o ano de hoje depois do mês some. */
+    /**
+     * "mês passado" vira o mês anterior e "este mês" o mês aberto; "ano passado" o ano anterior e "este ano" o de hoje;
+     * o ano de hoje depois do mês some.
+     */
     private fun datar(texto: String, mesAtual: YearMonth, anoAtual: Int): String {
         val passado = mesAtual.minusMonths(1)
         val anterior = MESES[passado.monthValue - 1] + if (passado.year == anoAtual) "" else " de ${passado.year}"
+        val aberto = MESES[mesAtual.monthValue - 1] + if (mesAtual.year == anoAtual) "" else " de ${mesAtual.year}"
         return texto
             .replace(Regex("""\b(${MESES.joinToString("|")}) de $anoAtual\b"""), "$1")
             .replace(MES_PASSADO, anterior)
             .replace(ANO_PASSADO, (mesAtual.year - 1).toString())
+            .replace(ESTE_MES, aberto)
+            .replace(ESTE_ANO, anoAtual.toString())
     }
 
     /** Novo período vigente e, para cada número do texto, os índices dos fatos com item que casa. */

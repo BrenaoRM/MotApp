@@ -3,6 +3,7 @@ package com.example.financacelular.ui
 import android.app.Application
 import android.os.Build
 import android.content.ComponentCallbacks2
+import android.content.Context
 import android.content.res.Configuration
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -23,7 +24,11 @@ import com.example.financacelular.ia.GastoPedido
 import com.example.financacelular.ia.Mensagem
 import com.example.financacelular.ia.Perguntas
 import com.example.financacelular.ia.RespondedorDePerguntas
+import com.example.financacelular.BuildConfig
 import com.example.financacelular.ia.llm.ArquivosProntos
+import com.example.financacelular.ia.llm.AssistenteConversa
+import com.example.financacelular.ia.llm.ContratoCinco
+import com.example.financacelular.ia.llm.ModeloDisponivel
 import com.example.financacelular.ia.llm.AssistenteLlm
 import com.example.financacelular.ia.llm.ContratoLlm
 import com.example.financacelular.ia.llm.DadosDaConversa
@@ -31,12 +36,14 @@ import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
 import com.example.financacelular.ia.llm.MotorLlm
 import com.example.financacelular.importacao.ModeloDeExtrato
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
@@ -44,6 +51,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
@@ -130,11 +138,25 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         dados = ::dadosDaConversa,
         sistemaAtual = ::responder,
         textoNaoEntendi = TEXTO_NAO_ENTENDI,
+        nome = ::nomeDaPessoa,
+        conversaCinco = ::assistenteConversa,
     )
     val conversa: StateFlow<List<Mensagem>> = conversaDoAssistente.conversa
     val pensando: StateFlow<Boolean> = conversaDoAssistente.pensando
+    val andamento: StateFlow<Andamento?> = conversaDoAssistente.andamento
+    val opcoes: StateFlow<List<String>> = conversaDoAssistente.opcoes
 
     fun perguntar(texto: String) = conversaDoAssistente.perguntar(texto)
+
+    fun parar() = conversaDoAssistente.parar()
+
+    fun novaConversa() = conversaDoAssistente.novaConversa()
+
+    fun sugestoesIniciais(): List<String> = conversaDoAssistente.sugestoesIniciais()
+
+    fun nomeDaPessoa(): String =
+        getApplication<Application>().getSharedPreferences("financacelular_prefs", Context.MODE_PRIVATE)
+            .getString("nome_utilizador", "").orEmpty()
 
     /** Categoria para um gasto anotado no chat: a usada antes nessa descrição ou, sem ela, a da IA. */
     suspend fun categoriaDoGasto(descricao: String): Categoria? {
@@ -161,6 +183,7 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
     private var arquivosDoMotor: ArquivosProntos? = null
     private var arquivosQueFalharam: ArquivosProntos? = null
     private val contratoLlm by lazy { ContratoLlm.doAsset(getApplication()) }
+    private val contratoCinco by lazy { ContratoCinco.doAsset(getApplication()) }
     private val fechamento = Any()
     @Volatile private var encerrado = false
 
@@ -196,13 +219,58 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         arquivosDoMotor = null
     }
 
-    /** Carrega o modelo ao abrir o chat, para a primeira pergunta não esperar por isso. Sem modelo pronto não faz nada. */
+    /**
+     * Carrega o modelo ao abrir o chat, para a primeira pergunta não esperar por isso; no contrato 5, também processa o
+     * começo da conversa. Sem modelo pronto não faz nada.
+     */
     fun prepararModelo() {
-        viewModelScope.launch { assistenteLlm() }
+        viewModelScope.launch {
+            val (motorPronto, modelo) = motorDoModelo() ?: return@launch
+            if (modelo?.contrato != contratoCinco.versao) return@launch
+            estado.first { ultima != null }
+            // com uma conversa em andamento, preparar de novo jogaria fora o que o motor já processou dela
+            if (conversa.value.isNotEmpty()) return@launch
+            val dados = dadosDaConversa() ?: return@launch
+            try {
+                conversaCom(motorPronto, modelo).preparar(dados)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // a primeira pergunta processa o começo
+            }
+        }
     }
 
-    /** O pipeline do modelo ativo, carregando o motor se preciso; null = sem modelo pronto ou o motor não abriu. */
-    private suspend fun assistenteLlm(): AssistenteLlm? = withContext(Dispatchers.Default) {
+    private fun conversaCom(motor: MotorLlm, modelo: ModeloDisponivel): AssistenteConversa {
+        val app = getApplication<Application>()
+        // o estado guardado só vale para este app, estes arquivos de modelo e este contexto
+        val identidade = listOfNotNull(arquivosDoMotor?.modelo, arquivosDoMotor?.adaptador)
+            .joinToString("|") { File(it).let { f -> "$it:${f.length()}:${f.lastModified()}" } } +
+            "|${BuildConfig.VERSION_CODE}|$CONTEXTO_DA_CONVERSA"
+        return AssistenteConversa(
+            motor, contratoCinco, modelo.tempoLimiteMs, File(app.cacheDir, "ia-comeco"), identidade,
+        )
+    }
+
+    /** A conversa do contrato 5; null = sem modelo dele pronto. */
+    private suspend fun assistenteConversa(): AssistenteConversa? {
+        // antes de carregar: com um modelo de outro contrato, os atalhos não podem esperar o motor abrir
+        val instalado = withContext(Dispatchers.IO) { GerenciadorDeModelo.modeloInstalado(getApplication()) }
+        if (instalado?.contrato != contratoCinco.versao) return null
+        val (motorPronto, modelo) = motorDoModelo() ?: return null
+        if (modelo?.contrato != contratoCinco.versao) return null
+        return conversaCom(motorPronto, modelo)
+    }
+
+    /** O pipeline do contrato 4; null = sem modelo pronto, o motor não abriu ou o modelo é do contrato 5. */
+    private suspend fun assistenteLlm(): AssistenteLlm? {
+        val (motorPronto, modelo) = motorDoModelo() ?: return null
+        if (modelo?.contrato == contratoCinco.versao) return null
+        return AssistenteLlm(motorPronto, contratoLlm, modelo?.tempoLimiteMs ?: TEMPO_LIMITE_PADRAO_MS)
+    }
+
+    /** O motor com o modelo ativo, carregando se preciso; null = sem modelo pronto ou o motor não abriu. */
+    private suspend fun motorDoModelo(): Pair<MotorLlm, ModeloDisponivel?>? = withContext(Dispatchers.Default) {
         travaDoMotor.withLock {
             val app = getApplication<Application>()
             val arquivos = GerenciadorDeModelo.arquivosProntos(app)
@@ -212,8 +280,10 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
             }
             if (arquivosDoMotor != arquivos) liberarMotor()
             if (arquivos == arquivosQueFalharam) return@withLock null
+            val modelo = GerenciadorDeModelo.modeloInstalado(app)
+            val contexto = if (modelo?.contrato == contratoCinco.versao) CONTEXTO_DA_CONVERSA else CONTEXTO_PADRAO
             val atual = motor ?: try {
-                MotorLlm.carregar(arquivos.modelo, arquivos.adaptador)
+                MotorLlm.carregar(arquivos.modelo, arquivos.adaptador, contexto = contexto)
             } catch (e: Throwable) {
                 null // UnsatisfiedLinkError, OutOfMemoryError…: cai no sistema atual
             }
@@ -230,8 +300,7 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
                 motor = atual
                 arquivosDoMotor = arquivos
             }
-            val modelo = GerenciadorDeModelo.modeloInstalado(app)
-            AssistenteLlm(atual, contratoLlm, modelo?.tempoLimiteMs ?: TEMPO_LIMITE_PADRAO_MS)
+            atual to modelo
         }
     }
 
@@ -241,7 +310,7 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         return DadosDaConversa(
             e.transacoes, e.categorias, e.recorrentes, e.orcamentos,
             pronto?.recomendacoes.orEmpty(), analise.atipicos, e.mes, LocalDate.now(), cartoes.value,
-            metas.value, investimentos.value, afazeres.value,
+            metas.value, investimentos.value, afazeres.value, nomeDaPessoa(),
         )
     }
 
@@ -273,5 +342,7 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
     private companion object {
         const val TEXTO_NAO_ENTENDI = "Ainda não sei responder isso."
         const val TEMPO_LIMITE_PADRAO_MS = 60_000L
+        const val CONTEXTO_PADRAO = 2048
+        const val CONTEXTO_DA_CONVERSA = 4096
     }
 }

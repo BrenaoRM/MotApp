@@ -1,0 +1,40 @@
+root ::= chamada ("\n" chamada){0,3}
+chamada ::= "<tool_call>\n" funcao "\n</tool_call>"
+funcao ::= f-consultar | f-poupanca | f-atipicos | f-explicar-mudanca | f-fatura | f-cartoes | f-parcelas | f-divergencias | f-projecao-mes | f-resumo-do-mes | f-como-economizar | f-orcamentos | f-recorrentes | f-metas | f-investimentos | f-agenda | f-saldo | f-posso-gastar | f-simular | f-registrar-gasto
+f-consultar ::= "<function=consultar>\n" ("<parameter=periodo>\n" periodo "\n</parameter>\n")? ("<parameter=tipo>\n" tipo "\n</parameter>\n")? ("<parameter=dia>\n" dia "\n</parameter>\n")? ("<parameter=ate_mes>\n" mes "\n</parameter>\n")? ("<parameter=ate_dia>\n" dia "\n</parameter>\n")? ("<parameter=dia_semana>\n" dia-semana "\n</parameter>\n")? ("<parameter=categoria>\n" categoria "\n</parameter>\n")? ("<parameter=texto>\n" texto "\n</parameter>\n")? ("<parameter=pagamento>\n" pagamento "\n</parameter>\n")? ("<parameter=cartao>\n" cartao "\n</parameter>\n")? ("<parameter=acima>\n" valor "\n</parameter>\n")? ("<parameter=abaixo>\n" valor "\n</parameter>\n")? ("<parameter=agrupar>\n" agrupar "\n</parameter>\n")? ("<parameter=medida>\n" medida "\n</parameter>\n")? ("<parameter=comparar_com>\n" periodo "\n</parameter>\n")? "</function>"
+f-poupanca ::= "<function=poupanca>\n" ("<parameter=periodo>\n" periodo "\n</parameter>\n")? "</function>"
+f-atipicos ::= "<function=atipicos>\n" ("<parameter=periodo>\n" periodo "\n</parameter>\n")? "</function>"
+f-explicar-mudanca ::= "<function=explicar_mudanca>\n" ("<parameter=mes>\n" mes "\n</parameter>\n")? ("<parameter=categoria>\n" categoria "\n</parameter>\n")? "</function>"
+f-fatura ::= "<function=fatura>\n" ("<parameter=cartao>\n" cartao "\n</parameter>\n")? ("<parameter=mes>\n" mes-fatura "\n</parameter>\n")? "</function>"
+f-cartoes ::= "<function=cartoes>\n" "</function>"
+f-parcelas ::= "<function=parcelas>\n" "</function>"
+f-divergencias ::= "<function=divergencias>\n" ("<parameter=mes>\n" mes "\n</parameter>\n")? ("<parameter=categoria>\n" categoria "\n</parameter>\n")? "</function>"
+f-projecao-mes ::= "<function=projecao_mes>\n" "</function>"
+f-resumo-do-mes ::= "<function=resumo_do_mes>\n" "</function>"
+f-como-economizar ::= "<function=como_economizar>\n" "</function>"
+f-orcamentos ::= "<function=orcamentos>\n" ("<parameter=mes>\n" mes "\n</parameter>\n")? "</function>"
+f-recorrentes ::= "<function=recorrentes>\n" "</function>"
+f-metas ::= "<function=metas>\n" "</function>"
+f-investimentos ::= "<function=investimentos>\n" "</function>"
+f-agenda ::= "<function=agenda>\n" ("<parameter=periodo>\n" periodo "\n</parameter>\n")? ("<parameter=concluidos>\n" booleano "\n</parameter>\n")? "</function>"
+f-saldo ::= "<function=saldo>\n" "</function>"
+f-posso-gastar ::= "<function=posso_gastar>\n" ("<parameter=valor>\n" valor "\n</parameter>\n")? ("<parameter=categoria>\n" categoria "\n</parameter>\n")? "</function>"
+f-simular ::= "<function=simular>\n" ("<parameter=categoria>\n" categoria "\n</parameter>\n")? ("<parameter=percentual>\n" percentual "\n</parameter>\n")? "</function>"
+f-registrar-gasto ::= "<function=registrar_gasto>\n" ("<parameter=valor>\n" valor "\n</parameter>\n")? ("<parameter=descricao>\n" texto "\n</parameter>\n")? ("<parameter=categoria>\n" categoria "\n</parameter>\n")? ("<parameter=data>\n" data "\n</parameter>\n")? "</function>"
+periodo ::= "hoje" | "ontem" | "semana" | "semana_anterior" | "atual" | "anterior" | "ano" | "ano_anterior" | "tudo" | "ultimos_" ultimos | "2026" | "2025" | "2024" | "2026-11" | "2026-10" | "2026-09" | "2026-08" | "2026-07" | "2026-06" | "2026-05" | "2026-04" | "2026-03" | "2026-02" | "2026-01" | "2025-12" | "2025-11" | "2025-10" | "2025-09" | "2025-08" | "2025-07" | "2025-06" | "2025-05" | "2025-04" | "2025-03" | "2025-02" | "2025-01" | "2024-12"
+ultimos ::= "60" | [1-5] [0-9] | [1-9]
+mes ::= "atual" | "anterior" | "2026-11" | "2026-10" | "2026-09" | "2026-08" | "2026-07" | "2026-06" | "2026-05" | "2026-04" | "2026-03" | "2026-02" | "2026-01" | "2025-12" | "2025-11" | "2025-10" | "2025-09" | "2025-08" | "2025-07" | "2025-06" | "2025-05" | "2025-04" | "2025-03" | "2025-02" | "2025-01" | "2024-12"
+mes-fatura ::= "proximo" | mes
+tipo ::= "despesa" | "receita"
+agrupar ::= "categoria" | "nome" | "dia" | "mes" | "pagamento" | "dia_semana" | "lancamento"
+medida ::= "total" | "quantidade" | "media" | "maior" | "menor"
+pagamento ::= "debito" | "credito" | "dinheiro"
+dia-semana ::= "segunda" | "terca" | "quarta" | "quinta" | "sexta" | "sabado" | "domingo"
+dia ::= "3" [0-1] | [1-2] [0-9] | [1-9]
+percentual ::= "100" | [1-9] [0-9]?
+valor ::= [1-9] [0-9]{0,8} ("." [0-9] [0-9])?
+texto ::= [^<\x00-\x1F]{1,30}
+booleano ::= "true" | "false"
+data ::= "hoje" | "ontem" | "20" [0-9] [0-9] "-" [0-1] [0-9] "-" [0-3] [0-9]
+categoria ::= "Comida" | "Lazer" | "Salário"
+cartao ::= "Nubank" | "Inter"

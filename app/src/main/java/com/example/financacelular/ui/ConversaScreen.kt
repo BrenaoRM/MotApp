@@ -44,6 +44,20 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import com.example.financacelular.ia.llm.Fato
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -76,12 +90,15 @@ import java.time.LocalDate
 private class Rascunho(val indice: Int, val transacao: Transacao)
 
 /** Conversa em tela inteira, sem a barra de navegação: só sai pela seta ou pelo voltar do sistema. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit) {
+fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit, aoVerLancamentos: () -> Unit) {
     // Coletar o estado mantém os dados que o chat lê atualizados enquanto a tela está aberta
-    viewModel.estado.collectAsStateWithLifecycle()
+    val estadoDosDados by viewModel.estado.collectAsStateWithLifecycle()
     val conversa by viewModel.conversa.collectAsStateWithLifecycle()
     val pensando by viewModel.pensando.collectAsStateWithLifecycle()
+    val andamento by viewModel.andamento.collectAsStateWithLifecycle()
+    val opcoes by viewModel.opcoes.collectAsStateWithLifecycle()
     val categorias by viewModel.categorias.collectAsStateWithLifecycle()
     val cartoes by viewModel.cartoes.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -92,11 +109,19 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit) {
     var mostrarIa by rememberSaveable { mutableStateOf(false) }
     var rascunho by remember { mutableStateOf<Rascunho?>(null) }
     var texto by rememberSaveable { mutableStateOf("") }
+    var fontes by remember { mutableStateOf<List<Fato>?>(null) }
     val lista = rememberLazyListState()
-    // Entre a pergunta e a primeira frase (ou a resposta do sistema atual) aparece o "pensando…"
-    val aPensar = pensando && conversa.lastOrNull()?.deUsuario == true
-    val itensDaLista = conversa.size + if (aPensar) 1 else 0
-    LaunchedEffect(itensDaLista, conversa.lastOrNull()?.texto) {
+    val consultando = andamento?.consultando
+    val parcial = andamento?.parcial.orEmpty()
+    val esperando = pensando && conversa.lastOrNull()?.deUsuario == true
+    // Entre a pergunta e o primeiro sinal da resposta aparece o "pensando…"
+    val aPensar = esperando && consultando == null && parcial.isEmpty()
+    // a frase em andamento entra no balão da resposta; antes da primeira frase, num balão próprio
+    val parcialSolta = parcial.isNotEmpty() && esperando
+    val mostrarOpcoes = !pensando && opcoes.isNotEmpty()
+    val itensDaLista = conversa.size +
+        listOf(aPensar, consultando != null, parcialSolta, mostrarOpcoes).count { it }
+    LaunchedEffect(itensDaLista, conversa.lastOrNull()?.texto, parcial) {
         if (itensDaLista > 0) lista.animateScrollToItem(itensDaLista - 1)
     }
     val podeEnviar = texto.isNotBlank() && !pensando
@@ -125,10 +150,21 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
+            if (conversa.isNotEmpty()) {
+                IconButton(onClick = viewModel::novaConversa, modifier = Modifier.size(Tamanho.toque)) {
+                    Icon(
+                        Icons.Outlined.Add, contentDescription = "Nova conversa",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             if (iaNoChat?.suportada == true) PilulaIaAvancada(estadoIa) { mostrarIa = true }
         }
 
         if (conversa.isEmpty()) {
+            val nome = remember { viewModel.nomeDaPessoa().trim() }
+            // as sugestões saem dos dados: refeitas quando eles chegam
+            val sugestoes = remember(estadoDosDados) { viewModel.sugestoesIniciais() }
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = RoxoHero, modifier = Modifier.size(34.dp))
@@ -138,7 +174,15 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit) {
                         ConviteSemIa(iaNoChat, estadoIa) { mostrarIa = true }
                     } else if (iaNoChat != null) {
                         Text(
-                            "Pergunte sobre seus gastos,\nanote um gasto ou peça ajuda\npara economizar.",
+                            if (nome.isEmpty()) "Oi" else "Oi, $nome",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            // Sem suporte à IA avançada, só os atalhos e as perguntas dos botões têm resposta
+                            if (iaNoChat.suportada) "Pergunte o que quiser." else "Anote um gasto ou escolha uma pergunta.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -146,9 +190,16 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit) {
                     }
                 }
             }
-            // Sem suporte à IA avançada não há o que instalar: ficam as perguntas que o app responde sozinho
-            if (iaNoChat?.suportada == false) PerguntasEmBotoes(Perguntas.SUGESTOES_INICIAIS, viewModel::perguntar)
-            if (iaNoChat?.convite == ConviteDaIa.NOVA_VERSAO) AvisoDeNovaVersao { mostrarIa = true }
+            if (iaNoChat?.convite == ConviteDaIa.NOVA_VERSAO) {
+                AvisoDeNovaVersao { mostrarIa = true }
+                Spacer(Modifier.height(8.dp))
+            }
+            // Com a IA em uso, as sugestões dos dados; sem suporte, só o que o app responde sozinho; no convite, nenhuma
+            when {
+                iaNoChat == null || iaNoChat.convite?.semIa == true -> Unit
+                !iaNoChat.suportada -> PerguntasEmBotoes(Perguntas.SUGESTOES_INICIAIS, viewModel::perguntar)
+                else -> PerguntasEmBotoes(sugestoes, viewModel::perguntar)
+            }
         } else {
             LazyColumn(
                 state = lista,
@@ -157,7 +208,14 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit) {
             ) {
                 itemsIndexed(conversa) { i, m ->
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Balao(m)
+                        val aindaEscrevendo = i == conversa.lastIndex && !m.deUsuario && pensando
+                        if (m.texto.isNotEmpty()) {
+                            Balao(
+                                m,
+                                parcial = if (aindaEscrevendo) parcial else "",
+                                aoTocar = m.fontes.takeIf { it.isNotEmpty() }?.let { f -> { fontes = f } },
+                            )
+                        }
                         if (m.gasto?.valorCentavos != null) {
                             CartaoDoGasto(
                                 mensagem = m,
@@ -170,7 +228,16 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit) {
                         }
                     }
                 }
+                if (consultando != null) item { AvisoDeConsulta(consultando) }
+                if (parcialSolta) item { Balao(Mensagem(false, ""), parcial = parcial) }
                 if (aPensar) item { BalaoPensando() }
+                if (mostrarOpcoes) {
+                    item {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            opcoes.forEach { o -> Pilula(o) { viewModel.perguntar(o) } }
+                        }
+                    }
+                }
             }
         }
 
@@ -205,14 +272,27 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit) {
                 )
             }
             Spacer(Modifier.width(8.dp))
-            IconButton(
-                onClick = { enviar() },
-                enabled = podeEnviar,
-                modifier = Modifier
-                    .size(52.dp)
-                    .background(if (podeEnviar) RoxoHero else RoxoHero.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-            ) {
-                Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Enviar", tint = CorSobreRoxo, modifier = Modifier.size(20.dp))
+            if (pensando) {
+                IconButton(
+                    onClick = viewModel::parar,
+                    modifier = Modifier.size(52.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
+                ) {
+                    Icon(
+                        Icons.Outlined.Stop, contentDescription = "Parar", tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            } else {
+                IconButton(
+                    onClick = { enviar() },
+                    enabled = podeEnviar,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .background(if (podeEnviar) RoxoHero else RoxoHero.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Enviar", tint = CorSobreRoxo, modifier = Modifier.size(20.dp))
+                }
             }
         }
     }
@@ -232,6 +312,67 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit) {
         )
     }
     if (mostrarIa) FolhaIaAvancada { mostrarIa = false }
+    fontes?.let { f ->
+        FolhaDeOndeVeio(
+            fatos = f,
+            aoFechar = { fontes = null },
+            aoVerLancamentos = {
+                fontes = null
+                aoVerLancamentos()
+            },
+        )
+    }
+}
+
+/** "De onde veio": os resultados que o app calculou e que a resposta usou. */
+@Composable
+private fun FolhaDeOndeVeio(fatos: List<Fato>, aoFechar: () -> Unit, aoVerLancamentos: () -> Unit) {
+    FolhaApp(onDismiss = aoFechar) {
+        CabecalhoDeFolha("De onde veio", aoFechar)
+        fatos.forEach { fato ->
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    fato.frase.lines().forEach { Text(protegido(it), style = MaterialTheme.typography.bodyMedium) }
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        BotaoSecundario("Ver lançamentos", aoVerLancamentos, Modifier.fillMaxWidth())
+    }
+}
+
+/** Sugestão ou resposta pronta que a pessoa toca para enviar. */
+@Composable
+private fun Pilula(texto: String, modifier: Modifier = Modifier, aoTocar: () -> Unit) {
+    Surface(
+        onClick = aoTocar,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier.heightIn(min = Tamanho.toque)
+    ) {
+        Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(texto, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** O que o app está calculando para a resposta. */
+@Composable
+private fun AvisoDeConsulta(texto: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }
+    ) {
+        Box(Modifier.size(8.dp).background(RoxoHero, CircleShape))
+        Text(texto, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 internal fun rotuloDaData(data: LocalDate, hoje: LocalDate): String = when {
@@ -304,8 +445,31 @@ private fun CartaoDoGasto(
     }
 }
 
+/** O texto da resposta com a frase em andamento no fim: os números escondidos ganham fundo e vem o cursor. */
 @Composable
-private fun Balao(m: Mensagem) {
+private fun comParcial(texto: String, parcial: String): AnnotatedString {
+    val fundo = MaterialTheme.colorScheme.surfaceVariant
+    val apagado = MaterialTheme.colorScheme.onSurfaceVariant
+    return buildAnnotatedString {
+        append(texto)
+        if (parcial.isEmpty()) return@buildAnnotatedString
+        if (texto.isNotEmpty()) append(' ')
+        val inicio = length
+        append(parcial)
+        var i = parcial.indexOf(ESCONDIDO)
+        while (i >= 0) {
+            addStyle(SpanStyle(color = apagado, background = fundo), inicio + i, inicio + i + ESCONDIDO.length)
+            i = parcial.indexOf(ESCONDIDO, i + ESCONDIDO.length)
+        }
+        withStyle(SpanStyle(color = RoxoHero)) { append('▍') }
+    }
+}
+
+private const val ESCONDIDO = "R$ …"
+
+/** [aoTocar] = a resposta tem de onde vieram os números. */
+@Composable
+private fun Balao(m: Mensagem, parcial: String = "", aoTocar: (() -> Unit)? = null) {
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = if (m.deUsuario) Alignment.CenterEnd else Alignment.CenterStart) {
         val forma = if (m.deUsuario) RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
         Surface(
@@ -313,9 +477,10 @@ private fun Balao(m: Mensagem) {
             color = if (m.deUsuario) RoxoHero else MaterialTheme.colorScheme.surface,
             border = if (m.deUsuario) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             modifier = Modifier.widthIn(max = 300.dp)
+                .then(if (aoTocar == null) Modifier else Modifier.clip(forma).clickable(onClickLabel = "De onde veio", onClick = aoTocar))
         ) {
             Text(
-                if (m.deUsuario) m.texto else protegido(m.texto),
+                if (m.deUsuario) AnnotatedString(m.texto) else comParcial(protegido(m.texto), protegido(parcial)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (m.deUsuario) CorSobreRoxo else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)

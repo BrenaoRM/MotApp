@@ -25,6 +25,13 @@ class AtalhosTest {
     }
 
     @Test
+    fun `cumprimento usa o primeiro nome e varia`() {
+        fun oi(v: Int) = Atalhos.responder("oi", dados, emptyList(), YearMonth.of(2026, 11), hoje, "Ana Souza", v)!!.texto
+        assertTrue(oi(0), oi(0).startsWith("Oi, Ana! "))
+        assertTrue(oi(0) != oi(1))
+    }
+
+    @Test
     fun `perguntas sobre os dados seguem para o assistente`() {
         listOf(
             "oi, quanto gastei este mês?", "Com o que eu mais gastei em comida e qual dia?", "como posso economizar",
