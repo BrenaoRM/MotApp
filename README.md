@@ -4,6 +4,28 @@ App Android de finanças pessoais, feito em Kotlin com Jetpack Compose. Os dados
 
 Projeto acadêmico: a IA começou como trabalho de SIN 323 (Inteligência Artificial) da UFV.
 
+## Capturas de tela
+
+Todas as telas abaixo usam dados fictícios.
+
+| Início | Análise | Extrato |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/inicio.png" width="240"> | <img src="docs/screenshots/analise.png" width="240"> | <img src="docs/screenshots/extrato.png" width="240"> |
+| Saldo do mês, ganhos, gastos e categorias | Distribuição dos gastos por categoria | Lançamentos do mês, com busca e filtros |
+
+| Fatura | Recorrentes | Parcelamentos |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/fatura.png" width="240"> | <img src="docs/screenshots/recorrentes.png" width="240"> | <img src="docs/screenshots/parcelamentos.png" width="240"> |
+| Fatura de cada cartão | Assinaturas e despesas fixas | Quanto falta pagar de cada compra |
+
+| Investimentos | Agenda | Assistente |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/investimentos.png" width="240"> | <img src="docs/screenshots/agenda.png" width="240"> | <img src="docs/screenshots/assistente.png" width="240"> |
+| Patrimônio e ativos | Calendário com lançamentos e compromissos | Recomendações e gastos fora do padrão |
+
+A IA avançada responde perguntas sobre os seus dados, tudo no próprio celular:
+
+<img src="docs/screenshots/conversa.png" width="240">
 ## Funcionalidades
 
 - Lançamentos de despesas e receitas, com compras parceladas e despesas recorrentes (assinaturas).
