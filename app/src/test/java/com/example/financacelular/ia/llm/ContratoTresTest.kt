@@ -68,7 +68,7 @@ class ContratoTresTest {
             """{"f":"poupanca","periodo":"ultimos_3"}""",
             dados(listOf(t(1000, 9, 9), t(1000, 10, 9), t(1000, 11, 9), t(500, 9), t(500, 11))),
         )
-        assertEquals("Nos últimos 3 meses você recebeu R$ 3.000 e gastou R$ 1.000: sobraram R$ 2.000 (67% da renda).", f.frase)
+        assertEquals("Nos últimos 3 meses (setembro a novembro) você recebeu R$ 3.000 e gastou R$ 1.000: sobraram R$ 2.000 (67% da renda).", f.frase)
         verifica(f)
         val negativo = fato("""{"f":"poupanca","periodo":"ultimos_3"}""", dados(listOf(t(100, 9, 9), t(500, 10))))
         assertTrue(negativo.frase, "faltaram R$ 400" in negativo.frase)
@@ -84,13 +84,13 @@ class ContratoTresTest {
         val marcados = listOf(a, b, c).map { Atipico(it.id, 1.0, MotivoAtipico.DUPLICADO, it.valorCentavos, null) }
         val f = fato("""{"f":"atipicos","periodo":"ultimos_3"}""", dados(listOf(a, b, c), marcados))
         assertEquals(
-            "Fora do padrão nos últimos 3 meses: posto, R$ 300 em outubro (possível duplicado); " +
+            "Fora do padrão nos últimos 3 meses (setembro a novembro): posto, R$ 300 em outubro (possível duplicado); " +
                 "rodízio, R$ 134 em setembro (possível duplicado).",
             f.frase,
         )
         verifica(f)
         val nada = fato("""{"f":"atipicos","periodo":"ultimos_3"}""", dados(listOf(c), listOf(marcados[2])))
-        assertTrue(nada.frase, nada.frase.startsWith("Nos últimos 3 meses não vi nada fora do padrão."))
+        assertTrue(nada.frase, nada.frase.startsWith("Nos últimos 3 meses (setembro a novembro) não vi nada fora do padrão."))
     }
 
     @Test fun perguntarMostraAPerguntaDoAppSemGerarResposta() = runTest {

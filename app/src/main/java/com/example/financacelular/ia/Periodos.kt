@@ -15,11 +15,22 @@ data class Intervalo(val inicio: LocalDate, val fim: LocalDate, val porDia: Bool
         get() = when {
             rotulo == "hoje" || rotulo == "ontem" || rotulo == "esta semana" -> rotulo.replaceFirstChar { it.uppercase() }
             rotulo == "semana passada" -> "Na $rotulo"
-            rotulo.startsWith("últimos") -> "Nos $rotulo"
+            rotulo.startsWith("últimos") -> "Nos $rotulo" + quaisMeses()
             " a " in rotulo -> "De $rotulo"
             porDia && UM_DIA.containsMatchIn(rotulo) -> "No dia $rotulo"
             else -> "Em $rotulo"
         }
+
+    /** " (setembro a novembro)": quem pergunta "quais meses?" tem a resposta no próprio fato. */
+    private fun quaisMeses(): String {
+        val de = YearMonth.from(inicio)
+        val ate = YearMonth.from(fim)
+        if (de == ate) return ""
+        fun nome(m: YearMonth, comAno: Boolean) =
+            Perguntas.NOMES_DOS_MESES[m.monthValue - 1] + if (comAno) " de ${m.year}" else ""
+        val comAno = de.year != ate.year
+        return " (${nome(de, comAno)} a ${nome(ate, comAno)})"
+    }
 
     private companion object {
         val UM_DIA = Regex("^\\d{1,2} de ")

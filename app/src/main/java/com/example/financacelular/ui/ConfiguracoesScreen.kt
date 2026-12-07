@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
@@ -116,6 +117,7 @@ fun ConfiguracoesScreen(
     viewModel: ConfiguracoesViewModel = viewModel(),
     aoAbrirCategorias: () -> Unit = {},
     aoAbrirPermissoes: () -> Unit = {},
+    aoAbrirErrosDaIa: () -> Unit = {},
     aoImportarExtrato: (Uri) -> Unit = {},
     aoVoltar: (() -> Unit)? = null
 ) {
@@ -297,6 +299,21 @@ fun ConfiguracoesScreen(
                         )
                     },
                     onClick = { mostrarIa = true }
+                )
+                DivisorDeLinha()
+                LinhaDePagina(
+                    inicio = { IconeDeLinha(Icons.Outlined.RateReview) },
+                    titulo = "O que a IA errou",
+                    valor = "",
+                    fim = {
+                        Icon(
+                            Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(Tamanho.iconeGrande)
+                        )
+                    },
+                    onClick = aoAbrirErrosDaIa
                 )
             }
             Spacer(modifier = Modifier.height(24.dp))

@@ -174,4 +174,21 @@ class ConversaCincoTest {
         c.fazer("qualquer coisa estranha")
         assertEquals("do sistema atual", c.conversa.value.last().texto)
     }
+
+    @Test
+    fun `nao era isso junta a pergunta, o que a IA tentou e as perguntas anteriores, uma vez so`() = runTest {
+        val motor = MotorFalso("Oi!", consulta("Lazer"), "Em novembro, Lazer somou R$ 800.")
+        val c = conversa(backgroundScope, motor)
+        c.fazer("oi")
+        c.fazer("e lazer?")
+        val erro = c.marcarErro(3)!!
+        assertEquals("e lazer?", erro.pergunta)
+        assertEquals("Em novembro, Lazer somou R$ 800.", erro.resposta)
+        assertEquals(listOf("consultar periodo=atual categoria=Lazer"), erro.tentou)
+        assertEquals(listOf("oi"), erro.anteriores)
+        assertTrue(c.conversa.value[3].marcada)
+        assertNull(c.marcarErro(3))
+        assertNull(c.marcarErro(2))
+        assertNull(c.marcarErro(99))
+    }
 }

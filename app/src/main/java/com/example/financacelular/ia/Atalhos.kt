@@ -65,6 +65,14 @@ object Atalhos {
         "Por nada! Se quiser ver mais alguma coisa, é só falar.",
         "Imagina! Estou por aqui.",
     )
+    /** "O que você consegue fazer?": sem palavra de finanças, mas é pergunta sobre o próprio assistente. */
+    private val AJUDA = Regex(
+        "\\b(o que (voce )?(consegue|sabe|pode|faz)( fazer)?|como (voce )?funciona|para que (voce )?serve|" +
+            "no que (voce )?(pode|consegue) (me )?ajudar)\\b",
+    )
+    private const val O_QUE_FAZ =
+        "Posso mostrar quanto você gastou e ganhou, comparar meses, ver faturas, parcelas e orçamentos, apontar gastos " +
+            "fora do padrão, sugerir como economizar e anotar um gasto novo. É só perguntar."
     private const val SO_FINANCAS =
         "Só consigo ajudar com as suas finanças: gastos, ganhos, orçamento e como economizar."
 
@@ -137,6 +145,7 @@ object Atalhos {
                 RespostaDeAtalho("$oi ${CUMPRIMENTOS[variacao.mod(CUMPRIMENTOS.size)]}")
             }
             AGRADECIMENTO.matches("$t ") -> RespostaDeAtalho(AGRADECIMENTOS[variacao.mod(AGRADECIMENTOS.size)])
+            AJUDA.containsMatchIn(t) -> RespostaDeAtalho(O_QUE_FAZ)
             INVESTIMENTO.containsMatchIn(t) -> totais().let { (mes, renda, gasto) -> investir(mes, renda, gasto) }
             DIVIDA.containsMatchIn(t) -> RespostaDeAtalho(
                 "Liste o que deve, com juros e parcelas. Pague primeiro a dívida de juros mais altos (cartão e cheque " +

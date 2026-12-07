@@ -1,5 +1,6 @@
 package com.example.financacelular.ia.llm
 
+import com.example.financacelular.ia.Carteira
 import com.example.financacelular.ia.Intencao
 import com.example.financacelular.ia.RespondedorDePerguntas
 import kotlinx.coroutines.CancellationException
@@ -11,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.security.MessageDigest
+import java.time.YearMonth
 
 /**
  * Uma troca já feita: a pergunta, o pedaço do prompt que ela ocupa (do turno da pessoa até a resposta, como o modelo
@@ -156,6 +158,10 @@ class AssistenteConversa(
             val consultados = ArrayList<Fato>() // os que são fonte de número: nem problema, nem o aviso do cartão
             val ditas = HashSet<String>()
 
+            suspend fun emitirEmTopicos(frase: String, novaLinha: Boolean) {
+                emTopicos(frase).forEachIndexed { i, parte -> emit(EventoConversa.Frase(parte, novaLinha || i > 0)) }
+            }
+
             suspend fun conferir(frase: String, novaLinha: Boolean) {
                 val temNumero = frase.any { it.isDigit() }
                 if (temNumero) {
@@ -169,7 +175,7 @@ class AssistenteConversa(
                 if (!ditas.add(AssistenteLlm.normalizada(frase))) return
                 mostrou = true
                 mostrouNumero = mostrouNumero || temNumero
-                emit(EventoConversa.Frase(frase, novaLinha))
+                emitirEmTopicos(frase, novaLinha)
             }
 
             suspend fun mostrarParcial(texto: String) {
@@ -235,7 +241,7 @@ class AssistenteConversa(
                 for (f in consultados) for (linha in f.frase.lines()) {
                     if (ditas.add(AssistenteLlm.normalizada(linha))) {
                         mostrou = true
-                        emit(EventoConversa.Frase(linha, novaLinha = true))
+                        emitirEmTopicos(linha, novaLinha = true)
                     }
                 }
             }
@@ -266,16 +272,43 @@ class AssistenteConversa(
             val saida = motor.continuar(
                 inicio + troca, gramatica.takeUnless { ultima }, MAX_TOKENS, prefixo,
             ) { canal.trySend(Interno.Pedaco(it)) }
-            troca.append(saida).append(FIM)
-            val chamadas = if (ultima) emptyList() else contrato.lerChamadas(saida)
+            val lidas = if (ultima) emptyList() else contrato.lerChamadas(saida)
+            val planosAnteriores = anteriores.map { contrato.lerChamadas(it.texto) }
+            val chamadas = ajustarChamadasCinco(pergunta, lidas, dados.hoje, ::ordemDosParametros, planosAnteriores, anteriores.map { it.pergunta })
+            // com o plano ajustado, o que o modelo vê no histórico é o plano que foi executado
+            val escrito = if (chamadas == lidas) saida else contrato
+                .turnoDoAssistente(saida.substringBefore(ABRE_CHAMADA).trim(), chamadas)
+                .removePrefix(ContratoCinco.ABRE_RESPOSTA).removeSuffix(FIM)
+            troca.append(escrito).append(FIM)
             canal.send(Interno.FimDaRodada(chamadas))
             if (chamadas.isEmpty()) break
-            val fatos = chamadas.map { cortado(ferramentas.executar(it, dados)) }
-            fatos.forEachIndexed { i, f -> canal.send(Interno.Resultado(f, chamadas[i].funcao)) }
+            val fatos = chamadas.map { cortado(ferramentas.executar(it, dados)) }.toMutableList()
+            val somaFaturas = somaDasFaturasPedida(pergunta, chamadas, dados)
+            val chamadasComSoma = if (somaFaturas == null) chamadas else chamadas + chamadas.last()
+            if (somaFaturas != null) fatos += somaFaturas
+            fatos.forEachIndexed { i, f -> canal.send(Interno.Resultado(f, chamadasComSoma[i].funcao)) }
             troca.append(contrato.turnoDosResultados(fatos.map { it.frase }))
         }
         canal.send(Interno.Terminou(troca.toString()))
     }
+
+    /** Duas faturas de meses diferentes e a pergunta pede a soma: o resultado a mais é a soma, feita pelo app. */
+    private fun somaDasFaturasPedida(pergunta: String, chamadas: List<ChamadaCinco>, dados: DadosDaConversa): Fato? {
+        val faturas = chamadas.filter { it.funcao == "fatura" }
+        if (faturas.size < 2 || !Regex("\\b(soma|somar|somando|total)\\b").containsMatchIn(soPalavras(pergunta))) return null
+        val meses = faturas.map { c ->
+            when (val m = c.args["mes"]) {
+                null, "atual" -> dados.mesAtual
+                "anterior" -> dados.mesAtual.minusMonths(1)
+                "proximo" -> dados.mesAtual.plusMonths(1)
+                else -> runCatching { YearMonth.parse(m) }.getOrNull() ?: return null
+            }
+        }.distinct()
+        return Carteira.somaDasFaturas(meses, dados)
+    }
+
+    private fun ordemDosParametros(funcao: String): List<String> =
+        if (funcao in contrato.nomesDasFuncoes()) contrato.ordemDosParametros(funcao) else emptyList()
 
     /** Resultado grande demais não cabe no contexto: ficam as primeiras linhas. */
     private fun cortado(f: Fato): Fato {

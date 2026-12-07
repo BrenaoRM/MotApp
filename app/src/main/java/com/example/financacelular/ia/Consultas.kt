@@ -287,8 +287,10 @@ object Consultas {
             return Fato(Intencao.CONSULTAR, null, "Não encontrei $oQue$filtro em ${a.rotulo} nem em ${b.rotulo}.", emptyList())
         }
         val usada = if (medida == Medida.MEDIA || medida == Medida.QUANTIDADE) medida else Medida.TOTAL
-        val x = if (deA.isEmpty()) 0L else medir(usada, deA)
-        val y = if (deB.isEmpty()) 0L else medir(usada, deB)
+        // Um mês contra vários: o total de um não se compara com a soma dos outros, então compara a média por mês
+        val porMes = usada == Medida.TOTAL && !a.porDia && !b.porDia && a.meses.size != b.meses.size
+        val x = if (deA.isEmpty()) 0L else if (porMes) medir(usada, deA) / a.meses.size else medir(usada, deA)
+        val y = if (deB.isEmpty()) 0L else if (porMes) medir(usada, deB) / b.meses.size else medir(usada, deB)
         val contar = usada == Medida.QUANTIDADE
         fun item(v: Long) = if (contar) numero(null, v) else reais(null, v)
         fun mostrar(v: Long) = if (contar) v.toString() else formatarReaisInteiros(v)
@@ -297,7 +299,7 @@ object Consultas {
         val que = when (usada) {
             Medida.QUANTIDADE -> "a quantidade de $oQue"
             Medida.MEDIA -> "a média por lançamento de $oQue"
-            else -> "o total de $oQue"
+            else -> if (porMes) "a média por mês de $oQue" else "o total de $oQue"
         }
         val frase = "${a.abertura}, $que$filtro foi ${mostrar(x)}; ${b.abertura.lowercase(Locale.ROOT)}, ${mostrar(y)}: " +
             "${mostrar(diferenca)} $sentido."

@@ -64,6 +64,16 @@ class ConsultasTest {
         assertEquals(listOf("10"), f(Consulta(texto = "pao")).reais())
     }
 
+    @Test fun ultimosMesesDizemQuaisSao() {
+        val frase = f(Consulta(categoriaId = 2, periodo = "ultimos_3")).frase
+        assertTrue(frase, frase.startsWith("Nos últimos 3 meses (setembro a novembro)"))
+        val virada = Consultas.consultar(
+            Consulta(periodo = "ultimos_3"),
+            dados(base).copy(mesAtual = YearMonth.of(2026, 1), hoje = LocalDate.of(2026, 1, 20)),
+        ).frase
+        assertTrue(virada, "(novembro de 2025 a janeiro de 2026)" in virada)
+    }
+
     @Test fun semResultadoDizOQueProcurou() {
         val r = f(Consulta(texto = "netflix"))
         assertTrue(r.frase, "netflix" in r.frase && "ovembro" in r.frase)

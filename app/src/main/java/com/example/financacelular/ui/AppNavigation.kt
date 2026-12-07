@@ -136,6 +136,7 @@ private const val ROTA_IMPORTAR_EXTRATO = "importar_extrato?uri={uri}"
 private const val ROTA_PARCELADOS = "parcelados"
 private const val ROTA_CATEGORIAS = "categorias"
 private const val ROTA_PERMISSOES = "permissoes"
+private const val ROTA_ERROS_DA_IA = "erros_da_ia"
 private const val ROTA_CONVERSA = "conversa"
 private val ROTAS_INTERNAS_COM_CABECALHO = setOf(ROTA_CARTAO, ROTA_RECORRENTES, ROTA_PARCELADOS, ROTA_METAS, ROTA_ORCAMENTO)
 
@@ -253,6 +254,7 @@ fun AppNavigation(configuracoesViewModel: ConfiguracoesViewModel) {
     val emTelaCategorias = currentDestination?.route == ROTA_CATEGORIAS
     val emTelaConfiguracoes = currentDestination?.route == ROTA_CONFIGURACOES ||
         currentDestination?.route == ROTA_PERMISSOES ||
+        currentDestination?.route == ROTA_ERROS_DA_IA ||
         currentDestination?.route == ROTA_IMPORTAR_EXTRATO
     val abaAtual = DestinoPrincipal.values().firstOrNull { it.rota == currentDestination?.route }
     // Telas com o cabeçalho fixo fora do NavHost: as 4 abas e as 5 internas (Cartões, Recorrentes, Parcelados, Metas, Orçamento)
@@ -559,6 +561,7 @@ fun AppNavigation(configuracoesViewModel: ConfiguracoesViewModel) {
                             viewModel = configuracoesViewModel,
                             aoAbrirCategorias = { navController.navigate(ROTA_CATEGORIAS) { launchSingleTop = true } },
                             aoAbrirPermissoes = { navController.navigate(ROTA_PERMISSOES) { launchSingleTop = true } },
+                            aoAbrirErrosDaIa = { navController.navigate(ROTA_ERROS_DA_IA) { launchSingleTop = true } },
                             aoImportarExtrato = { uri ->
                                 navController.navigate("$ROTA_IMPORTAR_EXTRATO_BASE?uri=${Uri.encode(uri.toString())}") {
                                     launchSingleTop = true
@@ -572,6 +575,9 @@ fun AppNavigation(configuracoesViewModel: ConfiguracoesViewModel) {
                         arguments = listOf(navArgument("uri") { type = NavType.StringType; defaultValue = "" })
                     ) {
                         ImportarExtratoScreen(aoVoltar = { navController.navigateUp() })
+                    }
+                    composable(ROTA_ERROS_DA_IA) {
+                        ErrosDaIaScreen(aoVoltar = { navController.navigateUp() })
                     }
                     composable(ROTA_PERMISSOES) {
                         PermissoesScreen(aoVoltar = { navController.navigateUp() })
@@ -685,8 +691,11 @@ fun AppNavigation(configuracoesViewModel: ConfiguracoesViewModel) {
                                 aoTocarTitulo = { folhaPeriodoAberta = true }
                             )
                             DestinoPrincipal.ASSISTENTE.rota -> CabecalhoPadrao(
-                                titulo = "Assistente",
-                                aoAbrirConfiguracoes = { navController.navigate(ROTA_CONFIGURACOES) { launchSingleTop = true } }
+                                titulo = mesGlobal.nomeDoMes(),
+                                subtitulo = "Assistente · ${mesGlobal.year}",
+                                aoAbrirConfiguracoes = { navController.navigate(ROTA_CONFIGURACOES) { launchSingleTop = true } },
+                                aoAnterior = { MesGlobal.anterior() },
+                                aoSeguinte = { MesGlobal.seguinte() }
                             )
                             ROTA_CARTAO -> CabecalhoPadrao(
                                 titulo = mesGlobal.nomeDoMes(),

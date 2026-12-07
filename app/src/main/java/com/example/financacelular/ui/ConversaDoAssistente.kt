@@ -1,6 +1,7 @@
 package com.example.financacelular.ui
 
 import com.example.financacelular.ia.Atalhos
+import com.example.financacelular.ia.ErroDaIa
 import com.example.financacelular.ia.GastoPedido
 import com.example.financacelular.ia.Mensagem
 import com.example.financacelular.ia.Perguntas
@@ -132,6 +133,7 @@ class ConversaDoAssistente(
     private suspend fun responderComConversa(pergunta: String): Boolean {
         var mostrou = false
         var gasto: GastoPedido? = null
+        val tentou = ArrayList<String>()
         try {
             val assistente = conversaCinco() ?: return false
             val d = dados() ?: return false
@@ -147,8 +149,14 @@ class ConversaDoAssistente(
                         andando { it.copy(consultando = null) }
                     }
                     is EventoConversa.Parcial -> andando { it.copy(parcial = evento.texto) }
-                    is EventoConversa.Consultando -> andando { it.copy(consultando = textoDaConsulta(evento.chamada)) }
-                    is EventoConversa.RegistrarGasto -> gasto = gastoDaChamada(evento.chamada, d)
+                    is EventoConversa.Consultando -> {
+                        tentou += emTexto(evento.chamada)
+                        andando { it.copy(consultando = textoDaConsulta(evento.chamada)) }
+                    }
+                    is EventoConversa.RegistrarGasto -> {
+                        tentou += emTexto(evento.chamada)
+                        gasto = gastoDaChamada(evento.chamada, d)
+                    }
                     is EventoConversa.Fim -> {
                         repeat(minOf(evento.descartadas, trocas.size)) { trocas.removeAt(0) }
                         trocas += evento.troca
@@ -167,7 +175,20 @@ class ConversaDoAssistente(
             if (mostrou) alterarResposta { it.copy(gasto = g) } else _conversa.value = _conversa.value + Mensagem(false, "", g)
             mostrou = true
         }
+        if (mostrou) alterarResposta { it.copy(tentou = tentou.distinct()) }
         return mostrou
+    }
+
+    private fun emTexto(c: ChamadaCinco) = (listOf(c.funcao) + c.args.map { "${it.key}=${it.value}" }).joinToString(" ")
+
+    /** Marca a resposta [indice] com "Não era isso" e devolve o que guardar; null = não é resposta ou já foi marcada. */
+    fun marcarErro(indice: Int): ErroDaIa? {
+        val lista = _conversa.value
+        val m = lista.getOrNull(indice)?.takeUnless { it.deUsuario || it.marcada } ?: return null
+        val perguntas = lista.take(indice).filter { it.deUsuario }.map { it.texto }
+        val pergunta = perguntas.lastOrNull() ?: return null
+        _conversa.value = lista.toMutableList().also { it[indice] = m.copy(marcada = true) }
+        return ErroDaIa(pergunta, m.texto, m.tentou, perguntas.dropLast(1).takeLast(PERGUNTAS_ANTERIORES))
     }
 
     private fun alterarResposta(mudar: (Mensagem) -> Mensagem) {
@@ -275,5 +296,6 @@ class ConversaDoAssistente(
 
     private companion object {
         const val TROCAS_NA_MEMORIA = 4
+        const val PERGUNTAS_ANTERIORES = 3
     }
 }

@@ -325,7 +325,12 @@ Java_com_example_financacelular_ia_llm_MotorLlm_nativeGerar(
             return nullptr;
         }
     }
-    if (conversa) {
+    if (conversa && sg != nullptr) {
+        // rodada de plano (com gramática): o modelo escolhe a função e os argumentos como na avaliação do treino, guloso
+        // e sem penalidade (ela castigava `<parameter=` e o nome do período repetidos num plano de duas chamadas)
+        llama_sampler_chain_add(amostrador, sg);
+        llama_sampler_chain_add(amostrador, llama_sampler_init_greedy());
+    } else if (conversa) {
         // penalidade leve contra repetição; a gramática vem antes do corte por probabilidade, para sobrar o que ela aceita
         llama_sampler_chain_add(amostrador, llama_sampler_init_penalties(llama_vocab_n_tokens(m->vocab), 64, 1.05f, 0.0f, 0.0f));
         if (sg != nullptr) llama_sampler_chain_add(amostrador, sg);

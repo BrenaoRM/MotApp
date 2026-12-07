@@ -62,8 +62,35 @@ object Verificador {
     ): Pair<Boolean, String?> {
         val (periodo, casamentos) = casamentos(frase, fatos, periodoVigente, mesAtual, anoAtual)
         val aprovada = casamentos.all { it.isNotEmpty() } && !PROIBIDA.containsMatchIn(frase.lowercase()) &&
-            !invertida(frase, fatos) && !comparacaoErrada(frase) && !tempoInventado(frase, fatos)
+            !invertida(frase, fatos) && !comparacaoErrada(frase) && !tempoInventado(frase, fatos) &&
+            !ingles(frase, fatos) && !totalDeItem(frase, fatos)
         return aprovada to periodo
+    }
+
+    // palavras em inglês que o modelo de 2 bilhões deixa escapar ("reduce"); só valem se algum fato as traz (nome de gasto)
+    private val INGLES = setOf(
+        "the", "and", "your", "with", "reduce", "spend", "spending", "save", "saving", "income", "expenses", "expense",
+        "increase", "decrease", "month", "budget", "you", "this", "that", "from",
+    )
+    private val SO_LETRAS = Regex("[a-z]+")
+    // "ao todo R$ 304": o valor depois é o total do fato, não um item com nome
+    private val TOTAL = Regex(
+        """\bao todo\b[^0-9.!?;:]{0,70}?r\$ ?([0-9]+(?:\.[0-9]{3})*(?:,[0-9]+)?)""",
+    )
+
+    private fun ingles(frase: String, fatos: List<Fato>): Boolean {
+        val nosFatos = (fatos.map { normalizar(it.frase) } + fatos.flatMap { f -> f.itens.mapNotNull { it.rotulo }.map(::normalizar) })
+            .flatMap { SO_LETRAS.findAll(it).map { m -> m.value }.toList() }.toSet()
+        return SO_LETRAS.findAll(normalizar(frase)).map { it.value }.toSet().any { it in INGLES && it !in nosFatos }
+    }
+
+    /** A frase chama de total um valor que, nos fatos, é só de um item com nome (e o fato tem outro valor sem nome, o total). */
+    private fun totalDeItem(frase: String, fatos: List<Fato>): Boolean {
+        val itens = fatos.flatMap { it.itens }.filter { it.tipo == TipoValor.REAIS }
+        val totais = itens.filter { it.rotulo == null }.map { canonico(it.valor) }.toSet()
+        val nomeados = itens.filter { it.rotulo != null }.map { canonico(it.valor) }.toSet()
+        return totais.isNotEmpty() && TOTAL.findAll(normalizar(frase)).map { canonico(it.groupValues[1]) }
+            .any { it !in totais && it in nomeados }
     }
 
     private fun sobraOuFalta(texto: String): List<Pair<String, String>> {

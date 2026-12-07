@@ -26,6 +26,19 @@ object Carteira {
     private const val DIFERENCA_PERCENTUAL = 20L
     private val SUFIXO_DE_PARCELA = Regex("\\s*\\(\\d+/\\d+\\)$")
 
+    /** "Soma das faturas de novembro e dezembro": o app soma, o modelo só cita. Null = sem cartão ou sem fatura nos meses. */
+    fun somaDasFaturas(meses: List<YearMonth>, dados: DadosDaConversa): Fato? {
+        if (dados.cartoes.isEmpty() || meses.size < 2) return null
+        val totais = dados.transacoes.filter { it.formaPagamento == FormaPagamento.CARTAO_CREDITO }
+            .groupBy { it.chaveFatura() }.mapValues { (_, l) -> l.sumOf { it.valorCentavos } }
+        val soma = meses.sumOf { m -> dados.cartoes.sumOf { totais[FaturaChave(it.id, m.toString())] ?: 0L } }
+        if (soma == 0L) return null
+        val quais = meses.joinToString(" e ") { nomeDoMes(it, dados) }
+        return Fato(
+            Intencao.FATURA, null, "Soma das faturas de $quais: ${formatarReaisInteiros(soma)}.", listOf(reais(null, soma)),
+        )
+    }
+
     fun fatura(mes: YearMonth, cartaoId: Long?, dados: DadosDaConversa): Fato {
         val rotulo = nomeDoMes(mes, dados)
         fun fato(frase: String, itens: List<ItemDoFato>, periodo: String? = rotulo) = Fato(Intencao.FATURA, periodo, frase, itens)
@@ -141,12 +154,13 @@ object Carteira {
         }
         val neste = abertas.sumOf { l -> l.filter { anoMes(it) == atual }.sumOf { it.valorCentavos } }
         val total = abertas.sumOf { l -> l.sumOf { it.valorCentavos } }
-        itens += reais(null, neste)
+        // fatura do mês já paga: "R$ 0 neste mês" soa a erro, então só entra quando há parcela a pagar no mês
+        if (neste > 0) itens += reais(null, neste)
         itens += reais(null, total)
+        val noMes = if (neste > 0) "${formatarReaisInteiros(neste)} neste mês e " else ""
         return Fato(
             Intencao.PARCELAS, null,
-            "Parcelas em andamento: ${partes.joinToString("; ")}; ao todo, ${formatarReaisInteiros(neste)} neste mês e " +
-                "${formatarReaisInteiros(total)} a pagar.",
+            "Parcelas em andamento: ${partes.joinToString("; ")}; ao todo, $noMes${formatarReaisInteiros(total)} a pagar.",
             itens,
         )
     }

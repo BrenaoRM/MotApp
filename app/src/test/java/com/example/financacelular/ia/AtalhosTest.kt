@@ -20,6 +20,18 @@ class AtalhosTest {
     private fun r(texto: String) = Atalhos.responder(texto, dados, emptyList(), YearMonth.of(2026, 11), hoje)
 
     @Test
+    fun `o que voce consegue fazer explica o assistente e nao recusa`() {
+        val resposta = r("O que você consegue fazer?")!!
+        assertEquals(false, resposta.recusa)
+        assertTrue("economizar" in resposta.texto)
+    }
+
+    @Test
+    fun `pedido de ajuda com gastos segue para o assistente`() {
+        assertNull(r("Você vai me ajudar a diminuir os gastos?"))
+    }
+
+    @Test
     fun `cumprimento tem resposta`() {
         listOf("oi", "Oi tudo bem com você?", "olá, bom dia!").forEach { assertTrue(it, r(it)!!.texto.startsWith("Oi!")) }
     }

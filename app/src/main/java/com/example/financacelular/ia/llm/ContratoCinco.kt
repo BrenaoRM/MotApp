@@ -145,12 +145,14 @@ class ContratoCinco(json: String) {
         regras += "chamada ::= " + gbnf("<tool_call>\n") + " funcao " + gbnf("\n</tool_call>")
         regras += "funcao ::= " + funcoes.joinToString(" | ") { regra(it.nome) }
         for (f in funcoes) {
-            var corpo = gbnf("<function=" + f.nome + ">\n")
-            for (nome in f.parametros) {
-                if (nome in sem) continue
+            // os parâmetros valem em qualquer ordem: os dados de treino misturam ordens ("agrupar" antes de "periodo"...) e
+            // a ordem fixa do contrato proibia o "periodo" depois de outro parâmetro, forçando parâmetros inventados
+            val opcoes = f.parametros.filter { it !in sem }.map { nome ->
                 val tipo = if (f.nome == "fatura" && nome == "mes") "mes-fatura" else parametros.getValue(nome).regra
-                corpo += " (" + gbnf("<parameter=$nome>\n") + " " + tipo.replace("_", "-") + " " + gbnf("\n</parameter>\n") + ")?"
+                "(" + gbnf("<parameter=$nome>\n") + " " + tipo.replace("_", "-") + " " + gbnf("\n</parameter>\n") + ")"
             }
+            var corpo = gbnf("<function=" + f.nome + ">\n")
+            if (opcoes.isNotEmpty()) corpo += " (" + opcoes.joinToString(" | ") + "){0,$MAX_PARAMETROS}"
             regras += regra(f.nome) + " ::= " + corpo + " " + gbnf("</function>")
         }
         val meses = (0 until MESES_NA_GRAMATICA).map { mesAtual.minusMonths(it.toLong()).toString() }
@@ -179,6 +181,7 @@ class ContratoCinco(json: String) {
         const val ABRE_RESPOSTA = "<|im_start|>assistant\n<think>\n\n</think>\n\n"
         private const val FIM = "<|im_end|>\n"
         private const val MAX_CHAMADAS = 4
+        private const val MAX_PARAMETROS = 6
         private const val MESES_NA_GRAMATICA = 24
         private const val ANOS_NA_GRAMATICA = 3
         private const val ULTIMOS_MAXIMO = 60

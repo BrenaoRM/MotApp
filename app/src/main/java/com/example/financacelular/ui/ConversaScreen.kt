@@ -62,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -110,6 +111,7 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit, aoVerLa
     var rascunho by remember { mutableStateOf<Rascunho?>(null) }
     var texto by rememberSaveable { mutableStateOf("") }
     var fontes by remember { mutableStateOf<List<Fato>?>(null) }
+    var respostaErrada by remember { mutableStateOf<Int?>(null) }
     val lista = rememberLazyListState()
     val consultando = andamento?.consultando
     val parcial = andamento?.parcial.orEmpty()
@@ -226,6 +228,9 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit, aoVerLa
                                 aoEditar = { rascunho = Rascunho(i, it) },
                             )
                         }
+                        if (i == conversa.lastIndex && !m.deUsuario && !m.registrado && !pensando) {
+                            NaoEraIsso(m.marcada) { respostaErrada = i }
+                        }
                     }
                 }
                 if (consultando != null) item { AvisoDeConsulta(consultando) }
@@ -312,6 +317,15 @@ fun ConversaScreen(viewModel: AssistenteViewModel, aoVoltar: () -> Unit, aoVerLa
         )
     }
     if (mostrarIa) FolhaIaAvancada { mostrarIa = false }
+    respostaErrada?.let { i ->
+        FolhaNaoEraIsso(
+            aoFechar = { respostaErrada = null },
+            aoSalvar = {
+                viewModel.naoEraIsso(i, it)
+                respostaErrada = null
+            },
+        )
+    }
     fontes?.let { f ->
         FolhaDeOndeVeio(
             fatos = f,
@@ -343,6 +357,25 @@ private fun FolhaDeOndeVeio(fatos: List<Fato>, aoFechar: () -> Unit, aoVerLancam
         }
         Spacer(Modifier.height(20.dp))
         BotaoSecundario("Ver lançamentos", aoVerLancamentos, Modifier.fillMaxWidth())
+    }
+}
+
+/** Discreto, embaixo da última resposta; depois de salvo vira "Anotado". */
+@Composable
+private fun NaoEraIsso(marcada: Boolean, aoTocar: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = Modifier
+            .offset(y = (-10).dp)
+            .heightIn(min = Tamanho.toque)
+            .then(if (marcada) Modifier else Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = aoTocar))
+            .padding(horizontal = 6.dp)
+    ) {
+        Text(
+            if (marcada) "Anotado" else "Não era isso",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

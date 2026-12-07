@@ -19,6 +19,7 @@ import com.example.financacelular.data.Transacao
 import com.example.financacelular.ia.AlertaDispensado
 import com.example.financacelular.ia.AnaliseCompleta
 import com.example.financacelular.ia.AnaliseDoAssistente
+import com.example.financacelular.ia.ErrosDaIa
 import com.example.financacelular.ia.EstadoAssistente
 import com.example.financacelular.ia.GastoPedido
 import com.example.financacelular.ia.Mensagem
@@ -58,7 +59,7 @@ import java.util.Locale
 
 /**
  * Aba Assistente: análise (atípicos + recomendações) e conversa. Todo cálculo de IA roda em `Dispatchers.Default`.
- * A conversa fica só em memória: o texto das perguntas não é gravado em lugar nenhum (nem no cache de vetores).
+ * A conversa fica só em memória: só é gravado, no aparelho, o que a pessoa marca com "Não era isso" ([ErrosDaIa]).
  */
 class AssistenteViewModel(application: Application) : AndroidViewModel(application) {
     private val banco = AppDatabase.getInstance(application)
@@ -151,6 +152,17 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
     fun parar() = conversaDoAssistente.parar()
 
     fun novaConversa() = conversaDoAssistente.novaConversa()
+
+    /** "Não era isso" na resposta [indice]: guarda no aparelho a pergunta e o que a IA tentou. */
+    fun naoEraIsso(indice: Int, queria: String) {
+        val erro = conversaDoAssistente.marcarErro(indice) ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                ErrosDaIa.doApp(getApplication())
+                    .guardar(erro.copy(queria = queria, data = LocalDate.now().toString(), versao = BuildConfig.VERSION_NAME))
+            }
+        }
+    }
 
     fun sugestoesIniciais(): List<String> = conversaDoAssistente.sugestoesIniciais()
 
@@ -309,7 +321,8 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         val pronto = analise.estado as? EstadoAssistente.Pronto
         return DadosDaConversa(
             e.transacoes, e.categorias, e.recorrentes, e.orcamentos,
-            pronto?.recomendacoes.orEmpty(), analise.atipicos, e.mes, LocalDate.now(), cartoes.value,
+            // na conversa "este mês" e "mês passado" são os de hoje, não o mês que está aberto na tela
+            pronto?.recomendacoes.orEmpty(), analise.atipicos, YearMonth.from(LocalDate.now()), LocalDate.now(), cartoes.value,
             metas.value, investimentos.value, afazeres.value, nomeDaPessoa(),
         )
     }

@@ -105,7 +105,10 @@ object AnaliseDoAssistente {
         val grupos = transacoes.filter { it.id in marcados }.mapNotNull { it.grupoParcelamentoId }.toSet()
         fun mes(t: Transacao) = t.anoMes?.let { YearMonth.parse(it) } ?: YearMonth.from(t.data)
         val porMes = validas.groupBy { mes(it) }.filterKeys { it < mesAtual }
-        val meses = porMes.keys.sorted().takeLast(MESES_MAXIMO)
+        val recentes = porMes.keys.sorted().takeLast(MESES_MAXIMO)
+        // meses de antes de a renda ser lançada (só parcelas antigas) puxam a renda média para baixo e inflam as porcentagens
+        val meses = recentes.dropWhile { m -> porMes.getValue(m).none { it.tipo == TipoTransacao.RECEITA } }
+            .ifEmpty { recentes }
         val despesas = meses.associateWith { m ->
             porMes.getValue(m)
                 .filter { it.tipo == TipoTransacao.DESPESA && it.id !in marcados && it.grupoParcelamentoId !in grupos }
