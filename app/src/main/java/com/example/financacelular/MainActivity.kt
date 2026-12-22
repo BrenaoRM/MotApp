@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.graphics.Color
 import androidx.fragment.app.FragmentActivity
 import com.example.financacelular.ui.BloqueioApp
+import com.example.financacelular.ui.MesGlobal
 import com.example.financacelular.ui.TelaBloqueada
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -31,6 +32,7 @@ import com.example.financacelular.ui.theme.FinanceAPPTheme
 import com.example.financacelular.ui.theme.ProvideResponsiveDensity
 import com.example.financacelular.worker.AutoBackupWorker
 import com.example.financacelular.worker.LembreteFaturaWorker
+import java.time.YearMonth
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 import androidx.lifecycle.lifecycleScope
@@ -128,6 +130,7 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         BloqueioApp.aoVoltar(this)
+        MesGlobal.aoVoltar(YearMonth.now())
     }
 
     override fun onResume() {

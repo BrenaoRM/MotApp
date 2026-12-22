@@ -194,9 +194,9 @@ class ConversaNoAparelhoTest {
         return DadosDaConversa(
             transacoes, categorias,
             recorrentes = listOf(
-                DespesaRecorrente(1, "Internet", 10_000, 4, 25, formaPagamento = FormaPagamento.DEBITO),
-                DespesaRecorrente(2, "Academia", 9_000, 5, 23, cartaoId = 1),
-                DespesaRecorrente(3, "Salário", 620_000, 20, 28, TipoTransacao.RECEITA),
+                DespesaRecorrente(1, "Internet", 10_000, 4, 25, dataCriacao = LocalDate.of(2026, 1, 1), formaPagamento = FormaPagamento.DEBITO),
+                DespesaRecorrente(2, "Academia", 9_000, 5, 23, dataCriacao = LocalDate.of(2026, 1, 1), cartaoId = 1),
+                DespesaRecorrente(3, "Salário", 620_000, 20, 28, TipoTransacao.RECEITA, LocalDate.of(2026, 1, 1)),
             ),
             orcamentos = listOf(Orcamento(1, 3, "2026-01", 30_000), Orcamento(2, 1, "2026-01", 90_000)),
             recomendacoes = emptyList(), atipicos = emptyList(), mesAtual = YearMonth.of(2026, 11), hoje = hoje,

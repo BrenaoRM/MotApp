@@ -55,12 +55,14 @@ import androidx.compose.ui.unit.dp
 import com.example.financacelular.data.AfazerEntity
 import com.example.financacelular.data.CalendarService
 import com.example.financacelular.data.EventoGoogleAgenda
+import com.example.financacelular.data.HorarioDoEvento
 import com.example.financacelular.ui.theme.RoxoHero
 import com.example.financacelular.ui.theme.Tamanho
 import com.example.financacelular.ui.theme.Verde
 import com.example.financacelular.ui.theme.cores
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -165,7 +167,7 @@ internal fun CartaoAgenda(
 internal fun FolhaEdicaoAgenda(
     item: ItemAgenda,
     onDismiss: () -> Unit,
-    onSalvar: (titulo: String, descricao: String?, data: LocalDate, hora: LocalTime, horaFim: LocalTime?, diaInteiro: Boolean) -> Unit,
+    onSalvar: (titulo: String, descricao: String?, data: LocalDate, hora: LocalTime, fim: LocalDateTime?, diaInteiro: Boolean) -> Unit,
     onExcluir: () -> Unit
 ) {
     val evento = (item as? ItemAgenda.Evento)?.evento
@@ -176,22 +178,16 @@ internal fun FolhaEdicaoAgenda(
         mutableStateOf(evento?.descricao?.takeIf { it != CalendarService.DESCRICAO_EVENTO_APP } ?: "")
     }
     var data by remember(item) { mutableStateOf(evento?.dataInicio ?: afazer?.data ?: LocalDate.now()) }
-    var hora by remember(item) {
-        mutableStateOf(if (evento != null && !evento.diaInteiro) horaDeMillis(evento.horaInicioMillis) else LocalTime.of(9, 0))
+    val horarioOriginal = remember(item) {
+        evento?.takeIf { !it.diaInteiro && it.horaFimMillis > it.horaInicioMillis }
+            ?.let { HorarioDoEvento.entre(dataHoraDeMillis(it.horaInicioMillis), dataHoraDeMillis(it.horaFimMillis)) }
     }
-    var horaFim by remember(item) {
-        mutableStateOf(
-            if (evento != null && !evento.diaInteiro && evento.horaFimMillis > evento.horaInicioMillis) {
-                horaDeMillis(evento.horaFimMillis)
-            } else {
-                hora.plusHours(1)
-            }
-        )
+    var horario by remember(item) {
+        val hora = if (evento != null && !evento.diaInteiro) horaDeMillis(evento.horaInicioMillis) else LocalTime.of(9, 0)
+        mutableStateOf(horarioOriginal ?: HorarioDoEvento(hora, hora.plusHours(1)))
     }
     var diaInteiro by remember(item) { mutableStateOf(evento?.diaInteiro ?: false) }
-    val horarioInalterado = evento != null && !evento.diaInteiro && !diaInteiro &&
-        evento.horaFimMillis > evento.horaInicioMillis &&
-        hora == horaDeMillis(evento.horaInicioMillis) && horaFim == horaDeMillis(evento.horaFimMillis)
+    val horarioInalterado = !diaInteiro && horario == horarioOriginal
     var confirmandoExclusao by remember(item) { mutableStateOf(false) }
     var escolhendoData by remember(item) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -286,12 +282,11 @@ internal fun FolhaEdicaoAgenda(
                     Spacer(modifier = Modifier.height(12.dp))
                     SeletorDataHora(
                         data = data,
-                        hora = hora,
-                        horaFim = horaFim,
+                        horario = horario,
                         diaInteiro = diaInteiro,
                         mostrarHorario = evento != null,
                         aoEscolherData = { escolhendoData = true },
-                        onHorario = { inicio, fim -> hora = inicio; horaFim = fim }
+                        onHorario = { horario = it }
                     )
 
                     Spacer(modifier = Modifier.height(20.dp))
@@ -304,12 +299,12 @@ internal fun FolhaEdicaoAgenda(
                                     if (evento.descricao == CalendarService.DESCRICAO_EVENTO_APP) CalendarService.DESCRICAO_EVENTO_APP else ""
                                 }
                             } else null
-                            onSalvar(titulo.trim(), descricaoFinal, data, hora, if (horarioInalterado) null else horaFim, diaInteiro)
+                            onSalvar(titulo.trim(), descricaoFinal, data, horario.inicio, if (horarioInalterado) null else horario.fimEm(data), diaInteiro)
                         },
                         modifier = Modifier.fillMaxWidth(),
                         cor = RoxoHero,
                         corConteudo = Color.White,
-                        enabled = titulo.isNotBlank() && !(evento != null && !diaInteiro && horaFim == hora && !horarioInalterado)
+                        enabled = titulo.isNotBlank() && !(evento != null && !diaInteiro && horario.duracaoMin == 0L && !horarioInalterado)
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
@@ -337,12 +332,14 @@ internal fun FolhaEdicaoAgenda(
     }
 }
 
-private fun horaDeMillis(millis: Long): LocalTime =
+private fun dataHoraDeMillis(millis: Long): LocalDateTime =
     Instant.ofEpochMilli(millis)
         .atZone(ZoneId.systemDefault())
-        .toLocalTime()
+        .toLocalDateTime()
         .withSecond(0)
         .withNano(0)
+
+private fun horaDeMillis(millis: Long): LocalTime = dataHoraDeMillis(millis).toLocalTime()
 
 /** "Dia inteiro" ou o intervalo de horário (HH:mm – HH:mm) de um evento do Google Agenda. */
 internal fun textoHorarioEvento(evento: EventoGoogleAgenda): String {

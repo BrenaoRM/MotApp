@@ -131,6 +131,7 @@ object CenariosDeConversa {
                 categoriaId = if (receita) ganhos.first().id else despesas.random(rnd).id, diaDoMes = rnd.nextInt(1, 29),
                 tipo = if (receita) TipoTransacao.RECEITA else TipoTransacao.DESPESA, cartaoId = cartao?.id,
                 formaPagamento = if (cartao == null) FormaPagamento.DEBITO else FormaPagamento.CARTAO_CREDITO,
+                dataCriacao = LocalDate.of(2020, 1, 1),
             )
         }.distinctBy { it.nome }
         var id = 0L

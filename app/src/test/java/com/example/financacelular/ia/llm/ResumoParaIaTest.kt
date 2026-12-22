@@ -43,6 +43,7 @@ class ResumoParaIaTest {
 
     private fun completos(): DadosDaConversa {
         val mercado = t(640, 11, dia = 12, nome = "Mercado")
+        val desde = LocalDate.of(2026, 1, 1)
         val transacoes = listOf(
             mercado, t(270, 11), t(320, 11, categoria = 2), t(3000, 11, categoria = 4, tipo = TipoTransacao.RECEITA),
             t(600, 8), t(700, 9), t(800, 10), t(300, 10, categoria = 2),
@@ -51,9 +52,9 @@ class ResumoParaIaTest {
         return DadosDaConversa(
             transacoes, categorias,
             recorrentes = listOf(
-                DespesaRecorrente(1, "Internet", 10_000, 2, 25, formaPagamento = FormaPagamento.DEBITO),
-                DespesaRecorrente(2, "Salário", 300_000, 4, 30, TipoTransacao.RECEITA),
-                DespesaRecorrente(3, "Academia", 9_000, 2, 15),
+                DespesaRecorrente(1, "Internet", 10_000, 2, 25, dataCriacao = desde, formaPagamento = FormaPagamento.DEBITO),
+                DespesaRecorrente(2, "Salário", 300_000, 4, 30, TipoTransacao.RECEITA, desde),
+                DespesaRecorrente(3, "Academia", 9_000, 2, 15, dataCriacao = desde),
             ),
             orcamentos = listOf(Orcamento(1, 2, "2026-11", 30_000), Orcamento(2, 1, "2026-11", 500_000)),
             recomendacoes = listOf(

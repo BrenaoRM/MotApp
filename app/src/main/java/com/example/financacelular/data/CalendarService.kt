@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
@@ -59,17 +60,6 @@ object CalendarService {
                 PackageManager.PERMISSION_GRANTED
 
     private data class InfoEvento(val recorrente: Boolean, val somenteLeitura: Boolean)
-
-    /**
-     * Fim do evento em millis. Se [horaFim] não for depois de [hora], o evento termina
-     * no dia seguinte (ex.: 22:00 até 01:00).
-     */
-    private fun fimEmMillis(data: LocalDate, hora: LocalTime, horaFim: LocalTime, zona: ZoneId): Long {
-        val inicio = data.atTime(hora)
-        var fim = data.atTime(horaFim)
-        if (!fim.isAfter(inicio)) fim = fim.plusDays(1)
-        return fim.atZone(zona).toInstant().toEpochMilli()
-    }
 
     /**
      * Lê os eventos do Google Agenda (apenas da conta [contaEmail]) que acontecem em um dia específico.
@@ -400,7 +390,9 @@ object CalendarService {
                 put(CalendarContract.Events.DTSTART, inicio)
                 put(
                     CalendarContract.Events.DTEND,
-                    if (horaFim != null) fimEmMillis(data, hora, horaFim, zona) else inicio + MILLIS_HORA
+                    // Se o fim não for depois do início, o evento termina no dia seguinte (ex.: 22:00 até 01:00)
+                    if (horaFim != null) HorarioDoEvento(hora, horaFim).fimEm(data).atZone(zona).toInstant().toEpochMilli()
+                    else inicio + MILLIS_HORA
                 )
                 put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
             }
@@ -420,7 +412,7 @@ object CalendarService {
 
     /**
      * Atualiza título, descrição, data e horário de um evento existente.
-     * Com [horaFim] o término é o informado; sem ele mantém a duração original
+     * Com [fim] o término é o informado; sem ele mantém a duração original
      * (ou 1 hora, se o evento era de dia inteiro e passou a ter horário).
      * É uma chamada bloqueante: execute fora da thread principal (Dispatchers.IO).
      */
@@ -432,7 +424,7 @@ object CalendarService {
         data: LocalDate,
         hora: LocalTime,
         diaInteiro: Boolean,
-        horaFim: LocalTime? = null
+        fim: LocalDateTime? = null
     ): ResultadoCalendario {
         if (!temPermissaoLeitura(context) || !temPermissaoEscrita(context)) {
             return ResultadoCalendario.SEM_PERMISSAO
@@ -458,7 +450,7 @@ object CalendarService {
                 put(CalendarContract.Events.DTSTART, inicio)
                 put(
                     CalendarContract.Events.DTEND,
-                    if (horaFim != null) fimEmMillis(data, hora, horaFim, zona) else inicio + duracao
+                    fim?.atZone(zona)?.toInstant()?.toEpochMilli() ?: (inicio + duracao)
                 )
                 put(CalendarContract.Events.ALL_DAY, 0)
                 put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)

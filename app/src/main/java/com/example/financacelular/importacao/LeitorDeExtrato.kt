@@ -78,6 +78,9 @@ object LeitorDeExtrato {
     /**
      * Divide em registros RFC 4180 (aspas, `""`, quebras dentro de aspas; LF ou CRLF). Cada registro guarda a
      * linha do arquivo em que começa; registros em branco são descartados.
+     *
+     * Aspa que abre o campo e não tem par é texto da própria linha: ou o arquivo acaba sem fechá-la, ou a próxima aspa
+     * está em outra linha e não encerra um campo. A leitura volta só até ela, então o custo segue linear.
      */
     private fun dividir(texto: String, delim: Char): List<Registro> {
         val registros = ArrayList<Registro>()
@@ -87,21 +90,40 @@ object LeitorDeExtrato {
         var linhaAtual = 1
         var inicio = 1
         var i = 0
+        var iAspa = 0
+        var linhaDaAspa = 1
+        fun lerAspaComoTexto() {
+            aspas = false
+            atual.setLength(0)
+            atual.append('"')
+            i = iAspa
+            linhaAtual = linhaDaAspa
+        }
+        fun terminaCampo(pos: Int) = pos >= texto.length || texto[pos] == delim || texto[pos] == '\n' || texto[pos] == '\r'
         fun fecharRegistro() {
             campos.add(atual.toString())
             atual.setLength(0)
             registros.add(Registro(inicio, campos))
             campos = ArrayList()
         }
-        while (i < texto.length) {
+        while (i < texto.length || aspas) {
+            if (i >= texto.length) {
+                lerAspaComoTexto()
+                i++
+                continue
+            }
             val ch = texto[i]
             when {
                 aspas && ch == '"' && i + 1 < texto.length && texto[i + 1] == '"' -> {
                     atual.append('"')
                     i++
                 }
-                aspas && ch == '"' -> aspas = false
-                !aspas && ch == '"' && atual.isEmpty() -> aspas = true
+                aspas && ch == '"' -> if (linhaAtual > linhaDaAspa && !terminaCampo(i + 1)) lerAspaComoTexto() else aspas = false
+                !aspas && ch == '"' && atual.isEmpty() -> {
+                    aspas = true
+                    iAspa = i
+                    linhaDaAspa = linhaAtual
+                }
                 aspas -> {
                     atual.append(ch)
                     if (ch == '\n' || (ch == '\r' && (i + 1 >= texto.length || texto[i + 1] != '\n'))) linhaAtual++

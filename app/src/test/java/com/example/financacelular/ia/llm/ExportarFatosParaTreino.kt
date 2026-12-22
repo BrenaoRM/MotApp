@@ -19,6 +19,7 @@ import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.random.Random
 
@@ -103,6 +104,7 @@ class ExportarFatosParaTreino {
                     DespesaRecorrente(
                         id = it + 1L, nome = assinaturasNomes.random(rnd), valorCentavos = rnd.nextLong(1_500, 15_000),
                         categoriaId = despesas.random(rnd).id, diaDoMes = rnd.nextInt(1, 29),
+                        dataCriacao = LocalDate.of(2020, 1, 1),
                     )
                 }
                 val atipicos = transacoes.filter { it.tipo == TipoTransacao.DESPESA }.shuffled(rnd).take(rnd.nextInt(0, 5)).map {

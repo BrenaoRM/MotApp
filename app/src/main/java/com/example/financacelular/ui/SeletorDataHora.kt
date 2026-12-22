@@ -45,11 +45,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.financacelular.data.HorarioDoEvento
 import com.example.financacelular.ui.theme.Coral
 import com.example.financacelular.ui.theme.RoxoHero
 import com.example.financacelular.ui.theme.Tamanho
 import com.example.financacelular.ui.theme.cores
-import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -59,18 +59,16 @@ private enum class DialogoSeletor { INICIO, FIM }
 
 /**
  * Cartão para escolher data e horário: uma linha com a data e dois blocos grandes (Início e Fim),
- * com atalhos de duração. Se o fim for antes do início, o evento termina no dia seguinte.
- * Ao mudar o início, o fim acompanha mantendo a mesma duração.
+ * com atalhos de duração. As contas do fim estão em [HorarioDoEvento].
  */
 @Composable
 internal fun SeletorDataHora(
     data: LocalDate,
-    hora: LocalTime,
-    horaFim: LocalTime,
+    horario: HorarioDoEvento,
     diaInteiro: Boolean,
     mostrarHorario: Boolean,
     aoEscolherData: () -> Unit,
-    onHorario: (inicio: LocalTime, fim: LocalTime) -> Unit,
+    onHorario: (HorarioDoEvento) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var dialogo by remember { mutableStateOf<DialogoSeletor?>(null) }
@@ -79,7 +77,7 @@ internal fun SeletorDataHora(
         data.format(DateTimeFormatter.ofPattern("EEE, dd 'de' MMM 'de' yyyy", LocalePtBr))
             .replaceFirstChar { it.uppercase() }
     }
-    val duracaoMin = ((Duration.between(hora, horaFim).toMinutes() % 1440) + 1440) % 1440
+    val duracaoMin = horario.duracaoMin
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -135,7 +133,7 @@ internal fun SeletorDataHora(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BlocoHorario(
                         rotulo = "Início",
-                        texto = hora.format(formatoHora),
+                        texto = horario.inicio.format(formatoHora),
                         modifier = Modifier.weight(1f)
                     ) { dialogo = DialogoSeletor.INICIO }
                     Icon(
@@ -148,7 +146,7 @@ internal fun SeletorDataHora(
                     )
                     BlocoHorario(
                         rotulo = "Fim",
-                        texto = horaFim.format(formatoHora),
+                        texto = horario.fim.format(formatoHora),
                         erro = duracaoMin == 0L,
                         modifier = Modifier.weight(1f)
                     ) { dialogo = DialogoSeletor.FIM }
@@ -158,11 +156,12 @@ internal fun SeletorDataHora(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(30L to "30 min", 60L to "1 h", 120L to "2 h").forEach { (minutos, rotulo) ->
                         ChipDuracao(rotulo, selecionado = duracaoMin == minutos) {
-                            onHorario(hora, hora.plusMinutes(minutos))
+                            onHorario(horario.comDuracao(minutos))
                         }
                     }
                 }
 
+                val textoFim = textoDoFimEmOutroDia(data, horario)
                 if (duracaoMin == 0L) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
@@ -170,10 +169,10 @@ internal fun SeletorDataHora(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.cores.textoGasto
                     )
-                } else if (horaFim.isBefore(hora)) {
+                } else if (textoFim != null) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        "Termina no dia seguinte.",
+                        textoFim,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -185,21 +184,28 @@ internal fun SeletorDataHora(
     when (dialogo) {
         DialogoSeletor.INICIO -> DialogoHora(
             titulo = "Horário de início",
-            inicial = hora,
-            onConfirmar = { nova ->
-                val duracao = if (duracaoMin == 0L) 60L else duracaoMin
-                onHorario(nova, nova.plusMinutes(duracao))
-                dialogo = null
-            },
+            inicial = horario.inicio,
+            onConfirmar = { onHorario(horario.comInicio(it)); dialogo = null },
             onDismiss = { dialogo = null }
         )
         DialogoSeletor.FIM -> DialogoHora(
             titulo = "Horário de término",
-            inicial = horaFim,
-            onConfirmar = { onHorario(hora, it); dialogo = null },
+            inicial = horario.fim,
+            onConfirmar = { onHorario(horario.comFim(it)); dialogo = null },
             onDismiss = { dialogo = null }
         )
         null -> Unit
+    }
+}
+
+/** Aviso de que o evento que começa em [data] termina em outro dia; null se termina no mesmo. */
+internal fun textoDoFimEmOutroDia(data: LocalDate, horario: HorarioDoEvento): String? {
+    val fim = horario.fimEm(data).toLocalDate()
+    return when (fim) {
+        data -> null
+        data.plusDays(1) -> "Termina no dia seguinte."
+        // O mês abreviado já vem com ponto ("dez.")
+        else -> "Termina em ${fim.format(DateTimeFormatter.ofPattern("d 'de' MMM", LocalePtBr)).removeSuffix(".")}."
     }
 }
 

@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.financacelular.data.CalendarService
+import com.example.financacelular.data.HorarioDoEvento
 import com.example.financacelular.data.ResultadoCalendario
 import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.ui.theme.AmareloAgenda
@@ -537,7 +538,7 @@ fun CalendarioScreen(
         FolhaEdicaoAgenda(
             item = item,
             onDismiss = { itemEmEdicao = null },
-            onSalvar = { titulo, descricao, data, hora, horaFim, diaInteiro ->
+            onSalvar = { titulo, descricao, data, hora, fim, diaInteiro ->
                 when (item) {
                     is ItemAgenda.Evento -> viewModel.atualizarEvento(
                         evento = item.evento,
@@ -545,7 +546,7 @@ fun CalendarioScreen(
                         descricao = descricao,
                         data = data,
                         hora = hora,
-                        horaFim = horaFim,
+                        fim = fim,
                         diaInteiro = diaInteiro
                     ) { resultado ->
                         val (texto, erro) = mensagemEdicao(resultado, "Evento atualizado")
@@ -655,12 +656,11 @@ fun CalendarioScreen(
             Spacer(modifier = Modifier.height(8.dp))
             SeletorDataHora(
                 data = dataNovo,
-                hora = horaNovo,
-                horaFim = horaFimNovo,
+                horario = HorarioDoEvento(horaNovo, horaFimNovo),
                 diaInteiro = diaInteiroNovo,
                 mostrarHorario = sincronizarGoogle,
                 aoEscolherData = { escolhendoDataNovo = true },
-                onHorario = { inicio, fim -> horaNovo = inicio; horaFimNovo = fim }
+                onHorario = { horaNovo = it.inicio; horaFimNovo = it.fim }
             )
 
             Spacer(modifier = Modifier.height(24.dp))

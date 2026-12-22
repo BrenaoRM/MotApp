@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -262,13 +263,13 @@ class CalendarioViewModel(application: Application) : AndroidViewModel(applicati
         descricao: String?,
         data: LocalDate,
         hora: LocalTime,
-        horaFim: LocalTime?,
+        fim: LocalDateTime?,
         diaInteiro: Boolean,
         aoConcluir: (ResultadoCalendario) -> Unit = {}
     ) {
         viewModelScope.launch {
             val resultado = withContext(Dispatchers.IO) {
-                CalendarService.atualizarEvento(getApplication(), evento, titulo, descricao, data, hora, diaInteiro, horaFim)
+                CalendarService.atualizarEvento(getApplication(), evento, titulo, descricao, data, hora, diaInteiro, fim)
             }
             if (resultado == ResultadoCalendario.SUCESSO) recarregarEventos()
             aoConcluir(resultado)

@@ -22,11 +22,15 @@ object Analises {
         fun rotulo(m: YearMonth) = resolverPeriodo(m.toString(), mes, dados.hoje)!!.rotulo
         private fun soma(l: List<Transacao>) = l.sumOf { it.valorCentavos }
 
-        /** Recorrentes do [tipo] ainda sem nenhum lançamento no mês. */
+        /**
+         * Recorrentes do [tipo] que já começaram e ainda não têm cobrança com data no mês, como no Extrato: no cartão,
+         * o `anoMes` é o da fatura, que pode ser a do mês seguinte.
+         */
         fun faltam(tipo: TipoTransacao): Long {
-            val lancadas = base.previstas(tipo, mes).mapNotNull { it.recorrenteId }.toSet()
-            return dados.recorrentes.filter { it.tipo == tipo && it.id !in lancadas && it.categoriaId != base.faturaId }
-                .sumOf { it.valorCentavos }
+            val lancadas = dados.transacoes.filter { YearMonth.from(it.data) == mes }.mapNotNull { it.recorrenteId }.toSet()
+            return dados.recorrentes.filter {
+                it.tipo == tipo && it.id !in lancadas && it.categoriaId != base.faturaId && YearMonth.from(it.dataCriacao) <= mes
+            }.sumOf { it.valorCentavos }
         }
 
         /** Realizado + pendente do mês + recorrentes que faltam. */

@@ -121,6 +121,58 @@ class LeitorDeExtratoTest {
         assertEquals("Monitor 27\" LG", r.linhas[0].descricao)
     }
 
+    private fun nubank(vararg linhas: String) =
+        LeitorDeExtrato.ler(("Data,Valor,Identificador,Descrição\n" + linhas.joinToString("") { "$it\n" }).toByteArray())
+
+    @Test fun aspaSemParNaoEngoleAsLinhasSeguintes() {
+        val r = nubank("06/11/2026,-4.00,a,\"Loja sem par", "07/11/2026,-5.00,b,Padaria", "08/11/2026,-6.00,c,Mercado")
+        assertEquals(listOf("\"Loja sem par", "Padaria", "Mercado"), r.linhas.map { it.descricao })
+        assertEquals(listOf(-400L, -500L, -600L), r.linhas.map { it.valorCentavos })
+        assertEquals(listOf(2, 3, 4), r.linhas.map { it.numero })
+        assertTrue(r.linhasInvalidas.isEmpty())
+    }
+
+    @Test fun aspaSemParNaUltimaLinha() =
+        assertEquals(listOf("Padaria", "\"Loja"), nubank("06/11/2026,-4.00,a,Padaria", "07/11/2026,-5.00,b,\"Loja").linhas.map { it.descricao })
+
+    /** Com duas, a segunda parece fechar a primeira; com três, sobra uma aberta no fim. */
+    @Test fun variasAspasSemPar() {
+        for (n in 2..5) {
+            val r = nubank(*Array(n * 2) { i -> "06/11/2026,-4.00,id$i,${if (i % 2 == 0) "\"" else ""}Loja $i" })
+            assertEquals(List(n * 2) { i -> (if (i % 2 == 0) "\"" else "") + "Loja $i" }, r.linhas.map { it.descricao })
+            assertEquals(List(n * 2) { it + 2 }, r.linhas.map { it.numero })
+        }
+    }
+
+    @Test fun aspaSemParAntesDeCampoComAspasCertas() {
+        val r = nubank(
+            "06/11/2026,-4.00,a,\"Loja", "07/11/2026,-5.00,b,\"Bar, filial \"\"1\"\"\"",
+            "08/11/2026,-6.00,c,Monitor 27\" LG", "09/11/2026,-7.00,d,\"duas\nlinhas\"", "10/11/2026,-8.00,e,Fim",
+        )
+        assertEquals(listOf("\"Loja", "Bar, filial \"1\"", "Monitor 27\" LG", "duas\nlinhas", "Fim"), r.linhas.map { it.descricao })
+        assertEquals(listOf(2, 3, 4, 5, 7), r.linhas.map { it.numero })
+    }
+
+    @Test fun avisoDeLinhaInvalidaDepoisDaAspaSemParTemONumeroCerto() {
+        val r = nubank("06/11/2026,-4.00,a,\"Loja", "32/13/2026,-5.00,b,Ruim", "08/11/2026,-6.00,c,Fim")
+        assertEquals(listOf(3), r.linhasInvalidas)
+        assertEquals(listOf(2, 4), r.linhas.map { it.numero })
+    }
+
+    @Test fun quebraDeLinhaDentroDeAspasContinuaNoCampo() {
+        val r = nubank("06/11/2026,-4.00,a,\"Loja\r\ncentro, 2\"", "07/11/2026,-5.00,b,Fim")
+        assertEquals(listOf("Loja\r\ncentro, 2", "Fim"), r.linhas.map { it.descricao })
+        assertEquals(listOf(2, 4), r.linhas.map { it.numero })
+    }
+
+    /** Uma aspa sem par por linha, cerca de 5 MB: reler tudo a cada aspa levaria horas. */
+    @Test(timeout = 60_000) fun arquivoGrandeComAspaSemParEmTodaLinha() {
+        val n = 150_000
+        val r = nubank(*Array(n) { "06/11/2026,-4.00,id$it,\"Loja" })
+        assertEquals(n, r.linhas.size)
+        assertEquals(n + 1, r.linhas.last().numero)
+    }
+
     @Test fun interComPreambulo() {
         val r = LeitorDeExtrato.ler(bytes("extrato_inter.csv"))
         assertEquals("Inter", r.banco)

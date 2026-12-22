@@ -74,11 +74,44 @@ class AnalisesTest {
     }
 
     @Test fun recorrenteJaLancadaNaoContaDuasVezes() {
-        val r = listOf(DespesaRecorrente(id = 7, nome = "Net", valorCentavos = 30_000, categoriaId = 5, diaDoMes = 1))
+        val r = listOf(DespesaRecorrente(id = 7, nome = "Net", valorCentavos = 30_000, categoriaId = 5, diaDoMes = 1, dataCriacao = LocalDate.of(2026, 1, 1)))
         val lancada = Analises.possoGastar(10_000, null, dados(listOf(renda(1000), g(300, recorrente = 7)), recorrentes = r))
         assertTrue(lancada.reais().toString(), "600" in lancada.reais())
         val faltando = Analises.possoGastar(10_000, null, dados(listOf(renda(1000)), recorrentes = r))
         assertTrue(faltando.reais().toString(), "600" in faltando.reais())
+    }
+
+    /** Salário fixo cadastrado hoje para começar em fevereiro não é renda deste mês. */
+    @Test fun recorrenteQueSoComecaDepoisNaoEntraNaPrevisao() {
+        val salario = DespesaRecorrente(
+            id = 8, nome = "Salário", valorCentavos = 500_000, categoriaId = 9, diaDoMes = 5, tipo = TipoTransacao.RECEITA,
+            dataCriacao = LocalDate.of(2027, 2, 5),
+        )
+        val f = Analises.possoGastar(10_000, null, dados(listOf(renda(1000)), recorrentes = listOf(salario)))
+        assertEquals(listOf("100", "900", "1.000"), f.reais())
+        verifica(f)
+        // Criada no próprio mês, mesmo depois de hoje, continua valendo
+        val desteMes = salario.copy(dataCriacao = LocalDate.of(2026, 11, 30))
+        assertEquals(
+            listOf("100", "5.900", "6.000"),
+            Analises.possoGastar(10_000, null, dados(listOf(renda(1000)), recorrentes = listOf(desteMes))).reais(),
+        )
+    }
+
+    /** Fecha 15, criada em 20/11: a cobrança de novembro já existe, na fatura de dezembro. */
+    @Test fun assinaturaCriadaDepoisDoFechamentoNaoContaDeNovo() {
+        val assinatura = DespesaRecorrente(
+            id = 7, nome = "Streaming", valorCentavos = 30_000, categoriaId = 4, diaDoMes = 20, cartaoId = 1,
+            dataCriacao = LocalDate.of(2026, 11, 20),
+        )
+        val cobranca = g(300, 4, dia = 20, recorrente = 7)
+            .copy(formaPagamento = FormaPagamento.CARTAO_CREDITO, cartaoId = 1, anoMes = "2026-12")
+        val f = Analises.projecaoDoMes(dados(listOf(g(140), cobranca), recorrentes = listOf(assinatura)))
+        // 140 gastos + 10 no ritmo dos 2 dias que faltam
+        assertEquals(listOf("150", "140", "10"), f.reais())
+        verifica(f)
+        // Sem cobrança com data no mês, ela segue como o que falta
+        assertEquals("450", Analises.projecaoDoMes(dados(listOf(g(140)), recorrentes = listOf(assinatura))).reais().first())
     }
 
     @Test fun projecaoCedoNoMes() {
