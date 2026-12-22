@@ -10,8 +10,12 @@ import org.junit.Test
 
 /** Os cenários inventados que alimentam o gerador de conversas (ia/llm/gerar_conversas.py). */
 class CenariosDeConversaTest {
-    private val contrato = ContratoCinco(GoldenIa.asset("llm/contrato5.json").readText(Charsets.UTF_8))
-    private val cenarios = (0 until 70).map { CenariosDeConversa.gerar(it, contrato) }
+    /** Gerados uma vez para a classe toda: o JUnit cria uma instância por teste. Os testes só leem. */
+    private companion object {
+        val contrato = ContratoCinco(GoldenIa.asset("llm/contrato5.json").readText(Charsets.UTF_8))
+        val cenarios by lazy { (0 until 70).map { CenariosDeConversa.gerar(it, contrato) } }
+        val pessoas by lazy { (0 until 140).map { it to CenariosDeConversa.pessoa(it) } }
+    }
 
     @Test fun oMesmoNumeroDaOMesmoCenario() =
         assertEquals(CenariosDeConversa.gerar(3, contrato).toString(), CenariosDeConversa.gerar(3, contrato).toString())
@@ -59,8 +63,6 @@ class CenariosDeConversaTest {
         assertEquals(contrato.nomesDasFuncoes().toSet(), funcoes.toSet())
         assertTrue(cenarios.map { it.getJSONArray("chamadas").length() }.average() >= 40)
     }
-
-    private val pessoas = (0 until 140).map { it to CenariosDeConversa.pessoa(it) }
 
     /** Gasto sobre ganho nos meses fechados. */
     private fun razoes(perfil: String) = pessoas.filter { CenariosDeConversa.PERFIS[it.first % CenariosDeConversa.PERFIS.size] == perfil }
