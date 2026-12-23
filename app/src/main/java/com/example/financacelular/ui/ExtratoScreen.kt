@@ -124,9 +124,10 @@ fun ExtratoScreen(
         val fim = periodo.fim
 
         val dataReal = t.data
-        val dataFatura = if (t.formaPagamento == FormaPagamento.CARTAO_CREDITO && t.anoMes != null) {
+        val anoMes = t.anoMes
+        val dataFatura = if (t.formaPagamento == FormaPagamento.CARTAO_CREDITO && anoMes != null) {
             try {
-                val partes = t.anoMes.split("-")
+                val partes = anoMes.split("-")
                 LocalDate.of(partes[0].toInt(), partes[1].toInt(), 1)
             } catch (_: Exception) {
                 dataReal

@@ -1,3 +1,3 @@
 app/src/test/resources/ia/llm/* -text
 app/src/test/resources/ia/llm/catalogo/* -text
-app/src/test/resources/ia/extrato/*.csv -text
+dominio/src/test/resources/ia/extrato/*.csv -text

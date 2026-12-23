@@ -15,6 +15,7 @@ import com.example.financacelular.dominio.deteccao.TransacaoDetectada
 import com.example.financacelular.dominio.deteccao.valorParaCampo
 import com.example.financacelular.dominio.formato.reaisEmCentavos
 import com.example.financacelular.dominio.importacao.chaveDoEstabelecimento
+import com.example.financacelular.dominio.importacao.escolherSugestao
 import com.example.financacelular.dominio.modelo.Categoria
 import com.example.financacelular.dominio.modelo.FormaPagamento
 import com.example.financacelular.dominio.modelo.TipoTransacao
@@ -22,7 +23,6 @@ import com.example.financacelular.dominio.modelo.Transacao
 import com.example.financacelular.dominio.regras.mesDaFaturaDaCompra
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,13 +36,6 @@ import java.util.Locale
 /** Espera depois da última letra digitada antes de pedir a sugestão. */
 private const val ATRASO_SUGESTAO_MS = 400L
 private const val MINIMO_DE_LETRAS = 3
-
-/**
- * Categoria a pré-selecionar: a escolha da pessoa nunca muda; depois a memória exata do estabelecimento;
- * por último a sugestão pela descrição, e só se a categoria sugerida ainda existe em [categorias].
- */
-fun escolherSugestao(memoria: Categoria?, ia: Long?, categorias: List<Categoria>, jaEscolhida: Categoria?): Categoria? =
-    jaEscolhida ?: memoria ?: ia?.let { sugerida -> categorias.firstOrNull { it.id == sugerida } }
 
 class NovaTransacaoViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: FinancaRepository

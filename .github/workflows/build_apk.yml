@@ -35,14 +35,14 @@ jobs:
 
       # Testes e lint barram a release. Não compilam código nativo; o NDK, se o AGP pedir, o próprio Gradle baixa.
       - name: Testes unitários e lint
-        run: ./gradlew testDebugUnitTest lintDebug --build-cache -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+        run: ./gradlew :dominio:test testDebugUnitTest :dominio:lint lintDebug --continue --build-cache -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
 
       - name: Guardar relatórios da falha
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: relatorios
-          path: app/build/reports
+          path: "**/build/reports"
 
   apk:
     if: github.event_name == 'push'

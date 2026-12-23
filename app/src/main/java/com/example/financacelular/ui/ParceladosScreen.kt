@@ -57,6 +57,7 @@ import com.example.financacelular.design.tema.Verde
 import com.example.financacelular.design.tema.cores
 import com.example.financacelular.dominio.formato.FORMATO_DATA
 import com.example.financacelular.dominio.formato.LocalePtBr
+import com.example.financacelular.dominio.regras.CompraParceladaAgrupada
 import java.text.NumberFormat
 
 @Composable

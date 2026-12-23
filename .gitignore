@@ -9,7 +9,7 @@ app/release/
 .kotlin/
 .superpowers/
 .DS_Store
-/build
+build/
 /captures
 .externalNativeBuild
 .cxx

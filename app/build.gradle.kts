@@ -43,9 +43,9 @@ fun resolverVersionCode(versionName: String): Int {
 
 android {
     namespace = "com.example.financacelular"
-    compileSdk = 37
+    compileSdk = libs.versions.compileSdk.get().toInt()
     // NDK e CMake do llama.cpp (MotorLlm); o CI instala as mesmas versões
-    ndkVersion = "27.1.12297006"
+    ndkVersion = libs.versions.ndk.get()
 
     // --- CONFIGURAÇÃO DA ASSINATURA OFICIAL ---
     signingConfigs {
@@ -63,8 +63,8 @@ android {
 
     defaultConfig {
         applicationId = "com.example.financacelular"
-        minSdk = 26
-        targetSdk = 36
+        minSdk = libs.versions.minSdk.get().toInt()
+        targetSdk = libs.versions.targetSdk.get().toInt()
         versionName = resolverVersionName()
         versionCode = resolverVersionCode(versionName!!)
 
@@ -86,7 +86,7 @@ android {
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
+            version = libs.versions.cmake.get()
         }
     }
 
@@ -145,27 +145,29 @@ ksp {
 }
 
 dependencies {
+    implementation(project(":dominio"))
+
     // Google Sign-In e Play Services
-    implementation("com.google.android.gms:play-services-auth:21.5.0")
+    implementation(libs.play.services.auth)
 
     // Google API Client para acesso ao Drive AppData
-    implementation("com.google.apis:google-api-services-drive:v3-rev20220815-2.0.0") {
+    implementation(libs.google.api.services.drive) {
         exclude(group = "org.apache.httpcomponents")
     }
-    implementation("com.google.api-client:google-api-client-android:2.2.0") {
+    implementation(libs.google.api.client.android) {
         exclude(group = "org.apache.httpcomponents")
     }
 
     // Credential Manager do Android (para Google Sign-In moderno)
-    implementation("androidx.credentials:credentials:1.3.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
-    implementation("androidx.room:room-runtime:2.8.5")
-    implementation("androidx.room:room-ktx:2.8.5")
-    ksp("androidx.room:room-compiler:2.8.5")
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
@@ -173,23 +175,24 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation("androidx.work:work-runtime-ktx:2.9.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
-    implementation("androidx.navigation:navigation-compose:2.9.8")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.biometric:biometric:1.1.0")
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.compose.material.icons)
+    implementation(libs.androidx.biometric)
 
+    testImplementation(testFixtures(project(":dominio")))
     testImplementation(libs.junit)
     // Nos testes JVM o org.json do android.jar é só um stub
-    testImplementation("org.json:json:20250517")
-    testImplementation("org.robolectric:robolectric:4.16")
-    testImplementation("androidx.test:core:1.6.1")
+    testImplementation(libs.org.json)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.junit)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.espresso.core)
-    testImplementation("androidx.room:room-testing:2.8.5")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

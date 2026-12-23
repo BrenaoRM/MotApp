@@ -12,6 +12,7 @@ import com.example.financacelular.data.AppDatabase
 import com.example.financacelular.data.ClassificadorDoApp
 import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.data.sugerirPelaDescricao
+import com.example.financacelular.dominio.importacao.escolherSugestao
 import com.example.financacelular.dominio.modelo.AlertaDispensado
 import com.example.financacelular.dominio.modelo.CartaoEntity
 import com.example.financacelular.dominio.modelo.Categoria

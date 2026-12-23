@@ -86,12 +86,12 @@ import com.example.financacelular.design.tema.Tamanho
 import com.example.financacelular.design.tema.Verde
 import com.example.financacelular.design.tema.cores
 import com.example.financacelular.dominio.deteccao.TransacaoDetectada
+import com.example.financacelular.dominio.deteccao.cartaoDoBanco
 import com.example.financacelular.dominio.modelo.Categoria
 import com.example.financacelular.dominio.modelo.FormaPagamento
 import com.example.financacelular.dominio.modelo.TipoTransacao
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.Normalizer
 
 private const val CATEGORIAS_NA_GRADE = 7
 private const val ETAPA_VALOR = 0
@@ -791,19 +791,6 @@ private fun TextoDeErro(texto: String) {
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     )
 }
-
-/** Id do cartão cujo nome bate com o do banco que avisou ("Inter Black" ↔ "Inter"), sem ligar para maiúsculas e acentos. */
-internal fun cartaoDoBanco(cartoes: List<Pair<Long, String>>, nomeBanco: String): Long? {
-    val banco = semAcentoMinusculo(nomeBanco.trim())
-    if (banco.isEmpty()) return null
-    return cartoes.firstOrNull { (_, nome) ->
-        val cartao = semAcentoMinusculo(nome.trim())
-        cartao.isNotEmpty() && (cartao.contains(banco) || banco.contains(cartao))
-    }?.first
-}
-
-private fun semAcentoMinusculo(texto: String): String =
-    Normalizer.normalize(texto, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
 
 /** "1234,56" (formato do campo) -> "1.234,56". */
 private fun formatarValorDoPopup(valor: String): String {

@@ -81,6 +81,7 @@ import com.example.financacelular.design.tema.Tamanho
 import com.example.financacelular.design.tema.cores
 import com.example.financacelular.design.tema.dimens
 import com.example.financacelular.dominio.formato.LocalePtBr
+import com.example.financacelular.dominio.formato.rotuloDaData
 import com.example.financacelular.dominio.modelo.Categoria
 import com.example.financacelular.dominio.modelo.TipoTransacao
 import com.example.financacelular.dominio.modelo.Transacao
@@ -411,12 +412,6 @@ private fun AvisoDeConsulta(texto: String) {
         Box(Modifier.size(8.dp).background(RoxoHero, CircleShape))
         Text(texto, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-internal fun rotuloDaData(data: LocalDate, hoje: LocalDate): String = when {
-    data == hoje -> "hoje"
-    data == hoje.minusDays(1) -> "ontem"
-    else -> "%02d/%02d".format(data.dayOfMonth, data.monthValue) + if (data.year == hoje.year) "" else "/${data.year}"
 }
 
 /** Gasto anotado pelo chat: nada é gravado antes de "Registrar" (ou de salvar na folha). */

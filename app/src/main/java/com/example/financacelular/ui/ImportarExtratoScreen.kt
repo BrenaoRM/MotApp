@@ -322,9 +322,10 @@ private fun LinhaDeRevisao(
                     }
                 }
             }
-            if (s.aviso != null) {
+            val aviso = s.aviso
+            if (aviso != null) {
                 Text(
-                    textoDoAviso(s.aviso),
+                    textoDoAviso(aviso),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)
