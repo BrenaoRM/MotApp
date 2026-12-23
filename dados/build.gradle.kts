@@ -42,6 +42,12 @@ dependencies {
     api(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+    // Autorização da conta Google para o backup no Drive. Sem a parte de tela que ela traz (fragment e loader):
+    // o :app declara a mesma biblioteca inteira
+    implementation(libs.play.services.auth) {
+        exclude(group = "androidx.fragment")
+        exclude(group = "androidx.loader")
+    }
 
     testImplementation(testFixtures(project(":dominio")))
     testImplementation(libs.junit)

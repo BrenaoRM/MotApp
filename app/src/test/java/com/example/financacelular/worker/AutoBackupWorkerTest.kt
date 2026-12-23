@@ -28,6 +28,16 @@ import org.robolectric.Shadows.shadowOf
 import java.util.UUID
 import java.util.concurrent.Executors
 
+internal fun workerDeBackup(context: Context): AutoBackupWorker {
+    val executor = Executors.newSingleThreadExecutor()
+    val parametros = WorkerParameters(
+        UUID.randomUUID(), Data.EMPTY, emptyList(), WorkerParameters.RuntimeExtras(), 0, 0, executor,
+        WorkManagerTaskExecutor(executor), WorkerFactory.getDefaultWorkerFactory(),
+        ProgressUpdater { _, _, _ -> error("sem progresso") }, ForegroundUpdater { _, _, _ -> error("sem primeiro plano") }
+    )
+    return AutoBackupWorker(context, parametros)
+}
+
 /** Sem rede: com o banco danificado o worker para antes de pedir autorização ao Google. */
 @RunWith(AndroidJUnit4::class)
 class AutoBackupWorkerTest : TesteComBancoDoApp() {
@@ -48,13 +58,7 @@ class AutoBackupWorkerTest : TesteComBancoDoApp() {
     }
 
     private fun rodar(): ListenableWorker.Result = runBlocking {
-        val executor = Executors.newSingleThreadExecutor()
-        val parametros = WorkerParameters(
-            UUID.randomUUID(), Data.EMPTY, emptyList(), WorkerParameters.RuntimeExtras(), 0, 0, executor,
-            WorkManagerTaskExecutor(executor), WorkerFactory.getDefaultWorkerFactory(),
-            ProgressUpdater { _, _, _ -> error("sem progresso") }, ForegroundUpdater { _, _, _ -> error("sem primeiro plano") }
-        )
-        withTimeout(30_000) { AutoBackupWorker(app, parametros).doWork() }
+        withTimeout(30_000) { workerDeBackup(app).doWork() }
     }
 
     @Test

@@ -9,9 +9,8 @@ import com.example.financacelular.dominio.regras.FaturaAVencer
 import com.example.financacelular.dominio.regras.dataDoPagamentoDeFatura
 import com.example.financacelular.dominio.regras.descricaoPagamentoFatura
 import com.example.financacelular.dominio.regras.faturasProximasDoVencimento
-import com.example.financacelular.ui.CartaoViewModel
-import com.example.financacelular.ui.DashboardViewModel
-import com.example.financacelular.ui.MesGlobal
+import com.example.financacelular.telas.cartao.CartaoViewModel
+import com.example.financacelular.telas.inicio.DashboardViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
@@ -38,15 +37,15 @@ class FaturasTest : TesteComBancoDoApp() {
     @Test
     fun pagarAFaturaDuasVezesGravaUmPagamentoSoECancelarDesfaz() = runBlocking {
         val d = gravarDadosComuns()
-        MesGlobal.definir(OUTUBRO)
-        val inicio = tela(DashboardViewModel::class.java)
-        val telaDoCartao = tela(CartaoViewModel::class.java)
+        mes.definir(OUTUBRO)
+        val inicio = tela(DashboardViewModel::class.java, DashboardViewModel.Fabrica)
+        val telaDoCartao = tela(CartaoViewModel::class.java, CartaoViewModel.Fabrica)
         manterColetando(inicio.totalDespesas)
         manterColetando(inicio.resumoDoMes)
-        manterColetando(telaDoCartao.transacoesFatura)
+        manterColetando(telaDoCartao.fatura)
         inicio.totalDespesas.esperarPor(170.0)
         telaDoCartao.selecionarCartao(2)
-        telaDoCartao.transacoesFatura.esperarPor(listOf(d.t4CartaoFaturaAberta))
+        telaDoCartao.fatura.map { it?.lancamentos }.esperarPor(listOf(d.t4CartaoFaturaAberta))
         telaDoCartao.faturaPaga.esperarPor(false)
 
         concluir { telaDoCartao.pagarFatura(it) }
@@ -78,12 +77,12 @@ class FaturasTest : TesteComBancoDoApp() {
     @Test
     fun excluirOCartaoApagaAsComprasDeleEMantemOPagamentoDaFatura() = runBlocking {
         val d = gravarDadosComuns()
-        MesGlobal.definir(OUTUBRO)
-        val inicio = tela(DashboardViewModel::class.java)
+        mes.definir(OUTUBRO)
+        val inicio = tela(DashboardViewModel::class.java, DashboardViewModel.Fabrica)
         manterColetando(inicio.totalDespesas)
         inicio.totalDespesas.esperarPor(170.0)
 
-        concluir { tela(CartaoViewModel::class.java).excluirCartao(d.cartao1, it) }
+        concluir { tela(CartaoViewModel::class.java, CartaoViewModel.Fabrica).excluirCartao(d.cartao1, it) }
 
         assertEquals(d.transacoes - d.t3CartaoFaturaPaga, transacoesGravadas())
         assertEquals(listOf(d.cartao2), repo.cartoes.listarTodosCartoesSync())

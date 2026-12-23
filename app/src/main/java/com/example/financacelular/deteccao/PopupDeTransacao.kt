@@ -35,7 +35,6 @@ import com.example.financacelular.dominio.deteccao.TransacaoDetectada
 import com.example.financacelular.dominio.modelo.FormaPagamento
 import com.example.financacelular.dominio.modelo.TemaPreferencia
 import com.example.financacelular.dominio.modelo.TipoTransacao
-import com.example.financacelular.ui.PopupDeTransacaoConteudo
 
 /**
  * Popup que desce do topo sobre qualquer app quando uma transação é detectada (janela flutuante do Android).

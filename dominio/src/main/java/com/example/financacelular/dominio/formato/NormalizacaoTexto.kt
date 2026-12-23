@@ -7,3 +7,7 @@ object NormalizacaoTexto {
     fun semAcento(s: String): String =
         Normalizer.normalize(s, Normalizer.Form.NFKD).filter { it.code < 128 }
 }
+
+/** Para comparar nomes sem ligar para maiúsculas e acentos ("Saúde" = "saude"). */
+fun semAcentoMinusculo(texto: String): String =
+    Normalizer.normalize(texto, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()

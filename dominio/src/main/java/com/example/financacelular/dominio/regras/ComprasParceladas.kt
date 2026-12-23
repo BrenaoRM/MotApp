@@ -27,6 +27,18 @@ data class CompraParceladaAgrupada(
     val encerrada: Boolean get() = transacoesPendentes.isEmpty() && !quitada
 }
 
+data class ResumoDasParceladas(val valorRestante: Double, val parcelasPagas: Int, val totalParcelas: Int) {
+    /** Parte das parcelas já paga, de 0 a 1. */
+    val progresso: Float get() = if (totalParcelas > 0) parcelasPagas.toFloat() / totalParcelas else 0f
+}
+
+/** Soma de todas as compras; as parcelas canceladas continuam contando no total. */
+fun resumoDasParceladas(compras: List<CompraParceladaAgrupada>) = ResumoDasParceladas(
+    valorRestante = compras.sumOf { it.valorRestante },
+    parcelasPagas = compras.sumOf { it.parcelasPagas },
+    totalParcelas = compras.sumOf { it.totalParcelas }
+)
+
 private val REGEX_SUFIXO_PARCELA = Regex(" \\(\\d+/\\d+\\)$")
 
 /** Nome da compra sem o " (3/10)" do final. */

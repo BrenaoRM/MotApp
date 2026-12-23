@@ -21,4 +21,12 @@ class BancosMonitoradosTest {
     fun porPacote_desconhecido_devolve_null() {
         assertNull(BancosMonitorados.porPacote("com.exemplo.jogo"))
     }
+
+    @Test
+    fun nomes_seguem_a_ordem_da_lista_e_ignoram_desconhecidos() {
+        assertEquals(
+            listOf("Inter", "Itaú"),
+            BancosMonitorados.nomes(setOf("com.itau", "com.exemplo.jogo", "br.com.intermedium"))
+        )
+    }
 }

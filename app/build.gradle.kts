@@ -43,6 +43,8 @@ fun resolverVersionCode(versionName: String): Int {
 android {
     namespace = "com.example.financacelular"
     compileSdk = libs.versions.compileSdk.get().toInt()
+    // O :app tira os símbolos de depuração do .so do :ia: sem o mesmo NDK, o APK cresce uns 12 MB sem avisar
+    ndkVersion = libs.versions.ndk.get()
 
     // --- CONFIGURAÇÃO DA ASSINATURA OFICIAL ---
     signingConfigs {

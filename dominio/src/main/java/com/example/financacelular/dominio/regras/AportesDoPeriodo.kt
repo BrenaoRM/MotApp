@@ -51,7 +51,7 @@ fun granularidadeDe(periodo: Periodo): GranularidadeAportes = when {
 private fun LocalDate.mesCurto() = MesesCurtos[monthValue - 1]
 
 /** Até 4 tipos, do maior para o menor; havendo mais, os menores se juntam em "Outros". */
-private fun montarTipos(totais: List<Pair<String, Double>>): List<TipoDeAporte> {
+fun montarTipos(totais: List<Pair<String, Double>>): List<TipoDeAporte> {
     val comValor = totais.filter { it.second > 0.0 }.sortedByDescending { it.second }
     if (comValor.size <= MAXIMO_DE_TIPOS) {
         return comValor.map { (nome, total) -> TipoDeAporte(nome, listOf(nome), total, false) }

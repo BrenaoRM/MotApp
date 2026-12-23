@@ -199,12 +199,18 @@ class ConversaDoAssistente(
         },
     )
 
-    /** Marca o cartão da mensagem [indice] como gravado; false = não há gasto ali ou ele já foi gravado. */
-    fun marcarRegistrado(indice: Int, gravado: GastoPedido): Boolean {
+    /** Marca o cartão da mensagem [indice] como gravado e devolve o gasto que estava nele; null = não há gasto ali ou ele já foi gravado. */
+    fun marcarRegistrado(indice: Int, gravado: GastoPedido): GastoPedido? {
         val m = _conversa.value.getOrNull(indice)
-        if (m?.gasto == null || m.registrado) return false
+        if (m?.gasto == null || m.registrado) return null
         _conversa.value = _conversa.value.toMutableList().also { it[indice] = m.copy(gasto = gravado, registrado = true) }
-        return true
+        return m.gasto
+    }
+
+    /** A gravação falhou: o gasto [original] (com a data e a categoria pedidas) volta a poder ser registrado. */
+    fun desmarcarRegistrado(indice: Int, original: GastoPedido) {
+        val m = _conversa.value.getOrNull(indice)?.takeIf { it.registrado } ?: return
+        _conversa.value = _conversa.value.toMutableList().also { it[indice] = m.copy(gasto = original, registrado = false) }
     }
 
     /** [planoJson] nulo = a resposta veio de outro caminho ou o modelo parou no meio. */

@@ -328,7 +328,7 @@ object CenariosDeConversa {
     }
 }
 
-/** Só roda com `-Dexportar.cenarios=<saida.jsonl>` (caminho relativo a `app/`); `-Dexportar.quantos=N` (padrão 1500). */
+/** Só roda com `-Dexportar.cenarios=<saida.jsonl>` (caminho relativo a `ia/`); `-Dexportar.quantos=N` (padrão 1500). */
 class ExportarCenariosDeConversa {
     @Test fun exportar() {
         val saida = System.getProperty("exportar.cenarios").orEmpty()

@@ -3,8 +3,11 @@ package com.example.financacelular.caracterizacao
 import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.test.core.app.ApplicationProvider
+import com.example.financacelular.conteiner.Conteiner
 import com.example.financacelular.data.AppDatabase
 import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.modelo.CartaoEntity
@@ -13,7 +16,6 @@ import com.example.financacelular.dominio.modelo.FormaPagamento
 import com.example.financacelular.dominio.modelo.TipoTransacao
 import com.example.financacelular.dominio.modelo.Transacao
 import com.example.financacelular.dominio.regras.descricaoPagamentoFatura
-import com.example.financacelular.ui.MesGlobal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -106,7 +108,7 @@ internal suspend fun <T> Flow<T>.esperarPor(esperado: T) {
 abstract class TesteComBancoDoApp {
     protected lateinit var app: Application
     protected lateinit var repo: Repositorios
-    private val mesOriginal = MesGlobal.mes.value
+    protected val mes get() = Conteiner.de(app).mes
     private val telas = ViewModelStore()
     private val coletas = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -128,14 +130,15 @@ abstract class TesteComBancoDoApp {
             telas.clear()
         } finally {
             AppDatabase.destruirInstancia()
-            MesGlobal.definir(mesOriginal)
             Dispatchers.resetMain()
         }
     }
 
     /** ViewModel criado como no app; é encerrado no fim do teste, antes de o banco fechar. */
-    protected fun <T : ViewModel> tela(classe: Class<T>): T =
-        ViewModelProvider(telas, ViewModelProvider.AndroidViewModelFactory(app))[classe]
+    protected fun <T : ViewModel> tela(
+        classe: Class<T>,
+        fabrica: ViewModelProvider.Factory = ViewModelProvider.AndroidViewModelFactory(app)
+    ): T = ViewModelProvider(telas, fabrica, MutableCreationExtras().apply { set(APPLICATION_KEY, app) })[classe]
 
     /** Mantém o fluxo ativo como a tela aberta faria (os StateFlow só andam com alguém coletando). */
     protected fun manterColetando(fluxo: Flow<*>) {

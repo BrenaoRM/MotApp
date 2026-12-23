@@ -9,7 +9,14 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-object GoogleDriveService {
+/** O arquivo de backup no Drive da conta dona do token. */
+interface BackupNaNuvem {
+    suspend fun uploadBackup(tokenAcesso: String, arquivoDb: File): Boolean
+    suspend fun baixarBackup(tokenAcesso: String, ficheiroDestino: File): GoogleDriveService.ResultadoDownload
+    suspend fun emailDoToken(tokenAcesso: String): String?
+}
+
+object GoogleDriveService : BackupNaNuvem {
     private const val TAG = "GoogleDriveService"
     private const val NOME_BACKUP = "backup_financa.db"
 
@@ -45,7 +52,7 @@ object GoogleDriveService {
      * Envia o backup para o Drive. Se já existir um backup anterior, atualiza o
      * conteúdo dele (PATCH) em vez de criar um ficheiro novo a cada chamada.
      */
-    suspend fun uploadBackup(tokenAcesso: String, arquivoDb: File): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun uploadBackup(tokenAcesso: String, arquivoDb: File): Boolean = withContext(Dispatchers.IO) {
         try {
             if (tokenAcesso.isBlank()) {
                 Log.e(TAG, "Token de acesso vazio ou inválido.")
@@ -108,7 +115,7 @@ object GoogleDriveService {
     }
 
     /** E-mail do dono do token (Drive `about`), para conferir que o token é da conta pedida. Null se não der para saber. */
-    suspend fun emailDoToken(tokenAcesso: String): String? = withContext(Dispatchers.IO) {
+    override suspend fun emailDoToken(tokenAcesso: String): String? = withContext(Dispatchers.IO) {
         try {
             val url = URL("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)")
             val connection = url.openConnection() as HttpURLConnection
@@ -128,7 +135,7 @@ object GoogleDriveService {
     enum class ResultadoDownload { BAIXADO, SEM_BACKUP, ERRO }
 
     /** Baixa o backup do Drive; separa "a conta não tem backup" de "deu erro". */
-    suspend fun baixarBackup(tokenAcesso: String, ficheiroDestino: File): ResultadoDownload = withContext(Dispatchers.IO) {
+    override suspend fun baixarBackup(tokenAcesso: String, ficheiroDestino: File): ResultadoDownload = withContext(Dispatchers.IO) {
         try {
             if (tokenAcesso.isBlank()) {
                 Log.e(TAG, "Token de acesso vazio ou inválido para restauro.")

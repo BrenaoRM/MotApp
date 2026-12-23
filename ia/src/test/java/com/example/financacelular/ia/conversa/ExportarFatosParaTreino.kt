@@ -27,7 +27,7 @@ import java.time.YearMonth
 import kotlin.random.Random
 
 /**
- * Gera os fatos que treinam o LLM (MotApp-treino). Só roda com `-Dexportar.fatos=<saida.jsonl>` (caminho relativo a `app/`);
+ * Gera os fatos que treinam o LLM (MotApp-treino). Só roda com `-Dexportar.fatos=<saida.jsonl>` (caminho relativo a `ia/`);
  * sem a propriedade fica de fora (Assume), para a suíte normal não pagar o custo. Cada linha leva a `chamada` do plano,
  * lida e executada pelo mesmo código do app.
  */

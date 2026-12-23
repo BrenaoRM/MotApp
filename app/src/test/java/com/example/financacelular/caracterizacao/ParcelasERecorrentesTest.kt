@@ -7,8 +7,8 @@ import com.example.financacelular.dominio.modelo.DespesaRecorrente
 import com.example.financacelular.dominio.modelo.FormaPagamento
 import com.example.financacelular.dominio.modelo.TipoTransacao
 import com.example.financacelular.dominio.modelo.Transacao
-import com.example.financacelular.ui.NovaTransacaoViewModel
-import com.example.financacelular.ui.RecorrenteViewModel
+import com.example.financacelular.telas.lancamento.NovaTransacaoViewModel
+import com.example.financacelular.telas.recorrentes.RecorrenteViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -28,7 +28,7 @@ class ParcelasERecorrentesTest : TesteComBancoDoApp() {
     /** Preenche a tela e salva; o erro que a tela mostraria vira falha do teste. */
     private suspend fun salvarPelaTela(descricao: String, data: LocalDate, preencher: NovaTransacaoViewModel.() -> Unit): Categoria {
         val lazer = repo.categorias.listarCategorias().first().single { it.nome == "Lazer" }
-        val nova = tela(NovaTransacaoViewModel::class.java)
+        val nova = tela(NovaTransacaoViewModel::class.java, NovaTransacaoViewModel.Fabrica)
         nova.onValorChange("100,00")
         nova.onDescricaoChange(descricao)
         nova.onDataChange(data)
@@ -184,7 +184,7 @@ class ParcelasERecorrentesTest : TesteComBancoDoApp() {
         repo.lancamentos.salvarTransacao(passada)
         assertEquals(14, transacoesGravadas().size)
 
-        tela(RecorrenteViewModel::class.java).excluir(recorrente)
+        tela(RecorrenteViewModel::class.java, RecorrenteViewModel.Fabrica).excluir(recorrente)
 
         // Cobranças e recorrente saem na mesma transação do banco
         repo.recorrentes.listarRecorrentes().esperarPor(emptyList())

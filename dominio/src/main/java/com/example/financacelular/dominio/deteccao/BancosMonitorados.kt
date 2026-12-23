@@ -19,4 +19,7 @@ object BancosMonitorados {
     )
 
     fun porPacote(pacote: String): Banco? = todos.firstOrNull { it.pacote == pacote }
+
+    /** Na ordem em que a lista aparece; pacote desconhecido fica de fora. */
+    fun nomes(pacotes: Set<String>): List<String> = todos.filter { it.pacote in pacotes }.map { it.nome }
 }

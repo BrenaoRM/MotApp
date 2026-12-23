@@ -23,7 +23,8 @@ import java.io.File
  * O modelo de linguagem de uma conversa: abre o que estiver instalado quando alguém pergunta, solta quando falta memória
  * ou a pessoa desativa a IA, e escolhe o contrato certo. Vive enquanto [scope]; quem cria chama [encerrar] no fim.
  */
-class MotorDaConversa(context: Context, private val scope: CoroutineScope, private val versaoDoApp: Int) {
+class MotorDaConversa(context: Context, private val scope: CoroutineScope, private val versaoDoApp: Int) :
+    ModeloDaConversa {
     private val app = context.applicationContext
     private val donoDoMotor = DonoDoMotor { arquivos, contexto ->
         MotorLlm.carregar(arquivos.modelo, arquivos.adaptador, contexto = contexto)
@@ -62,11 +63,10 @@ class MotorDaConversa(context: Context, private val scope: CoroutineScope, priva
         }
     }
 
-    /**
-     * Carrega o modelo ao abrir o chat, para a primeira pergunta não esperar por isso; no contrato 5, também processa o
-     * começo da conversa com os [dados] (null = não precisa). Sem modelo pronto não faz nada.
-     */
-    suspend fun preparar(dados: suspend () -> DadosDaConversa?) {
+    override suspend fun temModelo(): Boolean =
+        withContext(Dispatchers.IO) { GerenciadorDeModelo.arquivosProntos(app) != null }
+
+    override suspend fun preparar(dados: suspend () -> DadosDaConversa?) {
         val pronto = motorDoModelo() ?: return
         if (pronto.modelo?.contrato != contratoCinco.versao) return
         val dadosAtuais = dados() ?: return
@@ -79,24 +79,21 @@ class MotorDaConversa(context: Context, private val scope: CoroutineScope, priva
         }
     }
 
-    /** A conversa do contrato 5; null = sem modelo dele pronto. */
-    suspend fun assistenteConversa(): AssistenteConversa? {
+    override suspend fun assistenteConversa(): AssistenteConversa? {
         if (!instaladoEDoCinco()) return null
         val pronto = motorDoModelo() ?: return null
         if (pronto.modelo?.contrato != contratoCinco.versao) return null
         return conversaCom(pronto, pronto.modelo)
     }
 
-    /** O pipeline do contrato 4; null = sem modelo pronto, o motor não abriu ou o modelo é do contrato 5. */
-    suspend fun assistenteLlm(): AssistenteLlm? {
+    override suspend fun assistenteLlm(): AssistenteLlm? {
         if (instaladoEDoCinco()) return null
         val pronto = motorDoModelo() ?: return null
         if (pronto.modelo?.contrato == contratoCinco.versao) return null
         return AssistenteLlm(pronto.motor, contratoLlm, pronto.modelo?.tempoLimiteMs ?: TEMPO_LIMITE_PADRAO_MS)
     }
 
-    /** Definitivo; não espera, pode ser chamado na thread principal. */
-    fun encerrar() {
+    override fun encerrar() {
         app.unregisterComponentCallbacks(aoFaltarMemoria)
         donoDoMotor.encerrar()
     }

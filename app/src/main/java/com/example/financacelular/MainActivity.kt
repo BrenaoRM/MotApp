@@ -4,17 +4,19 @@ import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
-import android.util.Log
 import android.service.notification.NotificationListenerService
+import android.util.Log
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationManagerCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.work.Constraints
@@ -22,21 +24,21 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.example.financacelular.bloqueio.BloqueioApp
+import com.example.financacelular.bloqueio.TelaBloqueada
+import com.example.financacelular.conteiner.Conteiner
+import com.example.financacelular.conteiner.PreenchimentoPendente
 import com.example.financacelular.data.backup.BackupManager
 import com.example.financacelular.data.backup.RestauroBanco
-import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.design.componentes.LocalAppBloqueado
 import com.example.financacelular.design.tema.FinanceAPPTheme
 import com.example.financacelular.design.tema.ProvideResponsiveDensity
 import com.example.financacelular.deteccao.NotificacaoListener
 import com.example.financacelular.deteccao.paraDetectada
 import com.example.financacelular.dominio.modelo.TemaPreferencia
-import com.example.financacelular.ui.AppNavigation
-import com.example.financacelular.ui.BloqueioApp
-import com.example.financacelular.ui.ConfiguracoesViewModel
-import com.example.financacelular.ui.MesGlobal
-import com.example.financacelular.ui.PreenchimentoPendente
-import com.example.financacelular.ui.TelaBloqueada
+import com.example.financacelular.navegacao.AppNavigation
+import com.example.financacelular.telas.comum.ValoresVisiveis
+import com.example.financacelular.telas.configuracoes.AparenciaViewModel
 import com.example.financacelular.worker.AutoBackupWorker
 import com.example.financacelular.worker.LembreteFaturaWorker
 import kotlinx.coroutines.CancellationException
@@ -56,7 +58,7 @@ class MainActivity : FragmentActivity() {
 
         enableEdgeToEdge()
 
-        com.example.financacelular.ui.ValoresVisiveis.iniciar(this)
+        ValoresVisiveis.iniciar(this)
         BloqueioApp.aoCriar(this)
         BloqueioApp.protegerTela(this)
 
@@ -94,7 +96,7 @@ class MainActivity : FragmentActivity() {
             bancoPronto.value = true
             BackupManager.limparTemporariosEsquecidos(applicationContext)
             try {
-                Repositorios.de(applicationContext).recorrentes.gerarRecorrentesPendentes()
+                Conteiner.de(this@MainActivity).dados.recorrentes.gerarRecorrentesPendentes()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -105,9 +107,10 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             if (!bancoPronto.value) return@setContent
-            val configuracoesViewModel: ConfiguracoesViewModel = viewModel()
+            val aparencia: AparenciaViewModel = viewModel(factory = AparenciaViewModel.Fabrica)
+            val tema by aparencia.tema.collectAsStateWithLifecycle()
             val temaEscuroSistema = isSystemInDarkTheme()
-            val temaEscuro = when (configuracoesViewModel.temaAtual) {
+            val temaEscuro = when (tema) {
                 TemaPreferencia.CLARO -> false
                 TemaPreferencia.ESCURO -> true
                 TemaPreferencia.SISTEMA -> temaEscuroSistema
@@ -133,7 +136,7 @@ class MainActivity : FragmentActivity() {
             FinanceAPPTheme(darkTheme = temaEscuro) {
                 ProvideResponsiveDensity {
                     CompositionLocalProvider(LocalAppBloqueado provides BloqueioApp.bloqueado) {
-                        AppNavigation(configuracoesViewModel = configuracoesViewModel)
+                        AppNavigation()
                     }
                     if (BloqueioApp.bloqueado) TelaBloqueada(this@MainActivity)
                 }
@@ -148,7 +151,7 @@ class MainActivity : FragmentActivity() {
             startActivity(Intent.makeRestartActivityTask(componentName))
         }
         BloqueioApp.aoVoltar(this)
-        MesGlobal.aoVoltar(YearMonth.now())
+        Conteiner.de(this).mes.aoVoltar(YearMonth.now())
     }
 
     override fun onResume() {

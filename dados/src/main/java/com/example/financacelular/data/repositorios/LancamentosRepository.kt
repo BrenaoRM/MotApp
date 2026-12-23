@@ -8,6 +8,7 @@ import com.example.financacelular.dominio.modelo.ContagemPorCategoria
 import com.example.financacelular.dominio.modelo.GastoCategoria
 import com.example.financacelular.dominio.modelo.TipoTransacao
 import com.example.financacelular.dominio.modelo.Transacao
+import com.example.financacelular.dominio.regras.agruparComprasParceladas
 import com.example.financacelular.dominio.regras.idDaCategoriaFatura
 import com.example.financacelular.dominio.regras.montarCompraParcelada
 import kotlinx.coroutines.flow.Flow
@@ -40,9 +41,16 @@ class LancamentosRepository(private val banco: AppDatabase) {
         transacaoDao.excluirTransacao(transacao)
     }
 
-    suspend fun excluirTransacoes(transacoes: List<Transacao>) {
+    /**
+     * Exclui as parcelas ainda não pagas da compra [chave] (a de [agruparComprasParceladas]). Procura no que está gravado
+     * agora: se uma fatura foi paga depois que a tela carregou, a parcela dela fica.
+     */
+    suspend fun excluirParcelasPendentes(chave: String) {
         banco.withTransaction {
-            transacoes.forEach { transacaoDao.excluirTransacao(it) }
+            agruparComprasParceladas(transacaoDao.listarTransacoesSync())
+                .find { it.chave == chave }
+                ?.transacoesPendentes
+                ?.forEach { transacaoDao.excluirTransacao(it) }
         }
     }
 

@@ -4,11 +4,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.financacelular.dominio.modelo.TipoTransacao
 import com.example.financacelular.dominio.regras.Periodo
 import com.example.financacelular.ia.calculos.RespondedorDePerguntas
-import com.example.financacelular.ui.AnaliseViewModel
-import com.example.financacelular.ui.DashboardViewModel
-import com.example.financacelular.ui.ExtratoViewModel
-import com.example.financacelular.ui.MesGlobal
-import com.example.financacelular.ui.OrcamentoViewModel
+import com.example.financacelular.telas.analise.AnaliseViewModel
+import com.example.financacelular.telas.extrato.ExtratoViewModel
+import com.example.financacelular.telas.extrato.LancamentosDoExtrato
+import com.example.financacelular.telas.inicio.DashboardViewModel
+import com.example.financacelular.telas.orcamento.OrcamentoViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
@@ -34,8 +34,8 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
     @Test
     fun inicioContaDebitoEFaturaPagaEDeixaDeForaFaturaAbertaEPagamento() = runBlocking {
         gravarDadosComuns()
-        MesGlobal.definir(OUTUBRO)
-        val inicio = tela(DashboardViewModel::class.java)
+        mes.definir(OUTUBRO)
+        val inicio = tela(DashboardViewModel::class.java, DashboardViewModel.Fabrica)
 
         inicio.totalReceitas.esperarPor(3_000.0)
         inicio.totalDespesas.esperarPor(170.0)
@@ -44,8 +44,8 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
     @Test
     fun inicioMostraACompraNoCartaoDentroDaCategoriaFatura() = runBlocking {
         gravarDadosComuns()
-        MesGlobal.definir(OUTUBRO)
-        val inicio = tela(DashboardViewModel::class.java)
+        mes.definir(OUTUBRO)
+        val inicio = tela(DashboardViewModel::class.java, DashboardViewModel.Fabrica)
 
         inicio.resumoDoMes.map { lista -> lista.map { Triple(it.titulo, it.tipo, it.total) } }.esperarPor(
             listOf(
@@ -59,8 +59,8 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
     @Test
     fun serieDoInicioPoeACompraDoMesAnteriorNoDiaUm() = runBlocking {
         gravarDadosComuns()
-        MesGlobal.definir(OUTUBRO)
-        val inicio = tela(DashboardViewModel::class.java)
+        mes.definir(OUTUBRO)
+        val inicio = tela(DashboardViewModel::class.java, DashboardViewModel.Fabrica)
 
         inicio.serieDoMes.esperarPor(
             DashboardViewModel.SerieDoMes(
@@ -75,8 +75,8 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
     @Test
     fun analiseDoMesTemOsMesmosTotaisDoInicio() = runBlocking {
         gravarDadosComuns()
-        MesGlobal.definir(OUTUBRO)
-        val analise = tela(AnaliseViewModel::class.java)
+        mes.definir(OUTUBRO)
+        val analise = tela(AnaliseViewModel::class.java, AnaliseViewModel.Fabrica)
 
         analise.totalReceitasPeriodo.esperarPor(3_000.0)
         analise.totalDespesasPeriodo.esperarPor(170.0)
@@ -88,8 +88,8 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
     @Test
     fun maioresDespesasDaAnaliseVemDaMaiorParaAMenor() = runBlocking {
         gravarDadosComuns()
-        MesGlobal.definir(OUTUBRO)
-        val analise = tela(AnaliseViewModel::class.java)
+        mes.definir(OUTUBRO)
+        val analise = tela(AnaliseViewModel::class.java, AnaliseViewModel.Fabrica)
 
         analise.topDespesas.map { l -> l.map { Triple(it.descricao, it.nomeCategoria, it.valor) } }.esperarPor(
             listOf(
@@ -103,8 +103,8 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
     @Test
     fun fluxoDaAnaliseDivideOMesEmSemanasEComparaComOMesAnterior() = runBlocking {
         gravarDadosComuns()
-        MesGlobal.definir(OUTUBRO)
-        val analise = tela(AnaliseViewModel::class.java)
+        mes.definir(OUTUBRO)
+        val analise = tela(AnaliseViewModel::class.java, AnaliseViewModel.Fabrica)
 
         analise.fluxo.map { f -> f?.barras?.map { Triple(it.rotulo, it.ganhos, it.gastos) } }.esperarPor(
             listOf(
@@ -123,8 +123,8 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
     @Test
     fun analiseDeIntervaloLivreSegueADataENaoOMesDaFatura() = runBlocking {
         gravarDadosComuns()
-        MesGlobal.definir(OUTUBRO)
-        val analise = tela(AnaliseViewModel::class.java)
+        mes.definir(OUTUBRO)
+        val analise = tela(AnaliseViewModel::class.java, AnaliseViewModel.Fabrica)
         analise.definirPeriodo(Periodo(LocalDate.of(2026, 9, 15), LocalDate.of(2026, 10, 6)))
 
         analise.totalReceitasPeriodo.esperarPor(3_000.0)
@@ -143,12 +143,14 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
     @Test
     fun extratoSeparaRealizadosDeFuturosEEscondeOPagamentoDaFatura() = runBlocking {
         val d = gravarDadosComuns()
-        val extrato = tela(ExtratoViewModel::class.java)
+        val extrato = tela(ExtratoViewModel::class.java, ExtratoViewModel.Fabrica)
 
-        extrato.todasTransacoes.esperarPor(
-            listOf(d.t7ComumNaCategoriaFatura, d.t2Mercado, d.t1Salario, d.t3CartaoFaturaPaga)
+        extrato.lancamentos.esperarPor(
+            LancamentosDoExtrato(
+                realizados = listOf(d.t7ComumNaCategoriaFatura, d.t2Mercado, d.t1Salario, d.t3CartaoFaturaPaga),
+                pendentes = listOf(d.t4CartaoFaturaAberta, d.t6Futura)
+            )
         )
-        extrato.futurosLancamentos.esperarPor(listOf(d.t4CartaoFaturaAberta, d.t6Futura))
     }
 
     // ---- C4: Orçamento ----
@@ -156,8 +158,8 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
     @Test
     fun orcamentoContaAFaturaAbertaEEscondeACategoriaFatura() = runBlocking {
         gravarDadosComuns()
-        MesGlobal.definir(OUTUBRO)
-        val orcamento = tela(OrcamentoViewModel::class.java)
+        mes.definir(OUTUBRO)
+        val orcamento = tela(OrcamentoViewModel::class.java, OrcamentoViewModel.Fabrica)
 
         orcamento.gastos().esperarPor(mapOf("Mercado" to 170.0, "Lazer" to 50.0))
         orcamento.itens.map { l -> l.sumOf { it.gasto } }.esperarPor(220.0)
@@ -176,27 +178,27 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
         val mercado = d.t2Mercado.categoriaId
         repo.planejamento.definirLimite(mercado, "2026-08", 50_000)
         repo.planejamento.definirLimite(mercado, "2026-10", 0)
-        MesGlobal.definir(YearMonth.of(2026, 8))
-        val orcamento = tela(OrcamentoViewModel::class.java)
+        mes.definir(YearMonth.of(2026, 8))
+        val orcamento = tela(OrcamentoViewModel::class.java, OrcamentoViewModel.Fabrica)
 
         orcamento.limiteDoMercado().esperarPor(500.0 to false)
-        MesGlobal.definir(YearMonth.of(2026, 9))
+        mes.definir(YearMonth.of(2026, 9))
         orcamento.limiteDoMercado().esperarPor(500.0 to true)
-        MesGlobal.definir(OUTUBRO)
+        mes.definir(OUTUBRO)
         orcamento.limiteDoMercado().esperarPor(null to false)
     }
 
     @Test
     fun orcamentoContaADespesaFuturaQueOInicioAindaNaoConta() = runBlocking {
         gravarDadosComuns()
-        MesGlobal.definir(OUTUBRO)
-        val inicio = tela(DashboardViewModel::class.java)
-        val orcamento = tela(OrcamentoViewModel::class.java)
+        mes.definir(OUTUBRO)
+        val inicio = tela(DashboardViewModel::class.java, DashboardViewModel.Fabrica)
+        val orcamento = tela(OrcamentoViewModel::class.java, OrcamentoViewModel.Fabrica)
         // Passa por outubro antes: assim o zero do Início é calculado, não o valor inicial do fluxo
         manterColetando(inicio.totalDespesas)
         inicio.totalDespesas.esperarPor(170.0)
 
-        MesGlobal.definir(YearMonth.of(2099, 1))
+        mes.definir(YearMonth.of(2099, 1))
 
         orcamento.gastos().esperarPor(mapOf("Mercado" to 30.0))
         inicio.totalDespesas.esperarPor(0.0)
@@ -207,14 +209,14 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
     @Test
     fun assistenteNaoContaADespesaComumDaCategoriaFaturaQueOInicioConta() = runBlocking {
         gravarDadosComuns()
-        MesGlobal.definir(OUTUBRO)
+        mes.definir(OUTUBRO)
 
         val doAssistente = RespondedorDePerguntas.rendaEGasto(
             repo.lancamentos.listarTransacoes().first(), repo.categorias.listarCategorias().first(), OUTUBRO, LocalDate.now()
         )
 
         assertEquals(300_000L to 15_000L, doAssistente)
-        tela(DashboardViewModel::class.java).totalDespesas.esperarPor(170.0)
+        tela(DashboardViewModel::class.java, DashboardViewModel.Fabrica).totalDespesas.esperarPor(170.0)
     }
 
     // ---- C6: lançamento sem anoMes ----
@@ -223,11 +225,11 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
     fun lancamentoSemAnoMesContaNoInicioENaAnaliseMasSomeDoOrcamento() = runBlocking {
         val d = gravarDadosComuns()
         repo.lancamentos.atualizarTransacao(d.t2Mercado.copy(anoMes = null))
-        MesGlobal.definir(OUTUBRO)
+        mes.definir(OUTUBRO)
 
-        tela(DashboardViewModel::class.java).totalDespesas.esperarPor(170.0)
-        tela(AnaliseViewModel::class.java).totalDespesasPeriodo.esperarPor(170.0)
+        tela(DashboardViewModel::class.java, DashboardViewModel.Fabrica).totalDespesas.esperarPor(170.0)
+        tela(AnaliseViewModel::class.java, AnaliseViewModel.Fabrica).totalDespesasPeriodo.esperarPor(170.0)
         // Só sobra a feira de 70,00 da fatura aberta
-        tela(OrcamentoViewModel::class.java).gastos().esperarPor(mapOf("Mercado" to 70.0, "Lazer" to 50.0))
+        tela(OrcamentoViewModel::class.java, OrcamentoViewModel.Fabrica).gastos().esperarPor(mapOf("Mercado" to 70.0, "Lazer" to 50.0))
     }
 }

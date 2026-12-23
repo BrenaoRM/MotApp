@@ -109,4 +109,15 @@ class ParceladosAgrupamentoTest {
         assertEquals(null, compra.dataCompra)
         assertEquals(LocalDate.of(2026, 1, 10), compra.dataPrimeiraParcela)
     }
+
+    @Test
+    fun resumoSomaTodasAsComprasEContaAsCanceladasNoTotal() {
+        val cancelada = parcela(1, 1, 50.0, 1, 1).copy(totalParcelas = 2, grupoParcelamentoId = "cancelada")
+        val aberta = listOf(parcela(1, 3, 33.34, 1, 2), parcela(2, 3, 33.33, 2, 3), parcela(3, 3, 33.33, 3, 4))
+        val resumo = resumoDasParceladas(agruparComprasParceladas(aberta + cancelada + pagamentoDaFatura(1)))
+
+        assertEquals(ResumoDasParceladas(valorRestante = 66.66, parcelasPagas = 2, totalParcelas = 5), resumo)
+        assertEquals(0.4f, resumo.progresso)
+        assertEquals(0f, resumoDasParceladas(emptyList()).progresso)
+    }
 }
