@@ -37,6 +37,7 @@ import com.example.financacelular.ia.llm.DonoDoMotor
 import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
 import com.example.financacelular.ia.llm.MotorLlm
+import com.example.financacelular.ia.llm.PedidoDeMotor
 import com.example.financacelular.importacao.ModeloDeExtrato
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -213,7 +214,10 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         // Desativar solta o motor aberto; baixar de novo ou trocar de modo dá outra chance ao que tinha falhado
         viewModelScope.launch(Dispatchers.Default) {
             GerenciadorDeModelo.estado.collect {
-                if (it !is EstadoModelo.Pronto) donoDoMotor.aoMudarModelo { GerenciadorDeModelo.arquivosProntos(application) }
+                if (it is EstadoModelo.Pronto) return@collect
+                val soltou = donoDoMotor.aoMudarModelo { GerenciadorDeModelo.arquivosProntos(application) }
+                // uma resposta em andamento pode ter gravado o começo da conversa de novo antes de o motor parar
+                if (soltou && it is EstadoModelo.Desativado) GerenciadorDeModelo.pastaDoComeco(application).deleteRecursively()
             }
         }
         // Vê se há modelo novo (só baixa o catálogo, no máximo uma vez por hora). Também sem modelo instalado: num
@@ -282,11 +286,15 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
     /** O motor com o modelo ativo, carregando se preciso; null = sem modelo pronto ou o motor não abriu. */
     private suspend fun motorDoModelo(): MotorPronto? = withContext(Dispatchers.Default) {
         val app = getApplication<Application>()
-        val arquivos = GerenciadorDeModelo.arquivosProntos(app)
-        val modelo = GerenciadorDeModelo.modeloInstalado(app)
-        val contexto = if (modelo?.contrato == contratoCinco.versao) CONTEXTO_DA_CONVERSA else CONTEXTO_PADRAO
-        val motor = donoDoMotor.motorCom(arquivos, contexto)
-        if (motor == null || arquivos == null) null else MotorPronto(motor, arquivos, modelo)
+        var arquivos: ArquivosProntos? = null
+        var modelo: ModeloDisponivel? = null
+        val motor = donoDoMotor.motorCom {
+            modelo = GerenciadorDeModelo.modeloInstalado(app)
+            arquivos = GerenciadorDeModelo.arquivosProntos(app)
+            val contexto = if (modelo?.contrato == contratoCinco.versao) CONTEXTO_DA_CONVERSA else CONTEXTO_PADRAO
+            arquivos?.let { PedidoDeMotor(it, contexto) }
+        }
+        arquivos?.let { a -> motor?.let { MotorPronto(it, a, modelo) } }
     }
 
     private fun dadosDaConversa(): DadosDaConversa? {

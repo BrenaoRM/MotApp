@@ -454,4 +454,51 @@ class AjustesCincoTest {
         val r = ajustar("por que gastei mais em janeiro de 2026 que em dezembro de 2025?", chamada("explicar_mudanca", "mes" to "atual"))
         assertEquals("2026-01", r.single().args["mes"])
     }
+
+    @Test
+    fun `milhar terminado por extenso nao vira valor redondo`() {
+        assertEquals(null, valorDe("anota 2 mil e quinhentos de aluguel"))
+        assertEquals(null, valorDe("anota 2 mil e duzentos reais de aluguel"))
+        assertEquals(null, valorDe("anota 2 mil e cinquenta de aluguel"))
+        assertEquals("2000", valorDe("anota 2  mil de aluguel e condomínio"))
+    }
+
+    @Test
+    fun `dia, ano e milhao nao viram valor`() {
+        assertEquals(null, valorDe("anota o aluguel do dia 15"))
+        assertEquals(null, valorDe("anota aluguel de dezembro de 2026"))
+        assertEquals(null, valorDe("anota 2 milhões de aluguel"))
+        assertEquals("900", valorDe("anota 900 de aluguel do dia 15"))
+        assertEquals("900", valorDe("anota 900 de aluguel em 15 de março"))
+    }
+
+    private val janeiro = LocalDate.of(2026, 1, 10)
+    private fun emJaneiro(pergunta: String, vararg c: ChamadaCinco) = ajustarChamadasCinco(pergunta, c.toList(), janeiro, ordem)
+
+    @Test
+    fun `um ano so na virada, dezembro e o que ja passou`() {
+        val certo = chamada("consultar", "periodo" to "2026-01", "comparar_com" to "2025-12")
+        assertEquals(listOf(certo), emJaneiro("compara janeiro de 2026 com dezembro", certo))
+        val mudanca = emJaneiro("por que gastei mais em janeiro de 2026 que em dezembro?", chamada("explicar_mudanca", "mes" to "atual"))
+        assertEquals("2026-01", mudanca.single().args["mes"])
+        val qual = emJaneiro("em qual mês gastei mais: dezembro ou janeiro de 2026?", chamada("consultar", "periodo" to "2026-01"))
+        assertEquals(mapOf("periodo" to "2025-12", "ate_mes" to "2026-01", "agrupar" to "mes"), qual.single().args.toMap())
+    }
+
+    @Test
+    fun `meses futuros com um ano ficam no ano dito`() {
+        val c = arrayOf(chamada("fatura", "mes" to "2027-01"), chamada("fatura", "mes" to "2027-02"))
+        assertEquals(c.toList(), ajustar("fatura de janeiro de 2027 e fevereiro", *c))
+        assertEquals(c.toList(), ajustar("fatura de janeiro e fevereiro de 2027", *c))
+    }
+
+    @Test
+    fun `o mesmo mes em dois anos nunca vira o mes atual`() {
+        val resumo = ajustar("resumo de novembro de 2024 e novembro de 2025", chamada("resumo_do_mes"))
+        assertEquals(listOf("2024-11", "2024-11"), resumo.map { it.args["periodo"] })
+        val p = "gastos de novembro de 2025, foi mais que em 2024?"
+        assertEquals("2025-11", ajustar(p, chamada("consultar", "periodo" to "anterior")).single().args["periodo"])
+        assertEquals("2025-11", ajustar(p, chamada("consultar", "periodo" to "2026-11")).single().args["periodo"])
+        assertEquals("2024-11", ajustar(p, chamada("consultar", "periodo" to "2024-11")).single().args["periodo"])
+    }
 }

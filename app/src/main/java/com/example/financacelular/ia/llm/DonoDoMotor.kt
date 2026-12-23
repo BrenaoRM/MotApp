@@ -5,6 +5,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** O que abrir: os arquivos do modelo ativo e o tamanho do contexto. */
+internal data class PedidoDeMotor(val arquivos: ArquivosProntos, val contexto: Int)
+
 /**
  * Guarda o único motor aberto e garante que nunca haja dois modelos na memória: o anterior é solto por inteiro antes de
  * abrir o seguinte (dois de 1,3 GB juntos fazem o Android matar o app em celulares de 6 GB).
@@ -17,12 +20,17 @@ internal class DonoDoMotor<M : MotorDeTexto>(private val abrir: (ArquivosProntos
     private var arquivosQueFalharam: ArquivosProntos? = null
     @Volatile private var encerrado = false
 
-    /** O motor com os [arquivos], abrindo se preciso; null = não há arquivos, o motor não abriu ou já foi encerrado. */
-    suspend fun motorCom(arquivos: ArquivosProntos?, contexto: Int): M? = trava.withLock {
-        if (arquivos == null || encerrado) {
+    /**
+     * O motor do [pedido], abrindo se preciso; null = não há modelo, o motor não abriu ou já foi encerrado. O pedido é lido
+     * já na vez desta chamada: lido antes, poderia ser o de um modelo trocado enquanto ela esperava.
+     */
+    suspend fun motorCom(pedido: () -> PedidoDeMotor?): M? = trava.withLock {
+        val pedidoAtual = pedido()
+        if (pedidoAtual == null || encerrado) {
             soltar()
             return@withLock null
         }
+        val (arquivos, contexto) = pedidoAtual
         if (arquivosDoMotor != arquivos) soltar()
         if (arquivos == arquivosQueFalharam) return@withLock null
         val atual = motor ?: try {
@@ -52,10 +60,11 @@ internal class DonoDoMotor<M : MotorDeTexto>(private val abrir: (ArquivosProntos
     /**
      * O modelo pronto mudou ou saiu: quem tinha falhado ganha outra chance (ex.: falta de memória passageira) e, sem
      * modelo para usar ([arquivos] null), o motor aberto é solto, para "Desativar" devolver mesmo a memória e o espaço.
+     * Devolve se soltou.
      */
-    suspend fun aoMudarModelo(arquivos: () -> ArquivosProntos?) = trava.withLock {
+    suspend fun aoMudarModelo(arquivos: () -> ArquivosProntos?): Boolean = trava.withLock {
         arquivosQueFalharam = null
-        if (motor != null && arquivos() == null) soltar()
+        (motor != null && arquivos() == null).also { if (it) soltar() }
     }
 
     private suspend fun soltar() {

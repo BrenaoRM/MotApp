@@ -37,11 +37,26 @@ class DonoDoMotorTest {
     private val a = ArquivosProntos("a", null)
     private val b = ArquivosProntos("b", null)
 
-    @Test fun `o modelo anterior sai da memoria antes de abrir o novo`() = runBlocking {
-        dono.motorCom(a, 2048)
+    private suspend fun motorCom(arquivos: ArquivosProntos, contexto: Int) = dono.motorCom { PedidoDeMotor(arquivos, contexto) }
+
+    @Test fun `quem esperou a vez abre o modelo que vale agora`() = runBlocking {
+        var instalado = a
+        motorCom(b, 2048)
         val solta = CompletableDeferred<Unit>()
         segurar = solta
-        val novo = async(start = CoroutineStart.UNDISPATCHED) { dono.motorCom(b, 4096) }
+        val primeira = async(start = CoroutineStart.UNDISPATCHED) { motorCom(a, 2048) }
+        val segunda = async(start = CoroutineStart.UNDISPATCHED) { dono.motorCom { PedidoDeMotor(instalado, 2048) } }
+        instalado = b
+        solta.complete(Unit)
+        primeira.await()
+        assertEquals("b", segunda.await()!!.nome)
+    }
+
+    @Test fun `o modelo anterior sai da memoria antes de abrir o novo`() = runBlocking {
+        motorCom(a, 2048)
+        val solta = CompletableDeferred<Unit>()
+        segurar = solta
+        val novo = async(start = CoroutineStart.UNDISPATCHED) { motorCom(b, 4096) }
         yield()
         assertEquals(listOf("abrir a 2048", "liberar a"), eventos)
         solta.complete(Unit)
@@ -50,12 +65,12 @@ class DonoDoMotorTest {
     }
 
     @Test fun `quem desiste da troca no meio nao deixa dois modelos abertos`() = runBlocking {
-        dono.motorCom(a, 2048)
+        motorCom(a, 2048)
         val solta = CompletableDeferred<Unit>()
         segurar = solta
-        val desistente = launch(start = CoroutineStart.UNDISPATCHED) { dono.motorCom(b, 2048) }
+        val desistente = launch(start = CoroutineStart.UNDISPATCHED) { motorCom(b, 2048) }
         desistente.cancel()
-        val outro = async(start = CoroutineStart.UNDISPATCHED) { dono.motorCom(b, 2048) }
+        val outro = async(start = CoroutineStart.UNDISPATCHED) { motorCom(b, 2048) }
         yield()
         assertEquals(listOf("abrir a 2048", "liberar a"), eventos)
         solta.complete(Unit)
@@ -64,40 +79,40 @@ class DonoDoMotorTest {
     }
 
     @Test fun `os mesmos arquivos usam o motor ja aberto`() = runBlocking {
-        assertSame(dono.motorCom(a, 2048), dono.motorCom(a, 2048))
+        assertSame(motorCom(a, 2048), motorCom(a, 2048))
         assertEquals(listOf("abrir a 2048"), eventos)
     }
 
     @Test fun `desativar solta o motor e trocar de modelo nao interrompe o que ainda vale`() = runBlocking {
-        dono.motorCom(a, 2048)
-        dono.aoMudarModelo { a }
+        motorCom(a, 2048)
+        assertEquals(false, dono.aoMudarModelo { a })
         assertEquals(listOf("abrir a 2048"), eventos)
-        dono.aoMudarModelo { null }
+        assertEquals(true, dono.aoMudarModelo { null })
         assertEquals(listOf("abrir a 2048", "liberar a", "solto a"), eventos)
     }
 
     @Test fun `quem falhou so tenta de novo quando o modelo muda`() = runBlocking {
         falhar = true
-        assertNull(dono.motorCom(a, 2048))
+        assertNull(motorCom(a, 2048))
         falhar = false
-        assertNull(dono.motorCom(a, 2048))
+        assertNull(motorCom(a, 2048))
         assertEquals(1, eventos.size)
         dono.aoMudarModelo { a }
-        assertNotNull(dono.motorCom(a, 2048))
+        assertNotNull(motorCom(a, 2048))
     }
 
     @Test fun `fechar a tela enquanto o modelo abre nao deixa motor sem dono`() = runBlocking {
         aoAbrir = { dono.encerrar() }
-        assertNull(dono.motorCom(a, 2048))
+        assertNull(motorCom(a, 2048))
         assertEquals(listOf("abrir a 2048", "liberar a"), eventos)
-        assertNull(dono.motorCom(a, 2048))
+        assertNull(motorCom(a, 2048))
         assertEquals(2, eventos.size)
     }
 
     @Test fun `depois de faltar memoria a proxima pergunta abre de novo`() = runBlocking {
-        dono.motorCom(a, 2048)
+        motorCom(a, 2048)
         dono.liberar()
-        dono.motorCom(a, 2048)
+        motorCom(a, 2048)
         assertEquals(listOf("abrir a 2048", "liberar a", "solto a", "abrir a 2048"), eventos)
     }
 }

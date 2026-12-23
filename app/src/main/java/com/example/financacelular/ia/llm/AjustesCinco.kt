@@ -260,9 +260,19 @@ private fun comMesDaMudanca(t: String, hoje: LocalDate, chamadas: List<ChamadaCi
     }
 }
 
+private const val MES_NA_FALA = "(?:janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)"
+
 /** "1.500" e "1.500,90" (milhar com ponto), "1500", "12,50"; o "mil" depois do número multiplica. Data não é valor. */
 private val NUMERO_NA_FALA = Regex(
-    "(?<![0-9/,.])([0-9]{1,3}(?:\\.[0-9]{3})+(?:,[0-9]{1,2})?|[0-9]{1,6}(?:[.,][0-9]{1,2})?)(?![0-9/%]|[.,][0-9])( ?(?:mil|k)\\b)?",
+    "(?<![0-9/,.])(?<!\\bdia )(?<!\\b$MES_NA_FALA de )" +
+        "([0-9]{1,3}(?:\\.[0-9]{3})+(?:,[0-9]{1,2})?|[0-9]{1,6}(?:[.,][0-9]{1,2})?)" +
+        "(?![0-9/%]|[.,][0-9]|\\s*milh(?:ão|ao|ões|oes)|\\s+de $MES_NA_FALA)(\\s*(?:mil|k)\\b)?",
+    RegexOption.IGNORE_CASE,
+)
+/** "2 mil e quinhentos": o resto está por extenso; sem saber somar, o cartão abre sem valor em vez de com R$ 2.000. */
+private val MIL_E_POR_EXTENSO = Regex(
+    "[0-9]\\s*(?:mil|k)\\s+e\\s+(?:mei[oa]|cem|cento|\\p{L}+entos|\\p{L}+entas|dez\\p{L}*|onze|doze|treze|quatorze|catorze|quinze|vinte|trinta|" +
+        "\\p{L}+enta)(?!\\p{L})",
     RegexOption.IGNORE_CASE,
 )
 private val COM_MILHAR = Regex("[0-9]{1,3}(\\.[0-9]{3})+(,[0-9]{1,2})?")
@@ -275,6 +285,7 @@ private fun valorEscrito(numero: String, emMil: Boolean): String {
 /** "Anota 12 de pão": o modelo esquece o valor que a pessoa disse; um número só na fala é o valor. */
 private fun comValorDito(pergunta: String, chamadas: List<ChamadaCinco>): List<ChamadaCinco> {
     if (chamadas.none { it.funcao == "registrar_gasto" && it.args["valor"] == null }) return chamadas
+    if (MIL_E_POR_EXTENSO.containsMatchIn(pergunta)) return chamadas
     val valor = NUMERO_NA_FALA.findAll(pergunta).map { valorEscrito(it.groupValues[1], it.groupValues[2].isNotEmpty()) }
         .toList().singleOrNull() ?: return chamadas
     return chamadas.map { c ->
@@ -300,24 +311,39 @@ private fun mesesCitados(t: String) =
 private val MES_COM_ANO = Regex("\\b(${MESES_SEM_ACENTO.joinToString("|")})(?: de| do ano de)? (20[0-9]{2})\\b")
 
 /**
- * "novembro" sem ano é o mais recente que já passou (ou o atual); com um ano na pergunta, o ano dito. Com dois anos, cada
- * mês fica com o ano dito junto dele; null = não dá para saber qual é o ano deste mês.
+ * "novembro" sem ano é o mais recente que já passou (ou o atual); com um ano na pergunta, o ano dito, menos em "janeiro de
+ * 2026 com dezembro", em que dezembro ainda não chegou e é o do ano anterior. Com dois anos, cada mês fica com o ano dito
+ * junto dele; null = não dá para saber qual é o ano deste mês.
  */
 private fun anoDoMesCitado(t: String, numero: Int, hoje: LocalDate): Int? {
     val anos = ANO_DITO.findAll(t).map { it.value.toInt() }.toList()
-    if (anos.distinct().size <= 1) return anos.firstOrNull() ?: anoDoMes(numero, hoje)
-    val juntos = MES_COM_ANO.findAll(t).map { it.groupValues[1] to it.groupValues[2].toInt() }.toList()
+    if (anos.isEmpty()) return anoDoMes(numero, hoje)
+    val juntos = mesesComAno(t)
+    if (anos.distinct().size == 1) {
+        val dito = juntos.singleOrNull()
+        val atual = YearMonth.from(hoje)
+        val virada = dito != null && dito <= atual && numero > dito.monthValue && YearMonth.of(dito.year, numero) > atual
+        return if (virada) anos.first() - 1 else anos.first()
+    }
     if (juntos.size != anos.size) return null
-    return juntos.filter { it.first == MESES_SEM_ACENTO[numero - 1] }.map { it.second }.distinct().singleOrNull()
+    return juntos.filter { it.monthValue == numero }.map { it.year }.distinct().singleOrNull()
 }
+
+/** Os meses ditos com o ano junto ("outubro de 2024"), na ordem da pergunta. */
+private fun mesesComAno(t: String): List<YearMonth> = MES_COM_ANO.findAll(t)
+    .map { YearMonth.of(it.groupValues[2].toInt(), MESES_SEM_ACENTO.indexOf(it.groupValues[1]) + 1) }.toList()
 
 /** O mês citado como AAAA-MM; null = a pergunta tem mais de um ano e não diz qual é o deste mês. */
 private fun mesCitado(t: String, numero: Int, hoje: LocalDate): String? =
     anoDoMesCitado(t, numero, hoje)?.let { "%04d-%02d".format(it, numero) }
 
+/** Como [mesCitado]; na dúvida, o primeiro dito com ano: melhor que um mês relativo, que a pessoa não pediu. */
+private fun mesCitadoOuPrimeiro(t: String, numero: Int, hoje: LocalDate): String? =
+    mesCitado(t, numero, hoje) ?: mesesComAno(t).firstOrNull { it.monthValue == numero }?.toString()
+
 private fun periodoCitado(t: String, hoje: LocalDate): String? {
     val meses = mesesCitados(t)
-    meses.singleOrNull()?.let { return mesCitado(t, it, hoje) }
+    meses.singleOrNull()?.let { return mesCitadoOuPrimeiro(t, it, hoje) }
     if (meses.isEmpty() && (" mes passado " in " $t " || " mes anterior " in " $t ")) return "anterior"
     return null
 }
@@ -334,10 +360,12 @@ private fun comMesesDoPedido(t: String, hoje: LocalDate, chamadas: List<ChamadaC
             val m = AAAA_MM.matchEntire(v)
             if (m != null) {
                 val numero = m.groupValues[2].toInt()
-                if (numero in citados) mesCitado(t, numero, hoje)?.let { args[chave] = it }
+                val anoFoiDito = ANO_DITO.findAll(t).any { it.value == m.groupValues[1] }
+                val dito = if (anoFoiDito) mesCitado(t, numero, hoje) else mesCitadoOuPrimeiro(t, numero, hoje)
+                if (numero in citados && dito != null) args[chave] = dito
             } else if (unico != null && chave != "comparar_com" && (v == "atual" || v == "anterior")) {
                 // o mês dito pelo nome ("de outubro") não é o relativo ao mês aberto
-                mesCitado(t, unico, hoje)?.let { args[chave] = it }
+                mesCitadoOuPrimeiro(t, unico, hoje)?.let { args[chave] = it }
             }
         }
         c.copy(args = args)
