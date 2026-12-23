@@ -42,10 +42,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -105,10 +109,31 @@ private fun formatarCentavos(centavos: Long): String {
     return "$reais,${(centavos % 100).toString().padStart(2, '0')}"
 }
 
+/** "123456" -> "1.234,56": o campo guarda só os dígitos e a pontuação é apenas desenho. */
+internal object DesenhoDeCentavos : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val digitos = text.text
+        val desenho = if (digitos.isEmpty()) "" else formatarCentavos(digitos.toLongOrNull() ?: 0L)
+        // As posições se correspondem pela quantidade de dígitos à direita (o desenho pode ter zeros a mais na frente)
+        return TransformedText(AnnotatedString(desenho), object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int {
+                var aDireita = digitos.length - offset
+                var posicao = desenho.length
+                while (aDireita > 0 && posicao > 0) if (desenho[--posicao].isDigit()) aDireita--
+                return posicao
+            }
+
+            override fun transformedToOriginal(offset: Int): Int =
+                (digitos.length - desenho.drop(offset).count { it.isDigit() }).coerceAtLeast(0)
+        })
+    }
+}
+
 /**
  * Campo de dinheiro em destaque: número grande no centro com cursor violeta.
  * Os dígitos entram da direita para a esquerda (5 -> 0,05; 50 -> 0,50), como na Nova Transação.
  * O texto guardado é "1234,56" (sem milhar); o chamador converte vírgula em ponto, como antes.
+ * O texto do campo são só os dígitos: devolver ao teclado outro texto a cada tecla o reinicia, e a tecla seguinte se perde.
  */
 @Composable
 fun CampoValor(
@@ -152,6 +177,7 @@ fun CampoValor(
                 style = estilo.copy(fontSize = 20.sp, color = mudo),
                 modifier = Modifier.padding(bottom = 5.dp)
             )
+            val digitados = if (valor.isBlank()) "" else centavosDe(valor).toString()
             val exibido = if (valor.isBlank()) "" else formatarCentavos(centavosDe(valor))
             // Largura medida direto do texto: IntrinsicSize.Min atrasava um quadro ao crescer,
             // cortando o dígito novo e deixando o cursor fora do lugar.
@@ -163,21 +189,16 @@ fun CampoValor(
             if (exibido.isEmpty()) Text("0,00", style = estilo.copy(color = mudo.copy(alpha = 0.5f)))
             BasicTextField(
                 value = TextFieldValue(
-                    text = exibido,
-                    selection = TextRange(exibido.length)
+                    text = digitados,
+                    selection = TextRange(digitados.length)
                 ),
                 onValueChange = { novo ->
                     val digitos = novo.text.filter { it.isDigit() }.take(9)
                     val centavos = digitos.toLongOrNull() ?: 0L
                     // Apagar o último dígito de "0,0x" esvazia o campo em vez de travar em 0,00
-                    aoMudar(
-                        when {
-                            digitos.isEmpty() -> ""
-                            centavos == 0L && novo.text.length < exibido.length -> ""
-                            else -> "%d,%02d".format(Locale.ROOT, centavos / 100, centavos % 100)
-                        }
-                    )
+                    aoMudar(if (digitos.isEmpty()) "" else "%d,%02d".format(Locale.ROOT, centavos / 100, centavos % 100))
                 },
+                visualTransformation = DesenhoDeCentavos,
                 singleLine = true,
                 textStyle = estilo,
                 cursorBrush = SolidColor(RoxoHero),
