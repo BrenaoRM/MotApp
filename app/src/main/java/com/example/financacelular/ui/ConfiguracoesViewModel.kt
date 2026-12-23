@@ -21,6 +21,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.financacelular.data.AppDatabase
 import com.example.financacelular.data.BackupManager
+import com.example.financacelular.data.BancoCorrompido
 import com.example.financacelular.data.ContaDrive
 import com.example.financacelular.data.RestauroBanco
 import com.example.financacelular.data.GoogleDriveService
@@ -34,25 +35,32 @@ import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 private const val ESCOPO_DRIVE = "https://www.googleapis.com/auth/drive.file"
 private const val MENSAGEM_EXPORT_FALHOU = "Falha ao enviar o backup"
+private const val MENSAGEM_ERRO_INESPERADO = "Algo deu errado. Confira o espaço livre e tente de novo"
 private const val TAG = "ConfiguracoesViewModel"
 
 private enum class AcaoPendenteDrive { BACKUP, RESTAURAR, SINCRONIZAR }
 
 /** Conta nova que já tem backup no Drive enquanto este aparelho também tem dados: o usuário escolhe qual vale. */
-class EscolhaBackup(val conta: String, val token: String, val arquivo: File)
+class EscolhaBackup(
+    val conta: String,
+    val token: String,
+    val arquivo: File,
+    /** O banco deste aparelho já estava marcado como danificado quando a pergunta apareceu. */
+    val bancoDanificado: Boolean
+)
 
 class ConfiguracoesViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -144,6 +152,9 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
         if (contaPrefs.getBoolean(ContaDrive.RESTAURO_REVERTIDO, false)) {
             contaPrefs.edit { putBoolean(ContaDrive.RESTAURO_REVERTIDO, false) }
             status("Backup não abriu. Dados mantidos", erro = true)
+        } else if (contaPrefs.getBoolean(ContaDrive.RESTAURO_FALHOU, false)) {
+            contaPrefs.edit { putBoolean(ContaDrive.RESTAURO_FALHOU, false) }
+            status("Falha ao restaurar o backup", erro = true)
         }
         revogarPendentes()
 
@@ -172,8 +183,7 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
     }
 
     private fun registarBackupRealizado() {
-        val formato = SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale.getDefault())
-        val dataFormatada = formato.format(Date())
+        val dataFormatada = ContaDrive.agoraFormatado()
         ultimaDataBackup = dataFormatada
         contaPrefs.edit { putString(ContaDrive.ULTIMA_DATA_BACKUP, dataFormatada) }
     }
@@ -202,6 +212,8 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
                 Log.w(TAG, "Nenhuma credencial Google", e)
                 status("Adicione uma conta Google no celular", erro = true)
                 onResult(false, null)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Falha no login Google", e)
                 status("Não foi possível entrar", erro = true)
@@ -236,12 +248,25 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
      * Roda uma ação de Drive com a trava de conta. Se ela pediu consentimento ao usuário, a trava
      * continua ligada até aoReceberResultadoAutorizacaoDrive terminar o fluxo.
      */
-    private fun comTrava(bloco: suspend () -> Unit) {
+    internal fun comTrava(bloco: suspend () -> Unit) {
         if (processando || escolhaBackup != null) return
         processando = true
+        executarComTrava(bloco)
+    }
+
+    /**
+     * Com a trava já ligada: roda [bloco] e a solta no fim. Um erro que ninguém tratou (armazenamento
+     * cheio, por exemplo) vira mensagem em vez de fechar o app.
+     */
+    private fun executarComTrava(bloco: suspend () -> Unit) {
         viewModelScope.launch {
             try {
                 bloco()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Falha no fluxo de backup", e)
+                status(MENSAGEM_ERRO_INESPERADO, erro = true)
             } finally {
                 if (!aguardandoConsentimento) processando = false
             }
@@ -250,20 +275,19 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
 
     fun realizarBackupNaNuvem(activity: Activity) = comTrava {
         status("Preparando o backup local...")
-        val context = getApplication<Application>()
-        val ficheiroBackup = BackupManager.exportarBaseDeDadosParaFicheiro(context)
-
-        if (ficheiroBackup == null) {
+        val conta = emailUtilizador
+        val envio = BackupManager.prepararEnvio(getApplication(), conta)
+        if (envio is BackupManager.Envio.Falhou || envio is BackupManager.Envio.ContaMudou) {
             status(MENSAGEM_EXPORT_FALHOU, erro = true)
             return@comTrava
         }
 
-        val accessToken = obterAccessTokenDrive(activity, AcaoPendenteDrive.BACKUP)
+        val accessToken = obterAccessTokenDrive(activity, AcaoPendenteDrive.BACKUP, conta)
         if (accessToken == null) {
-            ficheiroBackup.delete()
+            (envio as? BackupManager.Envio.Pronto)?.copia?.delete()
             return@comTrava
         }
-        continuarBackupComToken(accessToken, ficheiroBackup)
+        continuarBackupComToken(accessToken, conta, envio)
     }
 
     fun sincronizarOuEntrarGoogle(activity: Activity) {
@@ -280,14 +304,10 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
                 processando = false
                 return@iniciarLoginGoogle
             }
-            viewModelScope.launch {
-                try {
-                    status("Verificando o Google Drive...")
-                    val accessToken = obterAccessTokenDrive(activity, AcaoPendenteDrive.SINCRONIZAR, conta) ?: return@launch
-                    executarFluxoInteligenteDrive(accessToken, conta)
-                } finally {
-                    if (!aguardandoConsentimento) processando = false
-                }
+            executarComTrava {
+                status("Verificando o Google Drive...")
+                val accessToken = obterAccessTokenDrive(activity, AcaoPendenteDrive.SINCRONIZAR, conta) ?: return@executarComTrava
+                executarFluxoInteligenteDrive(accessToken, conta)
             }
         }
     }
@@ -298,8 +318,12 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
      */
     private suspend fun executarFluxoInteligenteDrive(accessToken: String, conta: String) {
         status("Procurando backup na nuvem...")
-        val context = getApplication<Application>()
-        val temporario = File.createTempFile("backup_nuvem_", ".db", context.cacheDir)
+        val temporario = try {
+            BackupManager.novoTemporario(getApplication(), BackupManager.PREFIXO_NUVEM)
+        } catch (e: IOException) {
+            abandonarConta(conta)
+            throw e
+        }
 
         when (GoogleDriveService.baixarBackup(accessToken, temporario)) {
             GoogleDriveService.ResultadoDownload.ERRO -> {
@@ -309,16 +333,24 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
             }
             GoogleDriveService.ResultadoDownload.SEM_BACKUP -> {
                 temporario.delete()
-                conectarEnviandoDadosDoAparelho(accessToken, conta)
+                // Sem backup na nuvem não há o que sobrescrever, mesmo com o banco marcado como danificado
+                conectarEnviandoDadosDoAparelho(accessToken, conta, aceitaCorrompido = true)
             }
             GoogleDriveService.ResultadoDownload.BAIXADO -> {
-                if (temDadosLocais(context)) {
-                    status("")
-                    escolhaBackup = EscolhaBackup(conta, accessToken, temporario)
-                } else {
-                    aplicarBackupDaNuvem(conta, temporario)
-                }
+                escolherOuAplicar(accessToken, conta, temporario)
             }
+        }
+    }
+
+    /** Banco danificado e recriado vazio também pergunta: a pessoa pode ter pedido só um backup. */
+    internal suspend fun escolherOuAplicar(accessToken: String, conta: String, baixado: File) {
+        val temDados = temDadosLocais(getApplication())
+        val danificado = BancoCorrompido.marcado(getApplication())
+        if (temDados || danificado) {
+            status("")
+            escolhaBackup = EscolhaBackup(conta, accessToken, baixado, danificado)
+        } else {
+            aplicarBackupDaNuvem(conta, baixado)
         }
     }
 
@@ -343,12 +375,14 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
-    private suspend fun conectarEnviandoDadosDoAparelho(accessToken: String, conta: String) {
+    private suspend fun conectarEnviandoDadosDoAparelho(accessToken: String, conta: String, aceitaCorrompido: Boolean) {
         val context = getApplication<Application>()
         status("A configurar backup automático...")
         val bancoExiste = context.getDatabasePath(AppDatabase.NOME_ARQUIVO_BANCO).exists()
-        val ficheiroBackup = BackupManager.exportarBaseDeDadosParaFicheiro(context)
-        if (bancoExiste && ficheiroBackup == null) {
+        val mesmaConta = conta.equals(emailUtilizador, ignoreCase = true)
+        val envio = BackupManager.prepararEnvio(context, emailUtilizador, aceitaCorrompido)
+        val ficheiroBackup = (envio as? BackupManager.Envio.Pronto)?.copia
+        if (ficheiroBackup == null && (bancoExiste || envio !is BackupManager.Envio.Falhou)) {
             status(MENSAGEM_EXPORT_FALHOU, erro = true)
             abandonarConta(conta)
             return
@@ -366,44 +400,48 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
             }
         }
         confirmarConta(conta)
-        if (ficheiroBackup != null) registarBackupRealizado()
+        if (ficheiroBackup != null) {
+            registarBackupRealizado()
+            // O que está no aparelho agora é o que vale: o backup automático volta a funcionar
+            contaPrefs.edit(commit = true) { remove(ContaDrive.BANCO_CORROMPIDO) }
+        }
         marcarBoasVindasComoConcluida()
-        status("Conta conectada")
+        status(if (mesmaConta) "Backup enviado" else "Conta conectada")
     }
 
     /**
      * Troca o banco local pelo backup baixado (validação, troca sob trava e `.bak` ficam em
-     * [RestauroBanco]). Nada de rede aqui: o app reinicia logo em seguida e a revogação da conta
-     * antiga fica para depois do reinício (revogarPendentes).
+     * [RestauroBanco], que também adota [conta] quando o banco novo abre). Nada de rede depois da troca: o
+     * app reinicia logo em seguida e as revogações ficam para depois do reinício (revogarPendentes).
      */
-    private suspend fun aplicarBackupDaNuvem(conta: String, baixado: File) {
+    internal suspend fun aplicarBackupDaNuvem(conta: String, baixado: File) {
         val context = getApplication<Application>()
         status("Backup encontrado! Restaurando dados...")
 
-        when (withContext(Dispatchers.IO) { RestauroBanco.restaurar(context, baixado) }) {
+        val resultado = ContaDrive.trava.withLock {
+            withContext(Dispatchers.IO) { RestauroBanco.restaurar(context, baixado, conta) }
+        }
+        when (resultado) {
             RestauroBanco.Resultado.INVALIDO -> {
                 status("Backup da nuvem incompatível", erro = true)
                 abandonarConta(conta)
             }
             RestauroBanco.Resultado.FALHOU -> {
                 status("Falha ao restaurar o backup", erro = true)
-                abandonarConta(conta)
+                contaPrefs.edit(commit = true) { putBoolean(ContaDrive.RESTAURO_FALHOU, true) }
+                if (!conta.equals(emailUtilizador, ignoreCase = true)) adiarRevogacao(conta)
             }
-            RestauroBanco.Resultado.OK -> {
-                confirmarConta(conta, revogarAnteriorAgora = false)
-                registarBackupRealizado()
-                marcarBoasVindasComoConcluida()
-                reiniciarApp(context)
-            }
+            RestauroBanco.Resultado.OK -> marcarBoasVindasComoConcluida()
         }
+        if (resultado.reabreATela) reiniciarApp(context)
     }
 
     /**
      * Grava [conta] como a conectada. A gravação vem antes da revogação da antiga (que depende de
      * rede), para o app nunca ficar com o banco de uma conta e o e-mail de outra. Revogação que
-     * falha (ou adiada) vai para a lista de pendentes e é tentada de novo ao abrir o app.
+     * falha vai para a lista de pendentes e é tentada de novo ao abrir o app.
      */
-    private suspend fun confirmarConta(conta: String, revogarAnteriorAgora: Boolean = true) {
+    private suspend fun confirmarConta(conta: String) {
         val anterior = emailUtilizador
         val mudou = !anterior.equals(conta, ignoreCase = true)
         contaPrefs.edit(commit = true) {
@@ -415,9 +453,7 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
         emailUtilizador = conta
         estaLogadoGoogle = true
         if (mudou) ultimaDataBackup = "Nunca"
-        if (mudou && anterior.isNotBlank()) {
-            if (revogarAnteriorAgora) revogarOuAdiar(anterior) else adiarRevogacao(anterior)
-        }
+        if (mudou && anterior.isNotBlank()) revogarOuAdiar(anterior)
     }
 
     /** A conta nova não foi adotada: tira a permissão que acabou de ganhar (a conectada atual não mexe). */
@@ -463,13 +499,9 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
         val escolha = escolhaBackup ?: return
         escolhaBackup = null
         processando = true
-        viewModelScope.launch {
-            try {
-                escolha.arquivo.delete()
-                conectarEnviandoDadosDoAparelho(escolha.token, escolha.conta)
-            } finally {
-                processando = false
-            }
+        executarComTrava {
+            escolha.arquivo.delete()
+            conectarEnviandoDadosDoAparelho(escolha.token, escolha.conta, aceitaCorrompido = escolha.bancoDanificado)
         }
     }
 
@@ -477,13 +509,7 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
         val escolha = escolhaBackup ?: return
         escolhaBackup = null
         processando = true
-        viewModelScope.launch {
-            try {
-                aplicarBackupDaNuvem(escolha.conta, escolha.arquivo)
-            } finally {
-                processando = false
-            }
-        }
+        executarComTrava { aplicarBackupDaNuvem(escolha.conta, escolha.arquivo) }
     }
 
     fun cancelarEscolhaBackup() {
@@ -502,44 +528,42 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
         val conta = emailUtilizador
         if (conta.isBlank() || processando) return
         processando = true
-        viewModelScope.launch {
-            try {
-                status("A desconectar...")
-                val context = getApplication<Application>()
-                // Se a permissão já foi retirada pela conta Google, não há o que revogar e o app não pode ficar preso
-                val revogada = revogarAcessoDrive(context, conta) || permissaoJaRetirada(context, conta)
-                var permissaoOrfa = false
-                if (!revogada) {
-                    if (!desconexaoForcavel) {
-                        desconexaoForcavel = true
-                        status("Sem internet. Toque de novo para desconectar", erro = true)
-                        return@launch
-                    }
-                    permissaoOrfa = true
+        executarComTrava {
+            status("A desconectar...")
+            val context = getApplication<Application>()
+            // Se a permissão já foi retirada pela conta Google, não há o que revogar e o app não pode ficar preso
+            val revogada = revogarAcessoDrive(context, conta) || permissaoJaRetirada(context, conta)
+            var permissaoOrfa = false
+            if (!revogada) {
+                if (!desconexaoForcavel) {
+                    desconexaoForcavel = true
+                    status("Sem internet. Toque de novo para desconectar", erro = true)
+                    return@executarComTrava
                 }
-                desconexaoForcavel = false
-                try {
-                    CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
-                } catch (_: Exception) {
-                }
-                contaPrefs.edit(commit = true) {
-                    remove(ContaDrive.EMAIL)
-                    remove(ContaDrive.ULTIMA_DATA_BACKUP)
-                }
-                if (permissaoOrfa) adiarRevogacao(conta)
-                emailUtilizador = ""
-                estaLogadoGoogle = false
-                ultimaDataBackup = "Nunca"
-                status(
-                    if (permissaoOrfa) {
-                        "Desconectado. A permissão será retirada do Google assim que houver conexão"
-                    } else {
-                        "Conta desconectada. Seus dados continuam neste aparelho"
-                    }
-                )
-            } finally {
-                processando = false
+                permissaoOrfa = true
             }
+            desconexaoForcavel = false
+            try {
+                CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            contaPrefs.edit(commit = true) {
+                remove(ContaDrive.EMAIL)
+                remove(ContaDrive.ULTIMA_DATA_BACKUP)
+            }
+            if (permissaoOrfa) adiarRevogacao(conta)
+            emailUtilizador = ""
+            estaLogadoGoogle = false
+            ultimaDataBackup = "Nunca"
+            status(
+                if (permissaoOrfa) {
+                    "Desconectado. A permissão será retirada do Google assim que houver conexão"
+                } else {
+                    "Conta desconectada. Seus dados continuam neste aparelho"
+                }
+            )
         }
     }
 
@@ -561,6 +585,8 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
                 .addOnFailureListener { continuacao.resumeWithException(it) }
         }
         true
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Log.e(TAG, "Falha ao revogar acesso ao Drive", e)
         false
@@ -575,6 +601,8 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
                 .addOnFailureListener { continuacao.resumeWithException(it) }
         }
         resultado.hasResolution()
+    } catch (e: CancellationException) {
+        throw e
     } catch (_: Exception) {
         false
     }
@@ -619,7 +647,8 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
             return
         }
 
-        viewModelScope.launch {
+        // Se o fluxo abrir o sheet de escolha, escolhaBackup já impede outra ação
+        executarComTrava {
             try {
                 val resultado = Identity.getAuthorizationClient(activity)
                     .getAuthorizationResultFromIntent(dataIntent)
@@ -627,39 +656,35 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
                 val token = resultado.accessToken
                 if (token == null) {
                     status("Permissão do Drive negada", erro = true)
-                    return@launch
+                    return@executarComTrava
                 }
                 val dono = donoDoToken(resultado)
                 if (!contaConfere(dono, conta)) {
                     status("Use a conta $conta", erro = true)
                     dono?.let { abandonarConta(it) }
-                    return@launch
+                    return@executarComTrava
                 }
 
                 when (acao) {
-                    AcaoPendenteDrive.BACKUP -> {
-                        val context = getApplication<Application>()
-                        val ficheiroBackup = BackupManager.exportarBaseDeDadosParaFicheiro(context)
-                        if (ficheiroBackup == null) {
-                            status(MENSAGEM_EXPORT_FALHOU, erro = true)
-                        } else {
-                            continuarBackupComToken(token, ficheiroBackup)
-                        }
-                    }
+                    AcaoPendenteDrive.BACKUP ->
+                        continuarBackupComToken(token, conta, BackupManager.prepararEnvio(getApplication(), conta))
                     AcaoPendenteDrive.RESTAURAR -> continuarRestauroComToken(token)
                     AcaoPendenteDrive.SINCRONIZAR -> executarFluxoInteligenteDrive(token, conta)
                 }
             } catch (e: ApiException) {
                 Log.e(TAG, "Permissão do Drive negada", e)
                 status("Permissão do Drive negada", erro = true)
-            } finally {
-                // Se o fluxo abriu o sheet de escolha, escolhaBackup já impede outra ação
-                processando = false
             }
         }
     }
 
-    private suspend fun continuarBackupComToken(accessToken: String, ficheiroBackup: File) {
+    private suspend fun continuarBackupComToken(accessToken: String, conta: String, envio: BackupManager.Envio) {
+        val ficheiroBackup = when (envio) {
+            is BackupManager.Envio.Pronto -> envio.copia
+            // Banco recriado depois de um estrago: baixa o backup e pergunta em vez de sobrescrever
+            BackupManager.Envio.BancoCorrompido -> return executarFluxoInteligenteDrive(accessToken, conta)
+            else -> return status(MENSAGEM_EXPORT_FALHOU, erro = true)
+        }
         status("Enviando para o Google Drive...")
         val sucesso = try {
             GoogleDriveService.uploadBackup(accessToken, ficheiroBackup)
@@ -677,9 +702,8 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
 
     private suspend fun continuarRestauroComToken(accessToken: String) {
         status("Baixando backup da nuvem...")
-        val context = getApplication<Application>()
         // Baixa para um temporário: o banco local só é trocado depois de validar o arquivo
-        val temporario = File.createTempFile("backup_nuvem_", ".db", context.cacheDir)
+        val temporario = BackupManager.novoTemporario(getApplication(), BackupManager.PREFIXO_NUVEM)
 
         when (GoogleDriveService.baixarBackup(accessToken, temporario)) {
             GoogleDriveService.ResultadoDownload.BAIXADO -> aplicarBackupDaNuvem(emailUtilizador, temporario)
@@ -742,6 +766,8 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
                     resultado.accessToken
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Falha na autorização do Drive", e)
             status("Falha na autorização do Drive", erro = true)

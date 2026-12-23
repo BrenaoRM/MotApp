@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
    A conta do Google Drive (e-mail, data do último backup) não vai no backup do Android: veja ContaDrive.kt.
+   Também ficam fora o modelo da IA (`ia/`, passa do limite de 25 MB do backup na nuvem e o app ficaria sem
+   backup nenhum), o estado dele (`ia_avancada.xml`) e as cópias do banco feitas no restauro ou num estrago.
    Este arquivo vale para aparelhos anteriores à API 31.
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="financacelular_conta.xml"/>
+    <exclude domain="sharedpref" path="ia_avancada.xml"/>
+    <exclude domain="file" path="ia/"/>
+    <exclude domain="database" path="financa_celular.db.bak"/>
+    <exclude domain="database" path="financa_celular.db.novo"/>
+    <exclude domain="database" path="financa_celular.corrompido.db"/>
+    <exclude domain="database" path="financa_celular.corrompido.db-wal"/>
+    <exclude domain="database" path="financa_celular.corrompido.db-shm"/>
 </full-backup-content>

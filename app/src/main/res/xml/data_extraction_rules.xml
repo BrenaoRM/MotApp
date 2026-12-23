@@ -2,12 +2,28 @@
 <!--
    A conta do Google Drive (e-mail, data do último backup) não vai no backup do Android nem na
    transferência entre aparelhos: veja ContaDrive.kt.
+   Também ficam fora o modelo da IA (`ia/`, passa do limite de 25 MB do backup na nuvem e o app ficaria sem
+   backup nenhum), o estado dele (`ia_avancada.xml`) e as cópias do banco feitas no restauro ou num estrago.
 -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="financacelular_conta.xml"/>
+        <exclude domain="sharedpref" path="ia_avancada.xml"/>
+        <exclude domain="file" path="ia/"/>
+        <exclude domain="database" path="financa_celular.db.bak"/>
+        <exclude domain="database" path="financa_celular.db.novo"/>
+        <exclude domain="database" path="financa_celular.corrompido.db"/>
+        <exclude domain="database" path="financa_celular.corrompido.db-wal"/>
+        <exclude domain="database" path="financa_celular.corrompido.db-shm"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="financacelular_conta.xml"/>
+        <exclude domain="sharedpref" path="ia_avancada.xml"/>
+        <exclude domain="file" path="ia/"/>
+        <exclude domain="database" path="financa_celular.db.bak"/>
+        <exclude domain="database" path="financa_celular.db.novo"/>
+        <exclude domain="database" path="financa_celular.corrompido.db"/>
+        <exclude domain="database" path="financa_celular.corrompido.db-wal"/>
+        <exclude domain="database" path="financa_celular.corrompido.db-shm"/>
     </device-transfer>
 </data-extraction-rules>

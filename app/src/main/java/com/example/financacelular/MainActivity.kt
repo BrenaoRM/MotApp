@@ -37,6 +37,7 @@ import java.util.Calendar
 import java.util.concurrent.TimeUnit
 import androidx.lifecycle.lifecycleScope
 import com.example.financacelular.data.AppDatabase
+import com.example.financacelular.data.BackupManager
 import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.data.RestauroBanco
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +87,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             RestauroBanco.concluirPendente(applicationContext)
             bancoPronto.value = true
+            BackupManager.limparTemporariosEsquecidos(applicationContext)
             FinancaRepository
                 .getInstance(AppDatabase.getInstance(applicationContext))
                 .gerarRecorrentesPendentes()

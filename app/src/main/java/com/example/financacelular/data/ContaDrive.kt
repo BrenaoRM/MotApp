@@ -3,6 +3,10 @@ package com.example.financacelular.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import kotlinx.coroutines.sync.Mutex
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Preferências da conta do Google Drive, num arquivo à parte (`financacelular_conta.xml`) que fica
@@ -20,7 +24,21 @@ object ContaDrive {
     const val CONTAS_A_REVOGAR = "contas_a_revogar"
     const val RESTAURO_PENDENTE = "restauro_pendente"
     const val RESTAURO_REVERTIDO = "restauro_revertido"
+    /** Até onde o restauro foi (ver [RestauroBanco]). Sem etapa e com [RESTAURO_PENDENTE] = troca feita pela 1.33 ou anterior. */
+    const val RESTAURO_ETAPA = "restauro_etapa"
+    /** Conta que passa a valer quando o Room abrir o banco restaurado. */
+    const val RESTAURO_CONTA = "restauro_conta"
+    /** A troca do banco falhou e a tela reiniciou: a mensagem aparece depois. */
+    const val RESTAURO_FALHOU = "restauro_falhou"
+    /** O SQLite acusou corrupção e o banco foi recriado vazio: nada vai para o Drive sem a pessoa escolher. */
+    const val BANCO_CORROMPIDO = "banco_corrompido"
     private const val MIGRADO = "migrado"
+
+    /**
+     * Uma por processo: o backup automático e os fluxos de conta não copiam nem trocam o banco ao mesmo
+     * tempo. Ordem das travas: esta, a de [RestauroBanco], a de [AppDatabase]. Não é reentrante.
+     */
+    val trava = Mutex()
 
     fun prefs(context: Context): SharedPreferences {
         val app = context.applicationContext
@@ -50,6 +68,9 @@ object ContaDrive {
         }
         return conta
     }
+
+    /** A data de um backup feito agora, como aparece nas Configurações. */
+    fun agoraFormatado(): String = SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale.getDefault()).format(Date())
 
     fun email(context: Context): String = prefs(context).getString(EMAIL, "") ?: ""
 }
