@@ -26,4 +26,5 @@ rootProject.name = "Finance APP"
 include(":app")
 include(":dominio")
 include(":dados")
+include(":ia")
 include(":design")

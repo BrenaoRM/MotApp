@@ -61,7 +61,7 @@ A IA avançada exige processador `arm64-v8a` com `dotprod` e `fp16` e memória s
 | Jetpack Compose (BOM) + Material 3 | 2026.02.01 |
 | Room | 2.8.5, schema versão 20 (`dados/schemas/`) |
 | Navigation Compose / WorkManager | 2.9.8 / 2.9.0 |
-| llama.cpp (código nativo da IA avançada) | tag em `app/src/main/cpp/VERSAO_LLAMA_CPP` |
+| llama.cpp (código nativo da IA avançada) | tag em `ia/src/main/cpp/VERSAO_LLAMA_CPP` |
 | NDK / CMake | 27.1.12297006 / 3.22.1 |
 | minSdk / targetSdk / compileSdk | 26 / 36 / 37 |
 | Java alvo | 11 |
@@ -89,7 +89,7 @@ app/src/main/java/com/example/financacelular/
 ├── ia/           cálculos do Assistente, recomendações e gastos fora do padrão
 │   └── llm/      IA avançada: download, motor, ferramentas e verificação
 └── worker/       backup automático e lembrete de fatura
-app/src/main/cpp/ ponte com o llama.cpp
+ia/src/main/cpp/ ponte com o llama.cpp
 ```
 
 A tela (Compose) observa o estado do ViewModel; o ViewModel lê e grava pelo `FinancaRepository`, que usa os DAOs do Room. Valores em dinheiro são guardados como `Long` em centavos. A regra de quando um lançamento conta (por exemplo, compra no cartão só com a fatura paga) fica num lugar só, `data/RegraDeRealizacao.kt`. Qualquer falha da sugestão de categoria vira "sem sugestão".

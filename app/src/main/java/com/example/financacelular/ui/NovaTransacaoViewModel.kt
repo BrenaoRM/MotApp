@@ -236,12 +236,23 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
         aoSalvarComSucesso: () -> Unit
     ) {
         if (salvando || concluido) return
+        // Vale o que estava na tela no toque: a gravação espera o banco e o formulário pode mudar enquanto isso
+        val tipo = tipo
+        val data = data
+        val formaPagamento = formaPagamento
+        val ehRecorrente = ehRecorrente
+        val ehParcelado = ehParcelado
+        val numeroParcelas = numeroParcelas
+        val categoriaSelecionada = categoriaSelecionada
+        val estabelecimentoDetectado = estabelecimentoDetectado
+        val nomeFinal = descricao.trim()
+        val nomeDaCategoriaNova = nomeCategoriaDigitada.trim()
         val valorNumerico = valor.replace(".", "").replace(',', '.').toDoubleOrNull() ?: 0.0
         if (valorNumerico <= 0.0) {
             aoErro("Informe o valor")
             return
         }
-        if (descricao.isBlank()) {
+        if (nomeFinal.isEmpty()) {
             aoErro("Informe a descrição")
             return
         }
@@ -252,7 +263,7 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
             aoErro("Escolha um cartão")
             return
         }
-        if (categoriaSelecionada?.let { it.tipo != tipo } == true) {
+        if (categoriaSelecionada != null && categoriaSelecionada.tipo != tipo) {
             aoErro(if (tipo == TipoTransacao.DESPESA) "Escolha uma categoria de gasto" else "Escolha uma categoria de ganho")
             return
         }
@@ -268,12 +279,10 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
                     return@launch
                 }
 
-                val nomeDaCategoriaNova = nomeCategoriaDigitada.trim()
                 if (categoriaSelecionada == null && nomeDaCategoriaNova.isEmpty()) {
                     aoErro("Escolha uma categoria")
                     return@launch
                 }
-                val nomeFinal = descricao.trim()
                 val diaFechamento = cartao?.diaFechamento ?: 31
                 val mesDoLancamento = if (ehCredito) mesDaFaturaDaCompra(data, diaFechamento) else YearMonth.from(data)
 

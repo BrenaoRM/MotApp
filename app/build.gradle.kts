@@ -43,8 +43,6 @@ fun resolverVersionCode(versionName: String): Int {
 android {
     namespace = "com.example.financacelular"
     compileSdk = libs.versions.compileSdk.get().toInt()
-    // NDK e CMake do llama.cpp (MotorLlm); o CI instala as mesmas versões
-    ndkVersion = libs.versions.ndk.get()
 
     // --- CONFIGURAÇÃO DA ASSINATURA OFICIAL ---
     signingConfigs {
@@ -69,23 +67,9 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // ONNX Runtime só no arm64 (celulares atuais); em outras ABIs o modelo não abre e a IA desliga sozinha
+        // O mesmo limite do :ia, para os .so que vierem de outras bibliotecas
         ndk {
             abiFilters += listOf("arm64-v8a")
-        }
-
-        // llama.cpp estático dentro de libmotor_llm.so (ver src/main/cpp/CMakeLists.txt)
-        externalNativeBuild {
-            cmake {
-                arguments += listOf("-DGGML_OPENMP=OFF", "-DLLAMA_CURL=OFF", "-DBUILD_SHARED_LIBS=OFF")
-            }
-        }
-    }
-
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = libs.versions.cmake.get()
         }
     }
 
@@ -107,7 +91,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    // .so comprimido dentro do APK: o ONNX Runtime cai de ~33 MB para ~12 MB no download (extraído na instalação)
+    // .so comprimido dentro do APK: download menor (extraído na instalação)
     packaging {
         jniLibs {
             useLegacyPackaging = true
@@ -122,23 +106,14 @@ android {
         unitTests.all { test ->
             // A falha mostra a mensagem do assert no log (no CI não há como abrir o relatório)
             test.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-            // `-Dexportar.fatos=<saida.jsonl>` liga o ExportarFatosParaTreino (dados de treino do LLM)
-            providers.systemProperty("exportar.fatos").orNull?.let { test.systemProperty("exportar.fatos", it) }
-            // exportar.cenarios=<saida.jsonl> (e exportar.quantos=N): cenários do gerador de conversas
-            for (nome in listOf("exportar.cenarios", "exportar.quantos")) {
-                providers.systemProperty(nome).orNull?.let { test.systemProperty(nome, it) }
-            }
         }
-    }
-    sourceSets {
-        // Arquivos de exemplo dos testes também visíveis nos testes no aparelho
-        getByName("androidTest").resources.directories.add("$projectDir/src/test/resources")
     }
 }
 
 dependencies {
     implementation(project(":dominio"))
     implementation(project(":dados"))
+    implementation(project(":ia"))
     implementation(project(":design"))
 
     // Google Sign-In e Play Services

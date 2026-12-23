@@ -9,8 +9,10 @@ import com.example.financacelular.dominio.modelo.FormaPagamento
 import com.example.financacelular.dominio.modelo.TipoTransacao
 import com.example.financacelular.dominio.modelo.Transacao
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -179,6 +181,37 @@ class NovaTransacaoViewModelTest : TesteComBancoDoApp() {
         nova.onCategoriaChange(categoria("Alimentação"))
         assertEquals("concluiu", salvar())
         assertEquals(1, transacoesGravadas().size)
+    }
+
+    @Test
+    fun mudarOFormularioEnquantoOBancoEstaOcupadoNaoMudaOQueFoiSalvo() = runBlocking {
+        val lazer = categoria("Lazer")
+        preencher(lazer, LocalDate.of(2026, 10, 5))
+        val bancoLivre = CompletableDeferred<Unit>()
+        val bancoOcupado = CompletableDeferred<Unit>()
+        val outraGravacao = launch(Dispatchers.IO) {
+            repo.emTransacao {
+                bancoOcupado.complete(Unit)
+                bancoLivre.await()
+            }
+        }
+        bancoOcupado.await()
+
+        val salvou = CompletableDeferred<String>()
+        nova.salvar("", aoErro = { salvou.complete(it) }) { salvou.complete("concluiu") }
+        nova.onDataChange(LocalDate.of(2026, 12, 25))
+        nova.onDescricaoChange("Outra coisa")
+        nova.onCategoriaChange(null)
+        bancoLivre.complete(Unit)
+        outraGravacao.join()
+
+        assertEquals("concluiu", withTimeout(10_000) { salvou.await() })
+        val gravada = repo.lancamentos.listarTransacoes().first().single()
+        assertEquals(
+            listOf(LocalDate.of(2026, 10, 5), "2026-10", "Fone", lazer.id),
+            listOf(gravada.data, gravada.anoMes, gravada.descricao, gravada.categoriaId)
+        )
+        assertEquals(9, repo.categorias.listarCategorias().first().size)
     }
 
     @Test

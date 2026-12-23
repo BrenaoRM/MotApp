@@ -27,7 +27,7 @@ sealed interface EstadoAssistente {
 }
 
 /** Resultado completo: o [estado] da tela e todos os [atipicos] da janela (o chat responde de qualquer mês). */
-internal data class AnaliseCompleta(val estado: EstadoAssistente, val atipicos: List<Atipico>)
+data class AnaliseCompleta(val estado: EstadoAssistente, val atipicos: List<Atipico>)
 
 /** Junta detector e recomendador no que a aba Assistente mostra. Puro e sem Android: roda em `Dispatchers.Default`. */
 object AnaliseDoAssistente {
@@ -51,7 +51,7 @@ object AnaliseDoAssistente {
         hoje: LocalDate = LocalDate.now(),
     ): EstadoAssistente = analisar(transacoes, categorias, recorrentes, orcamentos, dispensados, mesAtual, hoje).estado
 
-    internal fun analisar(
+    fun analisar(
         transacoes: List<Transacao>,
         categorias: List<Categoria>,
         recorrentes: List<DespesaRecorrente>,
