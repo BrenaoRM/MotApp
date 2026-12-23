@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 /** Título de seção em texto simples, como na Home; [lateral] é um complemento discreto à direita. */
 /** Alternador preto e branco de cantos quase retos: a opção ativa vira a cor do texto (preto no claro, branco no escuro). */
 @Composable
-internal fun SeletorQuadrado(
+fun SeletorQuadrado(
     opcoes: List<String>,
     indiceSelecionado: Int,
     aoSelecionar: (Int) -> Unit

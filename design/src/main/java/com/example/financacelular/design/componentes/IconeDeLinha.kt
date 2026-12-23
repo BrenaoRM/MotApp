@@ -14,7 +14,7 @@ import com.example.financacelular.design.tema.Tamanho
 
 /** Ícone neutro de 44dp no início de uma linha (o mesmo de Categorias), sem cor de destaque. */
 @Composable
-internal fun IconeDeLinha(icone: androidx.compose.ui.graphics.vector.ImageVector) {
+fun IconeDeLinha(icone: androidx.compose.ui.graphics.vector.ImageVector) {
     Box(
         modifier = Modifier
             .size(44.dp)

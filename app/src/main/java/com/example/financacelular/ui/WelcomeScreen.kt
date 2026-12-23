@@ -30,7 +30,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.financacelular.R
+import com.example.financacelular.design.R
 import com.example.financacelular.design.componentes.BotaoPrincipal
 import com.example.financacelular.design.componentes.BotaoSecundario
 import com.example.financacelular.design.componentes.CampoApp

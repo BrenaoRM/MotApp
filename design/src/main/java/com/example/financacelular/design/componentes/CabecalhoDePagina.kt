@@ -42,7 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.financacelular.R
+import com.example.financacelular.design.R
 import com.example.financacelular.design.tema.RoxoHero
 import com.example.financacelular.design.tema.Tamanho
 import com.example.financacelular.design.tema.dimens

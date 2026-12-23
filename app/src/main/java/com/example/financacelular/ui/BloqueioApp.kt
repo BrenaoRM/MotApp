@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.fragment.app.FragmentActivity
-import com.example.financacelular.R
+import com.example.financacelular.design.R
 import com.example.financacelular.design.componentes.BotaoPrincipal
 import com.example.financacelular.design.tema.RoxoHero
 

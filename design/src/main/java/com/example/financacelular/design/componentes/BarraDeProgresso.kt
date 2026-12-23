@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.example.financacelular.design.tema.RoxoHero
 
 @Composable
-internal fun BarraDeProgresso(progresso: Float, descricao: String) {
+fun BarraDeProgresso(progresso: Float, descricao: String) {
     Box(
         modifier = Modifier
             .fillMaxWidth()

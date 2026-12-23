@@ -44,14 +44,14 @@ import com.example.financacelular.design.tema.Tamanho
 import com.example.financacelular.design.tema.dimens
 
 /** Altura da ilha; mantenha em sincronia com `ALTURA_BARRA_FLUTUANTE` em InsetsPadrao.kt. */
-internal val AlturaIlha = 66.dp
+val AlturaIlha = 66.dp
 
 /**
  * Barra de ação das telas internas: a mesma ilha da navegação (largura, 66dp, cantos 20dp, borda e sombra),
  * com o botão da tela dentro. A região de baixo nunca muda de tamanho nem de posição entre as telas.
  */
 @Composable
-internal fun IlhaDeAcao(conteudo: @Composable RowScope.() -> Unit) {
+fun IlhaDeAcao(conteudo: @Composable RowScope.() -> Unit) {
     val forma = RoundedCornerShape(20.dp)
     Box(
         modifier = Modifier
@@ -79,7 +79,7 @@ private val FormaBotaoIlha = RoundedCornerShape(14.dp)
 
 /** Botão cheio dentro da ilha de ação (46dp, cantos 14dp, como o botão + da navegação). */
 @Composable
-internal fun BotaoIlha(
+fun BotaoIlha(
     texto: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -106,7 +106,7 @@ internal fun BotaoIlha(
 
 /** Botão secundário dentro da ilha: contorno e fundo suaves na mesma cor. */
 @Composable
-internal fun BotaoIlhaSuave(
+fun BotaoIlhaSuave(
     texto: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -132,7 +132,7 @@ internal fun BotaoIlhaSuave(
 
 /** Campo de busca para dentro da ilha de ação (sem sombra nem borda próprias). */
 @Composable
-internal fun CampoBuscaIlha(
+fun CampoBuscaIlha(
     valor: String,
     aoMudar: (String) -> Unit,
     placeholder: String,

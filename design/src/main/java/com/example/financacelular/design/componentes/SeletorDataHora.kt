@@ -62,7 +62,7 @@ private enum class DialogoSeletor { INICIO, FIM }
  * com atalhos de duração. As contas do fim estão em [HorarioDoEvento].
  */
 @Composable
-internal fun SeletorDataHora(
+fun SeletorDataHora(
     data: LocalDate,
     horario: HorarioDoEvento,
     diaInteiro: Boolean,

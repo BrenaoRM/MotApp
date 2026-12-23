@@ -56,7 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
-import com.example.financacelular.R
+import com.example.financacelular.design.R
 import com.example.financacelular.design.componentes.BotaoPrincipal
 import com.example.financacelular.design.componentes.BotaoSecundario
 import com.example.financacelular.design.componentes.CabecalhoDeFolha

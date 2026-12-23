@@ -71,7 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.financacelular.R
+import com.example.financacelular.design.R
 import com.example.financacelular.data.AppDatabase
 import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.design.componentes.BlocoDeEscolha
