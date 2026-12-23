@@ -1,5 +1,6 @@
 package com.example.financacelular.ia.llm
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
 import java.util.concurrent.CancellationException
@@ -30,6 +31,9 @@ interface MotorDeTexto {
     suspend fun preparar(prefixo: String, arquivo: File?) {}
 
     fun liberar()
+
+    /** Como [liberar], mas só volta quando a memória do modelo já foi devolvida: para abrir outro em seguida. */
+    suspend fun liberarEEsperar() = liberar()
 }
 
 /** De onde veio o estado do último [MotorDeTexto.preparar] e quanto custou. */
@@ -60,6 +64,8 @@ class MotorLlm private constructor(handle: Long) : MotorDeTexto {
     private val geracoes = AtomicLong(0)
     private val emAndamento = AtomicLong(0) // id da geração que está no llama.cpp agora (0 = nenhuma)
     private val fila = Executors.newSingleThreadExecutor { r -> Thread(null, r, "MotorLlm", 8L shl 20) }
+
+    private val solto = CompletableDeferred<Unit>()
 
     @Volatile
     private var liberado = false
@@ -155,10 +161,19 @@ class MotorLlm private constructor(handle: Long) : MotorDeTexto {
             if (handle != 0L) nativeCancelar(handle, Long.MAX_VALUE)
             fila.execute {
                 val h = synchronized(trava) { handle.also { handle = 0L } }
-                if (h != 0L) nativeLiberar(h)
+                try {
+                    if (h != 0L) nativeLiberar(h)
+                } finally {
+                    solto.complete(Unit)
+                }
             }
             fila.shutdown()
         }
+    }
+
+    override suspend fun liberarEEsperar() {
+        liberar()
+        solto.await()
     }
 
     /** Chamado pelo JNI a cada pedaço de UTF-8 completo. */

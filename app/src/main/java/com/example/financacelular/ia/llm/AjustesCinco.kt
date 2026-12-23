@@ -93,8 +93,8 @@ private fun comIntervalo(t: String, hoje: LocalDate, chamadas: List<ChamadaCinco
     val i1 = MESES_SEM_ACENTO.indexOf(n1) + 1
     val i2 = MESES_SEM_ACENTO.indexOf(n2) + 1
     if (i1 == i2 || chamadas.none { it.funcao == "consultar" }) return chamadas
-    var a1 = anoDoMesCitado(t, i1, hoje)
-    val a2 = anoDoMesCitado(t, i2, hoje)
+    var a1 = anoDoMesCitado(t, i1, hoje) ?: return chamadas
+    val a2 = anoDoMesCitado(t, i2, hoje) ?: return chamadas
     if (YearMonth.of(a1, i1) > YearMonth.of(a2, i2)) a1 -= 1
     val base = LinkedHashMap(chamadas.first { it.funcao == "consultar" }.args).apply {
         remove("comparar_com")
@@ -253,20 +253,30 @@ private fun comQuantos(t: String, chamadas: List<ChamadaCinco>): List<ChamadaCin
 private fun comMesDaMudanca(t: String, hoje: LocalDate, chamadas: List<ChamadaCinco>): List<ChamadaCinco> {
     val citados = mesesCitados(t)
     if (citados.size < 2) return chamadas
-    val novo = citados.max()
+    val novo = citados.map { mesCitado(t, it, hoje) ?: return chamadas }.max()
     return chamadas.map { c ->
         if (c.funcao != "explicar_mudanca" || c.args["mes"] !in listOf(null, "atual", "anterior")) c
-        else c.copy(args = LinkedHashMap(c.args).apply { put("mes", "%04d-%02d".format(anoDoMesCitado(t, novo, hoje), novo)) })
+        else c.copy(args = LinkedHashMap(c.args).apply { put("mes", novo) })
     }
 }
 
-private val NUMERO_NA_FALA = Regex("(?<![0-9/,.])([0-9]{1,6}(?:[.,][0-9]{1,2})?)(?![0-9/%])")
+/** "1.500" e "1.500,90" (milhar com ponto), "1500", "12,50"; o "mil" depois do número multiplica. Data não é valor. */
+private val NUMERO_NA_FALA = Regex(
+    "(?<![0-9/,.])([0-9]{1,3}(?:\\.[0-9]{3})+(?:,[0-9]{1,2})?|[0-9]{1,6}(?:[.,][0-9]{1,2})?)(?![0-9/%]|[.,][0-9])( ?(?:mil|k)\\b)?",
+    RegexOption.IGNORE_CASE,
+)
+private val COM_MILHAR = Regex("[0-9]{1,3}(\\.[0-9]{3})+(,[0-9]{1,2})?")
+
+private fun valorEscrito(numero: String, emMil: Boolean): String {
+    val valor = (if (COM_MILHAR.matches(numero)) numero.replace(".", "") else numero).replace(',', '.')
+    return if (emMil) valor.toBigDecimal().movePointRight(3).stripTrailingZeros().toPlainString() else valor
+}
 
 /** "Anota 12 de pão": o modelo esquece o valor que a pessoa disse; um número só na fala é o valor. */
 private fun comValorDito(pergunta: String, chamadas: List<ChamadaCinco>): List<ChamadaCinco> {
     if (chamadas.none { it.funcao == "registrar_gasto" && it.args["valor"] == null }) return chamadas
-    val numeros = NUMERO_NA_FALA.findAll(pergunta).map { it.groupValues[1] }.toList()
-    val valor = numeros.singleOrNull()?.replace(',', '.') ?: return chamadas
+    val valor = NUMERO_NA_FALA.findAll(pergunta).map { valorEscrito(it.groupValues[1], it.groupValues[2].isNotEmpty()) }
+        .toList().singleOrNull() ?: return chamadas
     return chamadas.map { c ->
         if (c.funcao == "registrar_gasto" && c.args["valor"] == null) c.copy(args = LinkedHashMap(c.args).apply { put("valor", valor) })
         else c
@@ -287,13 +297,27 @@ private fun anoDoMes(numero: Int, hoje: LocalDate) = if (numero <= hoje.monthVal
 private fun mesesCitados(t: String) =
     MESES_SEM_ACENTO.withIndex().filter { (_, nome) -> " $nome " in " $t " }.map { it.index + 1 }
 
-/** "novembro" sem ano é o mais recente que já passou (ou o atual); com ano na pergunta, o ano dito. */
-private fun anoDoMesCitado(t: String, numero: Int, hoje: LocalDate) =
-    ANO_DITO.find(t)?.groupValues?.get(1)?.toInt() ?: anoDoMes(numero, hoje)
+private val MES_COM_ANO = Regex("\\b(${MESES_SEM_ACENTO.joinToString("|")})(?: de| do ano de)? (20[0-9]{2})\\b")
+
+/**
+ * "novembro" sem ano é o mais recente que já passou (ou o atual); com um ano na pergunta, o ano dito. Com dois anos, cada
+ * mês fica com o ano dito junto dele; null = não dá para saber qual é o ano deste mês.
+ */
+private fun anoDoMesCitado(t: String, numero: Int, hoje: LocalDate): Int? {
+    val anos = ANO_DITO.findAll(t).map { it.value.toInt() }.toList()
+    if (anos.distinct().size <= 1) return anos.firstOrNull() ?: anoDoMes(numero, hoje)
+    val juntos = MES_COM_ANO.findAll(t).map { it.groupValues[1] to it.groupValues[2].toInt() }.toList()
+    if (juntos.size != anos.size) return null
+    return juntos.filter { it.first == MESES_SEM_ACENTO[numero - 1] }.map { it.second }.distinct().singleOrNull()
+}
+
+/** O mês citado como AAAA-MM; null = a pergunta tem mais de um ano e não diz qual é o deste mês. */
+private fun mesCitado(t: String, numero: Int, hoje: LocalDate): String? =
+    anoDoMesCitado(t, numero, hoje)?.let { "%04d-%02d".format(it, numero) }
 
 private fun periodoCitado(t: String, hoje: LocalDate): String? {
     val meses = mesesCitados(t)
-    meses.singleOrNull()?.let { return "%04d-%02d".format(anoDoMesCitado(t, it, hoje), it) }
+    meses.singleOrNull()?.let { return mesCitado(t, it, hoje) }
     if (meses.isEmpty() && (" mes passado " in " $t " || " mes anterior " in " $t ")) return "anterior"
     return null
 }
@@ -310,10 +334,10 @@ private fun comMesesDoPedido(t: String, hoje: LocalDate, chamadas: List<ChamadaC
             val m = AAAA_MM.matchEntire(v)
             if (m != null) {
                 val numero = m.groupValues[2].toInt()
-                if (numero in citados) args[chave] = "%04d-%02d".format(anoDoMesCitado(t, numero, hoje), numero)
+                if (numero in citados) mesCitado(t, numero, hoje)?.let { args[chave] = it }
             } else if (unico != null && chave != "comparar_com" && (v == "atual" || v == "anterior")) {
                 // o mês dito pelo nome ("de outubro") não é o relativo ao mês aberto
-                args[chave] = "%04d-%02d".format(anoDoMesCitado(t, unico, hoje), unico)
+                mesCitado(t, unico, hoje)?.let { args[chave] = it }
             }
         }
         c.copy(args = args)
@@ -366,13 +390,14 @@ private fun comDoisMeses(t: String, hoje: LocalDate, chamadas: List<ChamadaCinco
     val citados = mesesCitados(t)
     val relativos = " mes passado " in " $t " && Regex("\\b(desse|esse|este|deste) mes\\b").containsMatchIn(t)
     if (citados.size != 2 && !relativos) return chamadas
+    val doisMeses = if (citados.size == 2) citados.map { mesCitado(t, it, hoje) ?: return chamadas } else null
     val saida = ArrayList<ChamadaCinco>()
     val qualMes = citados.size == 2 && Regex("\\b(qual|em qual) mes\\b").containsMatchIn(t) && " ou " in " $t "
     for (c in chamadas) {
         saida += c
         if (qualMes && c.funcao == "consultar") {
             // "em qual mês gastei mais: outubro ou novembro?" = os dois meses lado a lado, um por linha
-            val dois = citados.map { "%04d-%02d".format(anoDoMesCitado(t, it, hoje), it) }
+            val dois = doisMeses.orEmpty().sorted()
             val args = LinkedHashMap(c.args).apply {
                 remove("comparar_com"); put("periodo", dois.first()); put("ate_mes", dois.last()); put("agrupar", "mes")
             }
@@ -385,9 +410,7 @@ private fun comDoisMeses(t: String, hoje: LocalDate, chamadas: List<ChamadaCinco
             (c.funcao == "consultar" && c.args["comparar_com"] == null && c.args["agrupar"] != "mes" &&
                 c.args["ate_mes"] == null)
         if (!unica || !simples || saida.size >= MAX_CHAMADAS) continue
-        val dito = if (citados.size == 2) {
-            citados.map { "%04d-%02d".format(anoDoMesCitado(t, it, hoje), it) }
-        } else listOf("atual", "anterior")
+        val dito = doisMeses ?: listOf("atual", "anterior")
         val atual = c.args[chave]
         val outro = dito.firstOrNull { it != atual } ?: continue
         if (atual != null && atual !in dito) continue

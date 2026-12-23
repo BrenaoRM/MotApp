@@ -2,6 +2,8 @@ package com.example.financacelular.ia.llm
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.WorkManager
 import com.example.financacelular.ia.GoldenIa
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -11,7 +13,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.security.KeyPairGenerator
 import java.security.MessageDigest
+import java.security.Signature
 
 @RunWith(RobolectricTestRunner::class)
 class ModeloInstaladoTest {
@@ -137,5 +141,52 @@ class ModeloInstaladoTest {
         instalar(b, "dois")
         assertEquals(false, velho.exists())
         assertEquals(b, g.modeloInstalado(context))
+    }
+
+    @Test fun desativarApagaOComecoGuardadoDaConversa() {
+        if (!WorkManager.isInitialized()) WorkManager.initialize(context, Configuration.Builder().setExecutor { it.run() }.build())
+        instalar(modelo("um"), "um")
+        val comeco = File(g.pastaDoComeco(context).apply { mkdirs() }, "comeco.bin").apply { writeText("resumo financeiro") }
+        g.desativar(context)
+        assertEquals(false, comeco.exists())
+        assertNull(g.modeloInstalado(context))
+    }
+
+    private val chaves = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
+
+    private fun guardarCatalogo(contrato: Int) {
+        val json = """{"contrato":$contrato,"sequencia":1,"modelos":[]}""".toByteArray()
+        val assinatura = Signature.getInstance("SHA256withECDSA").run { initSign(chaves.private); update(json); sign() }
+        assertNotNull(RepositorioDeCatalogo.aceitar(g.pastaDoCatalogo(context), json, assinatura, chaves.public, contrato))
+    }
+
+    @Test fun catalogoDoMesmoContratoSoEConsultadoUmaVezPorHora() {
+        g.pastaDoCatalogo(context).deleteRecursively()
+        var consultas = 0
+        fun consultar(agora: Long) = g.consultarCatalogo(context, chaves.public, 4, agora) {
+            consultas++
+            guardarCatalogo(4)
+            Catalogo(4, 1, emptyList())
+        }
+        consultar(10_000_000)
+        consultar(10_000_000 + 59 * 60_000)
+        assertEquals(1, consultas)
+        consultar(10_000_000 + 60 * 60_000)
+        assertEquals(2, consultas)
+    }
+
+    @Test fun trocarDeContratoNaoEsperaAHoraDaConsultaAnterior() {
+        g.pastaDoCatalogo(context).deleteRecursively()
+        var consultas = 0
+        fun consultar(contrato: Int, agora: Long) = g.consultarCatalogo(context, chaves.public, contrato, agora) {
+            consultas++
+            guardarCatalogo(contrato)
+            Catalogo(contrato, 1, emptyList())
+        }
+        consultar(4, 10_000_000)
+        consultar(5, 10_060_000)
+        assertEquals(2, consultas)
+        consultar(5, 10_120_000)
+        assertEquals(2, consultas)
     }
 }

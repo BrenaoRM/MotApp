@@ -33,6 +33,7 @@ import com.example.financacelular.ia.llm.ModeloDisponivel
 import com.example.financacelular.ia.llm.AssistenteLlm
 import com.example.financacelular.ia.llm.ContratoLlm
 import com.example.financacelular.ia.llm.DadosDaConversa
+import com.example.financacelular.ia.llm.DonoDoMotor
 import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
 import com.example.financacelular.ia.llm.MotorLlm
@@ -49,8 +50,6 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
@@ -190,19 +189,16 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
 
     // ---------------------------------------------------------------- IA avançada (LLM local)
 
-    private val travaDoMotor = Mutex()
-    private var motor: MotorLlm? = null
-    private var arquivosDoMotor: ArquivosProntos? = null
-    private var arquivosQueFalharam: ArquivosProntos? = null
+    private val donoDoMotor = DonoDoMotor { arquivos, contexto ->
+        MotorLlm.carregar(arquivos.modelo, arquivos.adaptador, contexto = contexto)
+    }
     private val contratoLlm by lazy { ContratoLlm.doAsset(getApplication()) }
     private val contratoCinco by lazy { ContratoCinco.doAsset(getApplication()) }
-    private val fechamento = Any()
-    @Volatile private var encerrado = false
 
     private val aoFaltarMemoria = object : ComponentCallbacks2 {
         override fun onTrimMemory(level: Int) {
             if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
-                viewModelScope.launch(Dispatchers.Default) { travaDoMotor.withLock { liberarMotor() } }
+                viewModelScope.launch(Dispatchers.Default) { donoDoMotor.liberar() }
             }
         }
         override fun onConfigurationChanged(newConfig: Configuration) = Unit
@@ -214,9 +210,11 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         // O estado do download nasce Desativado a cada processo: reconstrói do WorkManager e do disco
         GerenciadorDeModelo.restaurar(application)
         application.registerComponentCallbacks(aoFaltarMemoria)
-        // Desativar, baixar de novo ou trocar de modo dá outra chance ao motor que tinha falhado (ex.: falta de memória passageira)
-        viewModelScope.launch {
-            GerenciadorDeModelo.estado.collect { if (it !is EstadoModelo.Pronto) travaDoMotor.withLock { arquivosQueFalharam = null } }
+        // Desativar solta o motor aberto; baixar de novo ou trocar de modo dá outra chance ao que tinha falhado
+        viewModelScope.launch(Dispatchers.Default) {
+            GerenciadorDeModelo.estado.collect {
+                if (it !is EstadoModelo.Pronto) donoDoMotor.aoMudarModelo { GerenciadorDeModelo.arquivosProntos(application) }
+            }
         }
         // Vê se há modelo novo (só baixa o catálogo, no máximo uma vez por hora). Também sem modelo instalado: num
         // aparelho que ainda não tem nenhum modelo possível, é o catálogo que faz a IA avançada aparecer
@@ -225,26 +223,20 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    private fun liberarMotor() {
-        motor?.liberar()
-        motor = null
-        arquivosDoMotor = null
-    }
-
     /**
      * Carrega o modelo ao abrir o chat, para a primeira pergunta não esperar por isso; no contrato 5, também processa o
      * começo da conversa. Sem modelo pronto não faz nada.
      */
     fun prepararModelo() {
         viewModelScope.launch {
-            val (motorPronto, modelo) = motorDoModelo() ?: return@launch
-            if (modelo?.contrato != contratoCinco.versao) return@launch
+            val pronto = motorDoModelo() ?: return@launch
+            if (pronto.modelo?.contrato != contratoCinco.versao) return@launch
             estado.first { ultima != null }
             // com uma conversa em andamento, preparar de novo jogaria fora o que o motor já processou dela
             if (conversa.value.isNotEmpty()) return@launch
             val dados = dadosDaConversa() ?: return@launch
             try {
-                conversaCom(motorPronto, modelo).preparar(dados)
+                conversaCom(pronto, pronto.modelo).preparar(dados)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -253,67 +245,48 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    private fun conversaCom(motor: MotorLlm, modelo: ModeloDisponivel): AssistenteConversa {
+    private fun conversaCom(pronto: MotorPronto, modelo: ModeloDisponivel): AssistenteConversa {
         val app = getApplication<Application>()
         // o estado guardado só vale para este app, estes arquivos de modelo e este contexto
-        val identidade = listOfNotNull(arquivosDoMotor?.modelo, arquivosDoMotor?.adaptador)
+        val identidade = listOfNotNull(pronto.arquivos.modelo, pronto.arquivos.adaptador)
             .joinToString("|") { File(it).let { f -> "$it:${f.length()}:${f.lastModified()}" } } +
             "|${BuildConfig.VERSION_CODE}|$CONTEXTO_DA_CONVERSA"
         return AssistenteConversa(
-            motor, contratoCinco, modelo.tempoLimiteMs, File(app.cacheDir, "ia-comeco"), identidade,
+            pronto.motor, contratoCinco, modelo.tempoLimiteMs, GerenciadorDeModelo.pastaDoComeco(app), identidade,
         )
+    }
+
+    /** Antes de abrir o motor: carregar 1,3 GB só para descobrir que o modelo é do outro contrato custa tempo e memória. */
+    private suspend fun instaladoEDoCinco(): Boolean = withContext(Dispatchers.IO) {
+        GerenciadorDeModelo.modeloInstalado(getApplication())?.contrato == contratoCinco.versao
     }
 
     /** A conversa do contrato 5; null = sem modelo dele pronto. */
     private suspend fun assistenteConversa(): AssistenteConversa? {
-        // antes de carregar: com um modelo de outro contrato, os atalhos não podem esperar o motor abrir
-        val instalado = withContext(Dispatchers.IO) { GerenciadorDeModelo.modeloInstalado(getApplication()) }
-        if (instalado?.contrato != contratoCinco.versao) return null
-        val (motorPronto, modelo) = motorDoModelo() ?: return null
-        if (modelo?.contrato != contratoCinco.versao) return null
-        return conversaCom(motorPronto, modelo)
+        if (!instaladoEDoCinco()) return null
+        val pronto = motorDoModelo() ?: return null
+        if (pronto.modelo?.contrato != contratoCinco.versao) return null
+        return conversaCom(pronto, pronto.modelo)
     }
 
     /** O pipeline do contrato 4; null = sem modelo pronto, o motor não abriu ou o modelo é do contrato 5. */
     private suspend fun assistenteLlm(): AssistenteLlm? {
-        val (motorPronto, modelo) = motorDoModelo() ?: return null
-        if (modelo?.contrato == contratoCinco.versao) return null
-        return AssistenteLlm(motorPronto, contratoLlm, modelo?.tempoLimiteMs ?: TEMPO_LIMITE_PADRAO_MS)
+        if (instaladoEDoCinco()) return null
+        val pronto = motorDoModelo() ?: return null
+        if (pronto.modelo?.contrato == contratoCinco.versao) return null
+        return AssistenteLlm(pronto.motor, contratoLlm, pronto.modelo?.tempoLimiteMs ?: TEMPO_LIMITE_PADRAO_MS)
     }
 
+    private class MotorPronto(val motor: MotorLlm, val arquivos: ArquivosProntos, val modelo: ModeloDisponivel?)
+
     /** O motor com o modelo ativo, carregando se preciso; null = sem modelo pronto ou o motor não abriu. */
-    private suspend fun motorDoModelo(): Pair<MotorLlm, ModeloDisponivel?>? = withContext(Dispatchers.Default) {
-        travaDoMotor.withLock {
-            val app = getApplication<Application>()
-            val arquivos = GerenciadorDeModelo.arquivosProntos(app)
-            if (arquivos == null || encerrado) {
-                liberarMotor()
-                return@withLock null
-            }
-            if (arquivosDoMotor != arquivos) liberarMotor()
-            if (arquivos == arquivosQueFalharam) return@withLock null
-            val modelo = GerenciadorDeModelo.modeloInstalado(app)
-            val contexto = if (modelo?.contrato == contratoCinco.versao) CONTEXTO_DA_CONVERSA else CONTEXTO_PADRAO
-            val atual = motor ?: try {
-                MotorLlm.carregar(arquivos.modelo, arquivos.adaptador, contexto = contexto)
-            } catch (e: Throwable) {
-                null // UnsatisfiedLinkError, OutOfMemoryError…: cai no sistema atual
-            }
-            if (atual == null) {
-                arquivosQueFalharam = arquivos
-                return@withLock null
-            }
-            // Checar e guardar juntos, sob o mesmo lock do onCleared: o motor carregado nunca fica sem dono
-            synchronized(fechamento) {
-                if (encerrado) {
-                    atual.liberar()
-                    return@withLock null
-                }
-                motor = atual
-                arquivosDoMotor = arquivos
-            }
-            atual to modelo
-        }
+    private suspend fun motorDoModelo(): MotorPronto? = withContext(Dispatchers.Default) {
+        val app = getApplication<Application>()
+        val arquivos = GerenciadorDeModelo.arquivosProntos(app)
+        val modelo = GerenciadorDeModelo.modeloInstalado(app)
+        val contexto = if (modelo?.contrato == contratoCinco.versao) CONTEXTO_DA_CONVERSA else CONTEXTO_PADRAO
+        val motor = donoDoMotor.motorCom(arquivos, contexto)
+        if (motor == null || arquivos == null) null else MotorPronto(motor, arquivos, modelo)
     }
 
     private fun dadosDaConversa(): DadosDaConversa? {
@@ -329,11 +302,7 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
 
     override fun onCleared() {
         getApplication<Application>().unregisterComponentCallbacks(aoFaltarMemoria)
-        synchronized(fechamento) {
-            encerrado = true
-            motor?.liberar()
-            motor = null
-        }
+        donoDoMotor.encerrar()
     }
 
     /** Sem a IA avançada (ou quando ela falha), só as perguntas prontas têm resposta. */

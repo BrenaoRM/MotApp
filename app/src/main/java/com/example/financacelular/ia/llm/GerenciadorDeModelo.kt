@@ -25,6 +25,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.security.PublicKey
 import java.util.concurrent.TimeUnit
 
 sealed interface EstadoModelo {
@@ -189,7 +190,7 @@ object GerenciadorDeModelo {
         return filtrarPorRam(modelosAtuais(context), info.totalMem, Build.SUPPORTED_ABIS.contains("arm64-v8a"))
     }
 
-    private fun pastaDoCatalogo(context: Context) = File(context.filesDir, "ia/catalogo")
+    internal fun pastaDoCatalogo(context: Context) = File(context.filesDir, "ia/catalogo")
 
     /** Os modelos que dá para baixar: os do catálogo guardado ou, sem ele, os embutidos no app. */
     fun modelosAtuais(context: Context): List<ModeloDisponivel> =
@@ -197,12 +198,18 @@ object GerenciadorDeModelo {
             ?.modelos ?: ModelosIa.disponiveis
 
     /** Consulta o catálogo, no máximo uma vez por hora. Bloqueia: chamar fora da thread principal. */
-    fun consultarCatalogo(context: Context, agora: Long = System.currentTimeMillis()) {
-        if (agora - prefs(context).getLong(PREF_CONSULTA, 0L) in 0 until INTERVALO_DA_CONSULTA_MS) return
+    fun consultarCatalogo(context: Context) {
         val chave = chavePublica(ModelosIa.CHAVE_DO_CATALOGO)
-        if (RepositorioDeCatalogo.baixar(pastaDoCatalogo(context), chave, ModelosIa.CONTRATO_DO_APP) != null) {
-            prefs(context).edit().putLong(PREF_CONSULTA, agora).apply()
+        consultarCatalogo(context, chave, ModelosIa.CONTRATO_DO_APP, System.currentTimeMillis()) {
+            RepositorioDeCatalogo.baixar(pastaDoCatalogo(context), chave, ModelosIa.CONTRATO_DO_APP)
         }
+    }
+
+    /** A espera só vale com um catálogo deste contrato guardado: quem atualiza o app não fica uma hora sem a lista nova. */
+    internal fun consultarCatalogo(context: Context, chave: PublicKey, contrato: Int, agora: Long, baixar: () -> Catalogo?) {
+        val recente = agora - prefs(context).getLong(PREF_CONSULTA, 0L) in 0 until INTERVALO_DA_CONSULTA_MS
+        if (recente && RepositorioDeCatalogo.guardado(pastaDoCatalogo(context), chave, contrato) != null) return
+        if (baixar() != null) prefs(context).edit().putLong(PREF_CONSULTA, agora).apply()
     }
 
     /** O modelo do catálogo que substitui o instalado (arquivos diferentes ou contrato antigo); null = está em dia. */
@@ -273,6 +280,7 @@ object GerenciadorDeModelo {
         WorkManager.getInstance(context).cancelUniqueWork(NOME_TRABALHO)
         prefs(context).edit().clear().apply()
         pasta(context).deleteRecursively()
+        pastaDoComeco(context).deleteRecursively()
         _estado.value = EstadoModelo.Desativado
     }
 
@@ -419,6 +427,9 @@ object GerenciadorDeModelo {
     }
 
     internal fun pasta(context: Context) = File(context.filesDir, "ia/llm")
+
+    /** O começo já processado da conversa do contrato 5: leva o resumo financeiro da pessoa. */
+    internal fun pastaDoComeco(context: Context) = File(context.cacheDir, "ia-comeco")
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun modoDaPref(context: Context, chave: String): ModoIa? =
         prefs(context).getString(chave, null)?.let { n -> ModoIa.entries.firstOrNull { it.name == n } }

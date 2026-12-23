@@ -387,4 +387,71 @@ class AjustesCincoTest {
             ajustar("o que vence essa semana", chamada("consultar", "periodo" to "semana")),
         )
     }
+
+    private fun valorDe(pergunta: String) =
+        ajustar(pergunta, chamada("registrar_gasto", "descricao" to "aluguel")).single().args["valor"]
+
+    @Test
+    fun `valor com milhar nao vira o primeiro algarismo`() {
+        assertEquals("1500", valorDe("anota 1.500 de aluguel"))
+        assertEquals("1500.90", valorDe("anota 1.500,90 de aluguel"))
+        assertEquals("1250000", valorDe("anota 1.250.000 de aluguel"))
+        assertEquals("1500", valorDe("anota R$ 1500 de aluguel"))
+        assertEquals("12.50", valorDe("anota 12,50 de pão"))
+        assertEquals("12", valorDe("anota 12 de pão."))
+    }
+
+    @Test
+    fun `valor dito em mil`() {
+        assertEquals("2000", valorDe("anota 2 mil de aluguel"))
+        assertEquals("1500", valorDe("anota 1,5 mil de aluguel"))
+        assertEquals("2000", valorDe("anota 2k de aluguel"))
+        assertEquals("2", valorDe("anota 2 de milho"))
+    }
+
+    @Test
+    fun `data ou numero estranho nao vira valor`() {
+        assertEquals(null, valorDe("anota o aluguel de 15.12.2026"))
+        assertEquals(null, valorDe("anota 2 mil e 500 de aluguel"))
+    }
+
+    @Test
+    fun `cada mes fica com o ano dito junto dele`() {
+        val c = arrayOf(chamada("consultar", "periodo" to "2024-10"), chamada("consultar", "periodo" to "2025-03"))
+        assertEquals(c.toList(), ajustar("gastos de outubro de 2024 e março de 2025", *c))
+        // o modelo errou o segundo ano: vale o que a pessoa disse
+        val errado = arrayOf(chamada("consultar", "periodo" to "2024-10"), chamada("consultar", "periodo" to "2026-03"))
+        assertEquals(c.toList(), ajustar("gastos de outubro de 2024 e março de 2025", *errado))
+        // uma chamada só: a que falta entra com o ano certo
+        assertEquals(c.toList(), ajustar("gastos de outubro de 2024 e março de 2025", c[0]))
+    }
+
+    @Test
+    fun `mes sem ano claro entre dois anos fica como veio`() {
+        val c = chamada("consultar", "periodo" to "2024-11", "comparar_com" to "2025-11")
+        assertEquals(listOf(c), ajustar("compara novembro de 2024 com novembro de 2025", c))
+        val d = chamada("consultar", "periodo" to "2025-11", "comparar_com" to "2024-11")
+        assertEquals(listOf(d), ajustar("compara novembro de 2025 e de 2024", d))
+    }
+
+    @Test
+    fun `um ano so vale para os dois meses`() {
+        val r = ajustar(
+            "gastos de março e outubro de 2025",
+            chamada("consultar", "periodo" to "2026-03"), chamada("consultar", "periodo" to "2026-10"),
+        )
+        assertEquals(listOf("2025-03", "2025-10"), r.map { it.args["periodo"] })
+    }
+
+    @Test
+    fun `qual dos dois meses vai do mais velho ao mais novo`() {
+        val r = ajustar("em qual mês gastei mais: janeiro de 2026 ou dezembro de 2025?", chamada("consultar", "periodo" to "2026-01"))
+        assertEquals(mapOf("periodo" to "2025-12", "ate_mes" to "2026-01", "agrupar" to "mes"), r.single().args.toMap())
+    }
+
+    @Test
+    fun `a mudanca e a do mes mais novo mesmo na virada do ano`() {
+        val r = ajustar("por que gastei mais em janeiro de 2026 que em dezembro de 2025?", chamada("explicar_mudanca", "mes" to "atual"))
+        assertEquals("2026-01", r.single().args["mes"])
+    }
 }
