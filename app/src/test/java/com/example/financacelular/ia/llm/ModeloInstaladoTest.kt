@@ -43,7 +43,7 @@ class ModeloInstaladoTest {
     }
 
     @Test fun contratoDoAppEOMesmoDoAsset() =
-        assertEquals(ContratoLlm(GoldenIa.asset("llm/contrato.json").readText()).versao, ModelosIa.CONTRATO_DO_APP)
+        assertEquals(ContratoCinco(GoldenIa.asset("llm/contrato5.json").readText()).versao, ModelosIa.CONTRATO_DO_APP)
 
     @Test fun migraQuemJaTinhaModeloComoContratoUm() {
         val antigo = ModelosIa.contrato1.first { it.modo == ModoIa.MEDIA }
@@ -188,5 +188,17 @@ class ModeloInstaladoTest {
         assertEquals(2, consultas)
         consultar(5, 10_120_000)
         assertEquals(2, consultas)
+    }
+
+    /** Visto no celular virtual: com o modelo no disco, a tela dizia "Desligada" em uma de cada seis aberturas. */
+    @Test fun avisoDoDownloadConcluidoNaoDescartaALeituraDoDisco() {
+        val antigo = EstadoModelo.Antigo(ModoIa.INTELIGENTE)
+        g.restaurarCom { g.jobVigente(7L); antigo }
+        assertEquals(antigo, g.estado.value)
+    }
+
+    @Test fun desativarDuranteALeituraDoDiscoContinuaValendo() {
+        g.restaurarCom { g.jobVigente(7L); g.invalidarJob(); EstadoModelo.Pronto(ModoIa.INTELIGENTE) }
+        assertEquals(EstadoModelo.Desativado, g.estado.value)
     }
 }

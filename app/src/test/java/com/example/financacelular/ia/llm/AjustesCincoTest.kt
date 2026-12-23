@@ -457,9 +457,26 @@ class AjustesCincoTest {
 
     @Test
     fun `milhar terminado por extenso nao vira valor redondo`() {
-        assertEquals(null, valorDe("anota 2 mil e quinhentos de aluguel"))
-        assertEquals(null, valorDe("anota 2 mil e duzentos reais de aluguel"))
-        assertEquals(null, valorDe("anota 2 mil e cinquenta de aluguel"))
+        assertEquals("2500", valorDe("anota 2 mil e quinhentos de aluguel"))
+        assertEquals("2250", valorDe("anota 2 mil e duzentos e cinquenta reais de aluguel"))
+        assertEquals("2050", valorDe("anota 2 mil e cinquenta de aluguel"))
+        // o c7 responde 2000 (visto no app em 2026-12-23): vale o que a pessoa disse
+        val c7 = chamada("registrar_gasto", "descricao" to "aluguel", "valor" to "2000")
+        assertEquals("2500", ajustar("anota 2 mil e quinhentos de aluguel", c7).single().args["valor"])
+        assertEquals("2255", valorDe("anota 2 mil duzentos e cinquenta e cinco de aluguel"))
+        assertEquals("2015", valorDe("anota 2 mil e quinze de aluguel"))
+        // só o cartão do valor por extenso muda; o outro gasto fica como o modelo leu
+        val luz = chamada("registrar_gasto", "descricao" to "luz", "valor" to "50")
+        assertEquals(
+            listOf("2500", "50"),
+            ajustar("anota 2 mil e quinhentos de aluguel e 50 de luz", c7, luz).map { it.args["valor"] },
+        )
+        // e o valor que o modelo já somou certo fica
+        val certo = chamada("registrar_gasto", "descricao" to "aluguel", "valor" to "2500")
+        assertEquals("2500", ajustar("anota 2 mil e quinhentos de aluguel", certo).single().args["valor"])
+        // sem o número por extenso, o valor do modelo fica
+        val cinquenta = chamada("registrar_gasto", "descricao" to "pizza", "valor" to "50")
+        assertEquals("50", ajustar("gastei cinquenta em 2 pizzas", cinquenta).single().args["valor"])
         assertEquals("2000", valorDe("anota 2  mil de aluguel e condomínio"))
     }
 
@@ -500,5 +517,18 @@ class AjustesCincoTest {
         assertEquals("2025-11", ajustar(p, chamada("consultar", "periodo" to "anterior")).single().args["periodo"])
         assertEquals("2025-11", ajustar(p, chamada("consultar", "periodo" to "2026-11")).single().args["periodo"])
         assertEquals("2024-11", ajustar(p, chamada("consultar", "periodo" to "2024-11")).single().args["periodo"])
+    }
+
+    /** O plano que o c7 fez de verdade no app, em 2026-12-23. */
+    @Test
+    fun `ano com fim em outro mes vira os dois meses pedidos`() {
+        val c7 = chamada("consultar", "periodo" to "2024", "ate_mes" to "2025-03")
+        assertEquals(
+            listOf(chamada("consultar", "periodo" to "2024-10"), chamada("consultar", "periodo" to "2025-03")),
+            ajustar("Quanto gastei em outubro de 2024 e em março de 2025?", c7),
+        )
+        val intervalo = listOf(chamada("consultar", "periodo" to "2024-10", "ate_mes" to "2025-03"))
+        assertEquals(intervalo, ajustar("quanto gastei de outubro de 2024 a março de 2025?", c7))
+        assertEquals(intervalo, ajustar("gastos entre outubro de 2024 e março de 2025", c7))
     }
 }

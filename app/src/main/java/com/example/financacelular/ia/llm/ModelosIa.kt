@@ -24,8 +24,8 @@ data class ModeloDisponivel(
 )
 
 object ModelosIa {
-    /** Igual ao "contrato" de assets/ia/llm/contrato.json: só modelo deste contrato é carregado. */
-    const val CONTRATO_DO_APP = 4
+    /** Igual ao "contrato" de assets/ia/llm/contrato5.json: só modelo deste contrato é carregado. */
+    const val CONTRATO_DO_APP = 5
 
     /** Verifica a assinatura do catálogo; a chave privada fica só no PC do dono (ver publicar_catalogo.py). */
     const val CHAVE_DO_CATALOGO = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEs8rnOYB/et2YRiu0V0OdYQhNuCpG1ON9nPnPMLEJ4vnYAAYXrRAHXFLkx74DAZodqsVoriXKJuT3HGvWh84Z4Q=="

@@ -79,8 +79,9 @@ private fun comQualMes(t: String, chamadas: List<ChamadaCinco>): List<ChamadaCin
 
 private val MES_NOMES = MESES_SEM_ACENTO.joinToString("|")
 private const val DIA_DE = "(?:([0-9]{1,2}) de )?"
+private const val DO_ANO = "(?: de 20[0-9]{2})?"
 private val INTERVALO = Regex(
-    "\\b(?:(?:de|do|desde) $DIA_DE($MES_NOMES) (?:a|ate) $DIA_DE($MES_NOMES)|entre $DIA_DE($MES_NOMES) e $DIA_DE($MES_NOMES))\\b",
+    "\\b(?:(?:de|do|desde) $DIA_DE($MES_NOMES)$DO_ANO (?:a|ate) $DIA_DE($MES_NOMES)|entre $DIA_DE($MES_NOMES)$DO_ANO e $DIA_DE($MES_NOMES))\\b",
 )
 
 /**
@@ -269,12 +270,27 @@ private val NUMERO_NA_FALA = Regex(
         "(?![0-9/%]|[.,][0-9]|\\s*milh(?:ão|ao|ões|oes)|\\s+de $MES_NA_FALA)(\\s*(?:mil|k)\\b)?",
     RegexOption.IGNORE_CASE,
 )
-/** "2 mil e quinhentos": o resto está por extenso; sem saber somar, o cartão abre sem valor em vez de com R$ 2.000. */
-private val MIL_E_POR_EXTENSO = Regex(
-    "[0-9]\\s*(?:mil|k)\\s+e\\s+(?:mei[oa]|cem|cento|\\p{L}+entos|\\p{L}+entas|dez\\p{L}*|onze|doze|treze|quatorze|catorze|quinze|vinte|trinta|" +
-        "\\p{L}+enta)(?!\\p{L})",
-    RegexOption.IGNORE_CASE,
+private val POR_EXTENSO = mapOf(
+    "meio" to 500, "cem" to 100, "cento" to 100, "duzentos" to 200, "trezentos" to 300, "quatrocentos" to 400,
+    "quinhentos" to 500, "seiscentos" to 600, "setecentos" to 700, "oitocentos" to 800, "novecentos" to 900,
+    "dez" to 10, "onze" to 11, "doze" to 12, "treze" to 13, "quatorze" to 14, "catorze" to 14, "quinze" to 15,
+    "dezesseis" to 16, "dezessete" to 17, "dezoito" to 18, "dezenove" to 19, "vinte" to 20, "trinta" to 30,
+    "quarenta" to 40, "cinquenta" to 50, "sessenta" to 60, "setenta" to 70, "oitenta" to 80, "noventa" to 90,
 )
+private val UNIDADES = mapOf(
+    "um" to 1, "dois" to 2, "tres" to 3, "quatro" to 4, "cinco" to 5, "seis" to 6, "sete" to 7, "oito" to 8, "nove" to 9,
+)
+private val EXTENSO = POR_EXTENSO.keys.joinToString("|")
+private val MIL_E_POR_EXTENSO = Regex(
+    "(?<![0-9] )\\b([0-9]{1,3}) ?(?:mil|k)((?: e)? (?:$EXTENSO)(?: e (?:$EXTENSO))*(?: e (?:${UNIDADES.keys.joinToString("|")}))?)\\b",
+)
+
+/** "2 mil e quinhentos" = 2000 (o que o modelo lê) e 2500 (o que a pessoa disse). */
+private fun milEPorExtenso(pergunta: String): Pair<Int, Int>? {
+    val m = MIL_E_POR_EXTENSO.findAll(soPalavras(pergunta)).singleOrNull() ?: return null
+    val milhar = m.groupValues[1].toInt() * 1000
+    return milhar to milhar + m.groupValues[2].split(' ').sumOf { POR_EXTENSO[it] ?: UNIDADES[it] ?: 0 }
+}
 private val COM_MILHAR = Regex("[0-9]{1,3}(\\.[0-9]{3})+(,[0-9]{1,2})?")
 
 private fun valorEscrito(numero: String, emMil: Boolean): String {
@@ -284,13 +300,19 @@ private fun valorEscrito(numero: String, emMil: Boolean): String {
 
 /** "Anota 12 de pão": o modelo esquece o valor que a pessoa disse; um número só na fala é o valor. */
 private fun comValorDito(pergunta: String, chamadas: List<ChamadaCinco>): List<ChamadaCinco> {
-    if (chamadas.none { it.funcao == "registrar_gasto" && it.args["valor"] == null }) return chamadas
-    if (MIL_E_POR_EXTENSO.containsMatchIn(pergunta)) return chamadas
-    val valor = NUMERO_NA_FALA.findAll(pergunta).map { valorEscrito(it.groupValues[1], it.groupValues[2].isNotEmpty()) }
-        .toList().singleOrNull() ?: return chamadas
+    if (chamadas.none { it.funcao == "registrar_gasto" }) return chamadas
+    val porExtenso = milEPorExtenso(pergunta)
+    val dito = NUMERO_NA_FALA.findAll(pergunta).map { valorEscrito(it.groupValues[1], it.groupValues[2].isNotEmpty()) }
+        .toList().singleOrNull()?.let { porExtenso?.second?.toString() ?: it }
     return chamadas.map { c ->
-        if (c.funcao == "registrar_gasto" && c.args["valor"] == null) c.copy(args = LinkedHashMap(c.args).apply { put("valor", valor) })
-        else c
+        val valor = c.args["valor"]
+        val certo = when {
+            c.funcao != "registrar_gasto" -> null
+            valor == null -> dito
+            valor.toDoubleOrNull() == porExtenso?.first?.toDouble() -> porExtenso?.second?.toString()
+            else -> null
+        }
+        if (certo == null) c else c.copy(args = LinkedHashMap(c.args).apply { put("valor", certo) })
     }
 }
 
@@ -418,14 +440,18 @@ private fun comDoisMeses(t: String, hoje: LocalDate, chamadas: List<ChamadaCinco
     val citados = mesesCitados(t)
     val relativos = " mes passado " in " $t " && Regex("\\b(desse|esse|este|deste) mes\\b").containsMatchIn(t)
     if (citados.size != 2 && !relativos) return chamadas
-    val doisMeses = if (citados.size == 2) citados.map { mesCitado(t, it, hoje) ?: return chamadas } else null
+    val doisMeses = if (citados.size == 2) citados.map { mesCitado(t, it, hoje) ?: return chamadas }.sorted() else null
     val saida = ArrayList<ChamadaCinco>()
+    // "outubro de 2024 e março de 2025" sai como periodo=2024 com ate_mes=2025-03: o app ignoraria o fim e somaria o ano
+    fun anoComFim(c: ChamadaCinco) = doisMeses != null && c.funcao == "consultar" && c.args["ate_mes"] != null &&
+        c.args["comparar_com"] == null && c.args["agrupar"] != "mes" && c.args["periodo"]?.let { PERIODOS_LONGOS.matches(it) } == true
     val qualMes = citados.size == 2 && Regex("\\b(qual|em qual) mes\\b").containsMatchIn(t) && " ou " in " $t "
-    for (c in chamadas) {
+    for (original in chamadas) {
+        val c = if (anoComFim(original)) original.copy(args = original.args - "periodo" - "ate_mes") else original
         saida += c
         if (qualMes && c.funcao == "consultar") {
             // "em qual mês gastei mais: outubro ou novembro?" = os dois meses lado a lado, um por linha
-            val dois = doisMeses.orEmpty().sorted()
+            val dois = doisMeses.orEmpty()
             val args = LinkedHashMap(c.args).apply {
                 remove("comparar_com"); put("periodo", dois.first()); put("ate_mes", dois.last()); put("agrupar", "mes")
             }

@@ -63,12 +63,17 @@ object GerenciadorDeModelo {
 
     // Identifica o download vigente: um worker antigo (cancelado, substituído ou de antes da morte do processo) é ignorado.
     private var jobAtual = 0L
+    // O job que veio de um trabalho anterior a este processo: adotá-lo não é uma mudança feita pela pessoa.
+    private var jobAdotado = 0L
 
     private fun novoJob() = System.nanoTime().coerceAtLeast(1)
 
     /** 0 = ainda não definido neste processo (worker retomado depois de o processo morrer): adota o job. */
     @Synchronized internal fun jobVigente(job: Long): Boolean {
-        if (jobAtual == 0L) jobAtual = job
+        if (jobAtual == 0L) {
+            jobAtual = job
+            jobAdotado = job
+        }
         return jobAtual == job
     }
 
@@ -177,12 +182,14 @@ object GerenciadorDeModelo {
     }
 
     @Synchronized private fun aplicarSeIgual(job: Long, antes: EstadoModelo, novo: EstadoModelo) {
-        if (jobAtual == job && _estado.value == antes) _estado.value = novo
+        // na abertura do app, o aviso do download já concluído pode adotar o job no meio da leitura do disco: ela ainda vale
+        val mesmoJob = jobAtual == job || (job == 0L && jobAtual == jobAdotado)
+        if (mesmoJob && _estado.value == antes) _estado.value = novo
     }
 
     @Synchronized internal fun invalidarJob() { jobAtual = novoJob() }
 
-    @Synchronized internal fun reiniciarParaTeste() { jobAtual = 0L; _estado.value = EstadoModelo.Desativado }
+    @Synchronized internal fun reiniciarParaTeste() { jobAtual = 0L; jobAdotado = 0L; _estado.value = EstadoModelo.Desativado }
 
     fun modosSuportados(context: Context): List<ModeloDisponivel> {
         val info = ActivityManager.MemoryInfo()
