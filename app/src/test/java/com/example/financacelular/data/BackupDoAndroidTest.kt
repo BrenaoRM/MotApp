@@ -16,12 +16,10 @@ class BackupDoAndroidTest {
         "sharedpref:financacelular_conta.xml",
         "sharedpref:ia_avancada.xml",
         "file:ia/",
-        "database:financa_celular.db.bak",
-        "database:financa_celular.db.novo",
-        "database:financa_celular.corrompido.db",
-        "database:financa_celular.corrompido.db-wal",
-        "database:financa_celular.corrompido.db-shm"
-    )
+        "database:${AppDatabase.NOME_ARQUIVO_BANCO}.bak",
+        "database:${AppDatabase.NOME_ARQUIVO_BANCO}.novo"
+    ) + listOf(BancoCorrompido.NOME_ARQUIVO, BancoCorrompido.NOME_ARQUIVO_SEGUINTE)
+        .flatMap { listOf("database:$it", "database:$it-wal", "database:$it-shm") }
 
     /** Seção (elemento pai) -> exclusões. */
     private fun exclusoes(recurso: Int): Map<String, Set<String>> {

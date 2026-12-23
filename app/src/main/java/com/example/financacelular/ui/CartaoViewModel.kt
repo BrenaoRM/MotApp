@@ -100,7 +100,8 @@ class CartaoViewModel(application: Application) : AndroidViewModel(application) 
         MesGlobal.seguinte()
     }
 
-    private var botaoDaFaturaOcupado = false
+    /** Cartão e mês com operação em andamento ou na pausa: a pausa de uma fatura não segura o botão de outra. */
+    private val faturasOcupadas = mutableSetOf<Pair<Long?, YearMonth>>()
 
     /**
      * Toque no botão da fatura: paga ou, se ela já está [paga], cancela o pagamento. Ignora os toques durante a
@@ -108,13 +109,13 @@ class CartaoViewModel(application: Application) : AndroidViewModel(application) 
      * de um toque duplo desfaria o pagamento.
      */
     fun tocarBotaoDaFatura(paga: Boolean, aoErro: (String) -> Unit, aoPagar: () -> Unit, aoCancelar: () -> Unit) {
-        if (botaoDaFaturaOcupado) return
-        botaoDaFaturaOcupado = true
+        val fatura = _cartaoSelecionadoId.value to _mesSelecionado.value
+        if (!faturasOcupadas.add(fatura)) return
         val operacao = if (paga) cancelarPagamentoFatura(aoCancelar, aoErro) else pagarFatura(aoPagar, aoErro)
         viewModelScope.launch {
             operacao.join()
             delay(PAUSA_DO_BOTAO_MS)
-            botaoDaFaturaOcupado = false
+            faturasOcupadas -= fatura
         }
     }
 

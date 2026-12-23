@@ -121,6 +121,25 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
         mostrarPassoDeteccao = false
     }
 
+    /** O arquivo de dados foi danificado e recriado vazio; o backup automático fica parado até a pessoa resolver. */
+    var bancoDanificado: Boolean by mutableStateOf(BancoCorrompido.marcado(application))
+        private set
+    // Campo, e não lambda solta: as preferências guardam o ouvinte só por referência fraca
+    private val ouvinteDoBancoDanificado = SharedPreferences.OnSharedPreferenceChangeListener { _, chave ->
+        if (chave == ContaDrive.BANCO_CORROMPIDO) bancoDanificado = BancoCorrompido.marcado(application)
+    }
+
+    /** Com conta, avisa a cada abertura até resolver; sem conta não há backup a restaurar, e uma vez basta. */
+    fun deveAvisarBancoDanificado(): Boolean {
+        if (!bancoDanificado) return false
+        if (estaLogadoGoogle) return true
+        if (contaPrefs.getBoolean(ContaDrive.BANCO_CORROMPIDO_AVISADO, false)) return false
+        contaPrefs.edit { putBoolean(ContaDrive.BANCO_CORROMPIDO_AVISADO, true) }
+        return true
+    }
+
+    override fun onCleared() = contaPrefs.unregisterOnSharedPreferenceChangeListener(ouvinteDoBancoDanificado)
+
     private var acaoPendente: AcaoPendenteDrive? = null
     /** Conta para a qual o consentimento do Drive foi pedido (ainda não gravada como conectada). */
     private var contaPendente: String? = null
@@ -133,6 +152,7 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
 
     init {
         val context = application.applicationContext
+        contaPrefs.registerOnSharedPreferenceChangeListener(ouvinteDoBancoDanificado)
         val emailSalvo = contaPrefs.getString(ContaDrive.EMAIL, "") ?: ""
         val dbExiste = context.getDatabasePath(AppDatabase.NOME_ARQUIVO_BANCO).exists()
         val nomeSalvo = prefs.getString("nome_utilizador", "") ?: ""
@@ -721,6 +741,7 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
     private fun reiniciarApp(context: Context) {
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
         val componentName = intent?.component
+        RestauroBanco.telaPrecisaReabrir = true
         val mainIntent = Intent.makeRestartActivityTask(componentName)
         context.startActivity(mainIntent)
     }

@@ -1,8 +1,8 @@
 package com.example.financacelular.data
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
-import androidx.core.content.edit
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -15,6 +15,8 @@ import java.io.IOException
  */
 object BancoCorrompido {
     const val NOME_ARQUIVO = "financa_celular.corrompido.db"
+    /** Estrago com o anterior ainda sem solução: os lançamentos feitos no intervalo não estão em nenhum backup. */
+    const val NOME_ARQUIVO_SEGUINTE = "financa_celular.corrompido2.db"
     private const val TAG = "BancoCorrompido"
 
     fun marcado(context: Context): Boolean =
@@ -23,18 +25,26 @@ object BancoCorrompido {
     @Synchronized
     internal fun guardar(context: Context) {
         val banco = context.getDatabasePath(AppDatabase.NOME_ARQUIVO_BANCO)
-        val guardado = context.getDatabasePath(NOME_ARQUIVO)
-        // Marca ligada = estrago anterior ainda não resolvido: aquela cópia é a que tem os dados da pessoa
-        val anteriorSemSolucao = marcado(context) && guardado.exists()
-        if (!anteriorSemSolucao && banco.exists()) {
+        val primeiro = context.getDatabasePath(NOME_ARQUIVO)
+        // Marca ligada = estrago anterior ainda não resolvido: aquela cópia fica, e esta vai para outro arquivo
+        val anteriorSemSolucao = marcado(context) && primeiro.exists()
+        // Antes de tocar no arquivo: parado no meio e sem a marca, o banco vazio iria sozinho para o Drive
+        val marcou = marcar(context)
+        if (banco.exists()) {
             try {
-                copiarOuMover(banco, guardado)
+                copiarOuMover(banco, if (anteriorSemSolucao) context.getDatabasePath(NOME_ARQUIVO_SEGUINTE) else primeiro)
             } catch (e: Exception) {
                 Log.e(TAG, "Não foi possível guardar o banco danificado", e)
             }
         }
-        ContaDrive.prefs(context).edit(commit = true) { putBoolean(ContaDrive.BANCO_CORROMPIDO, true) }
+        if (!marcou) marcar(context)
     }
+
+    @SuppressLint("UseKtx") // o resultado do commit importa
+    private fun marcar(context: Context): Boolean = ContaDrive.prefs(context).edit()
+        .putBoolean(ContaDrive.BANCO_CORROMPIDO, true)
+        .remove(ContaDrive.BANCO_CORROMPIDO_AVISADO)
+        .commit()
 
     private fun copiarOuMover(banco: File, guardado: File) {
         fun auxiliar(arquivo: File, sufixo: String) = File(arquivo.absolutePath + sufixo)

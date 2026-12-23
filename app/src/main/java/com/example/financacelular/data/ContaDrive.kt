@@ -32,6 +32,8 @@ object ContaDrive {
     const val RESTAURO_FALHOU = "restauro_falhou"
     /** O SQLite acusou corrupção e o banco foi recriado vazio: nada vai para o Drive sem a pessoa escolher. */
     const val BANCO_CORROMPIDO = "banco_corrompido"
+    /** Quem não tem conta conectada já viu o aviso do banco danificado. */
+    const val BANCO_CORROMPIDO_AVISADO = "banco_corrompido_avisado"
     private const val MIGRADO = "migrado"
 
     /**

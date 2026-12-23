@@ -1,5 +1,6 @@
 package com.example.financacelular.data
 
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.financacelular.caracterizacao.TesteComBancoDoApp
@@ -82,10 +83,29 @@ class BancoCorrompidoTest : TesteComBancoDoApp() {
     fun segundoEstragoNaoSubstituiACopiaAindaNaoResolvida() {
         val primeiro = danificar("primeiro estrago ")
         abrir()
-        danificar("segundo estrago ")
+        val segundo = danificar("segundo estrago ")
         abrir()
 
         assertArrayEquals(primeiro, guardado.readBytes())
+        assertArrayEquals(
+            "os lançamentos feitos com o backup pausado só existiam aqui",
+            segundo, File(banco.parentFile, "financa_celular.corrompido2.db").readBytes()
+        )
+    }
+
+    @Test
+    fun aMarcaEGravadaAntesDeOArquivoSerTocado() {
+        danificar("estrago ")
+        val vistos = mutableListOf<Boolean>()
+        val ouvinte = SharedPreferences.OnSharedPreferenceChangeListener { _, chave ->
+            if (chave == "banco_corrompido") vistos += guardado.exists()
+        }
+        ContaDrive.prefs(app).registerOnSharedPreferenceChangeListener(ouvinte)
+        BancoCorrompido.guardar(app)
+        ContaDrive.prefs(app).unregisterOnSharedPreferenceChangeListener(ouvinte)
+
+        assertEquals(listOf(false), vistos)
+        assertTrue(guardado.exists())
     }
 
     @Test

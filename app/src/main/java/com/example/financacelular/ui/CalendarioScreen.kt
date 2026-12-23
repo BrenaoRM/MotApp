@@ -211,8 +211,8 @@ fun CalendarioScreen(
     var diaInteiroNovo by remember { mutableStateOf(false) }
     var horaNovo by remember { mutableStateOf(LocalTime.of(9, 0)) }
     var horaFimNovo by remember { mutableStateOf(LocalTime.of(10, 0)) }
-    // Data do novo item: começa no dia selecionado e pode ser trocada no seletor
-    var dataNovo by remember(dataSelecionada, mostrarSheetNovoAfazer) { mutableStateOf(dataSelecionada) }
+    // Data do novo item: começa no dia selecionado ao abrir a folha e pode ser trocada no seletor
+    var dataNovo by remember(mostrarSheetNovoAfazer) { mutableStateOf(dataSelecionada) }
     var escolhendoDataNovo by remember(mostrarSheetNovoAfazer) { mutableStateOf(false) }
 
     // Item aberto para edição (a confirmação de exclusão acontece dentro da própria folha)

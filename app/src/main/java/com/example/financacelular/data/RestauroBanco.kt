@@ -130,6 +130,8 @@ object RestauroBanco {
                 // O WAL/SHM eram do banco antigo (consolidados no fechamento); não podem ficar ao lado do novo
                 apagarAuxiliares(arquivos.banco)
                 mover(arquivos.novo, arquivos.banco)
+                // De novo: uma gravação atrasada pode ter reaberto o arquivo no meio da troca
+                apagarAuxiliares(arquivos.banco)
                 true
             } catch (e: Exception) {
                 Log.e(TAG, "Falha ao trocar o banco pelo restaurado", e)
@@ -173,6 +175,13 @@ object RestauroBanco {
         remove(ContaDrive.RESTAURO_ETAPA)
         remove(ContaDrive.RESTAURO_CONTA)
     }
+
+    /**
+     * O banco foi trocado e a tela aberta ainda usa o antigo, já fechado: o que ela gravasse se perderia. O Android
+     * pode recusar o reinício pedido com o app em segundo plano; aí quem reabre é a MainActivity, ao voltar.
+     */
+    @Volatile
+    var telaPrecisaReabrir = false
 
     /** Leitura barata (só as preferências): diz se [concluirPendente] tem trabalho a fazer. */
     fun temPendente(context: Context): Boolean =

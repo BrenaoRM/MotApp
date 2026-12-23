@@ -477,7 +477,8 @@ fun InvestimentoScreen(
                 BotaoPrincipal(
                     texto = if (valorDigitado > 0) "Resgatar ${formatoMoeda.format(valorDigitado)}" else "Resgatar",
                     onClick = {
-                        if (valorDigitado > 0) {
+                        // O segundo toque pode chegar antes de a folha sumir, e o resgate parte do saldo já descontado
+                        if (mostrarSheetResgate && valorDigitado > 0) {
                             if (emCentavos(valorDigitado) > emCentavos(valorTotalAtivo)) {
                                 mensagem("Valor maior que o saldo", erro = true)
                             } else {
@@ -557,7 +558,8 @@ fun InvestimentoScreen(
                 Spacer(modifier = Modifier.height(Espaco.lg))
                 BotaoPrincipal(
                     texto = "Aportar",
-                    onClick = {
+                    onClick = clique@{
+                        if (!mostrarSheetNovoAporte) return@clique // segundo toque antes de a folha sumir
                         val valorDouble = novoValor.replace(",", ".").toDoubleOrNull() ?: 0.0
                         if (valorDouble <= 0) {
                             // Com o teclado aberto a folha cobre o aviso do topo

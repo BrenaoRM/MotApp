@@ -1,5 +1,6 @@
 package com.example.financacelular.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -560,6 +561,8 @@ fun NovaTransacaoScreen(
         }
     }
 
+    BackHandler(enabled = viewModel.salvando) {}
+
     val hoje = remember { LocalDate.now() }
     val ontem = remember { hoje.minusDays(1) }
     val scrollState = rememberScrollState()
@@ -590,8 +593,8 @@ fun NovaTransacaoScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // X solto, sem círculo (como nos sheets)
-                    // Depois de salvar a tela já está saindo: fechar também voltaria duas telas
-                    IconButton(onClick = { if (!viewModel.concluido) aoFechar() }, modifier = Modifier.size(Tamanho.toque)) {
+                    // Salvando ou salvo, a tela já vai sair: fechar também voltaria duas telas
+                    IconButton(onClick = { if (!viewModel.salvando && !viewModel.concluido) aoFechar() }, modifier = Modifier.size(Tamanho.toque)) {
                         Icon(
                             Icons.Outlined.Close,
                             contentDescription = "Fechar",

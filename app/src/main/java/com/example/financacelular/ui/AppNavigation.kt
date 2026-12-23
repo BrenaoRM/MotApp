@@ -309,6 +309,12 @@ fun AppNavigation(configuracoesViewModel: ConfiguracoesViewModel) {
         label = "corBaseDegrade"
     )
 
+    LaunchedEffect(configuracoesViewModel.bancoDanificado) {
+        if (configuracoesViewModel.deveAvisarBancoDanificado()) {
+            mensagem("Arquivo de dados danificado. Abra Configurações", erro = true)
+        }
+    }
+
     CompositionLocalProvider(LocalMensagem provides mensagem) {
     AvisoNoTopo(estadoAviso)
     @Suppress("UnusedMaterial3ScaffoldPaddingParameter")

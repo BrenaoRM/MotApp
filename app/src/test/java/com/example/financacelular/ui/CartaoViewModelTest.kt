@@ -138,6 +138,22 @@ class CartaoViewModelTest : TesteComBancoDoApp() {
     }
 
     @Test
+    fun aPausaDeUmaFaturaNaoSeguraOBotaoDeOutra() {
+        abrirNaFaturaDoCartao2()
+        val feira = runBlocking { transacoesGravadas().single { it.id == 4L } }
+        runBlocking { repo.salvarTransacao(feira.copy(id = 0, anoMes = "2026-11", data = LocalDate.of(2026, 11, 3))) }
+        tocar(paga = false)
+        correrAte("o primeiro pagamento") { avisos.isNotEmpty() }
+
+        MesGlobal.definir(OUTUBRO.plusMonths(1))
+        tocar(paga = false)
+        correrAte("o segundo pagamento") { avisos.size == 2 }
+
+        assertEquals(listOf("Fatura paga", "Fatura paga"), avisos)
+        assertEquals(setOf("2026-10", "2026-11"), pagamentosDe(2).map { it.anoMes }.toSet())
+    }
+
+    @Test
     fun erroAoPagarViraAvisoEOBotaoVoltaAFuncionar() {
         abrirNaFaturaDoCartao2()
         falharAo(app, "INSERT", "transacoes")

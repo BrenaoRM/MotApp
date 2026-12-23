@@ -14,4 +14,7 @@
     <exclude domain="database" path="financa_celular.corrompido.db"/>
     <exclude domain="database" path="financa_celular.corrompido.db-wal"/>
     <exclude domain="database" path="financa_celular.corrompido.db-shm"/>
+    <exclude domain="database" path="financa_celular.corrompido2.db"/>
+    <exclude domain="database" path="financa_celular.corrompido2.db-wal"/>
+    <exclude domain="database" path="financa_celular.corrompido2.db-shm"/>
 </full-backup-content>

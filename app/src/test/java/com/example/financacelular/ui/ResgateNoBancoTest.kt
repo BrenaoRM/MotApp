@@ -49,9 +49,16 @@ class ResgateNoBancoTest : TesteComBancoDoApp() {
     }
 
     @Test
-    fun resgateMaiorQueOSaldoApagaTodosOsAportes() = runBlocking {
+    fun resgateMaiorQueOSaldoNaoAlteraNada() = runBlocking {
         listOf(antigo, recente).forEach { repo.inserirInvestimento(it) }
-        assertEquals("concluiu", resgatar(listOf(recente, antigo), 500.0))
+        assertEquals("Não foi possível resgatar. Tente de novo", resgatar(listOf(recente, antigo), 150.01))
+        assertEquals(listOf(antigo, recente), gravados())
+    }
+
+    @Test
+    fun resgateDoSaldoInteiroApagaTodosOsAportes() = runBlocking {
+        listOf(antigo, recente).forEach { repo.inserirInvestimento(it) }
+        assertEquals("concluiu", resgatar(listOf(recente, antigo), 150.0))
         assertEquals(emptyList<InvestimentoEntity>(), gravados())
     }
 }

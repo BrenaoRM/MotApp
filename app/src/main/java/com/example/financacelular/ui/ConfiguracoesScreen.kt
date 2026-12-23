@@ -410,6 +410,17 @@ fun ConfiguracoesScreen(
                         }
                     }
 
+                    if (viewModel.bancoDanificado) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            "O arquivo de dados deste celular foi danificado e recomeçou vazio. " +
+                                if (logado) "Restaure o backup para recuperar seus lançamentos. Até lá, o backup automático fica pausado."
+                                else "Se você tem backup, entre com a conta dele para recuperar seus lançamentos.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(16.dp))
 
                     if (!logado) {
@@ -512,6 +523,7 @@ fun ConfiguracoesScreen(
 /**
  * Conta nova que já tem backup enquanto este aparelho tem dados: o usuário escolhe qual vale.
  * Fechar o sheet cancela e nada muda. Usado nas Configurações e na tela de boas-vindas.
+ * Com o banco danificado, o aparelho recomeçou vazio: a ação principal passa a ser restaurar.
  */
 @Composable
 fun EscolhaBackupSheet(viewModel: ConfiguracoesViewModel) {
@@ -524,32 +536,39 @@ fun EscolhaBackupSheet(viewModel: ConfiguracoesViewModel) {
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            "Essa conta já tem um backup e este aparelho já tem dados.",
+            if (escolha.bancoDanificado) {
+                "O arquivo de dados deste celular foi danificado e recomeçou vazio. O backup da conta pode ter os lançamentos que sumiram."
+            } else {
+                "Essa conta já tem um backup e este aparelho já tem dados."
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(16.dp))
+        val manter = Triple("Manter os dados do aparelho", "O backup da conta é substituído.", viewModel::manterDadosDoAparelho)
+        val restaurar = Triple("Restaurar o backup da conta", "Os dados deste aparelho são substituídos.", viewModel::restaurarBackupDaContaNova)
+        val (principal, secundaria) = if (escolha.bancoDanificado) restaurar to manter else manter to restaurar
         BotaoPrincipal(
-            texto = "Manter os dados do aparelho",
-            onClick = viewModel::manterDadosDoAparelho,
+            texto = principal.first,
+            onClick = principal.third,
             modifier = Modifier.fillMaxWidth(),
             cor = CorConfiguracoes,
             corConteudo = Color.White
         )
         Text(
-            "O backup da conta é substituído.",
+            principal.second,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp, bottom = 12.dp)
         )
         BotaoSecundario(
-            texto = "Restaurar o backup da conta",
-            onClick = viewModel::restaurarBackupDaContaNova,
+            texto = secundaria.first,
+            onClick = secundaria.third,
             modifier = Modifier.fillMaxWidth(),
             cor = CorConfiguracoes
         )
         Text(
-            "Os dados deste aparelho são substituídos.",
+            secundaria.second,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)

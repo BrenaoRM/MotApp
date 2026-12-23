@@ -59,6 +59,8 @@ class MainActivity : FragmentActivity() {
 
         // Aberto pelo aviso de transação detectada (só na criação, para não repetir ao girar a tela)
         if (savedInstanceState == null) intent.paraDetectada()?.let(PreenchimentoPendente::definir)
+        // Tela criada do zero já usa o banco restaurado (ao girar, os ViewModels antigos continuam)
+        if (savedInstanceState == null) RestauroBanco.telaPrecisaReabrir = false
 
         // Se o sistema deixou o leitor de notificações desligado, religa ao abrir o app
         if (NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)) {
@@ -131,6 +133,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (RestauroBanco.telaPrecisaReabrir) {
+            RestauroBanco.telaPrecisaReabrir = false
+            startActivity(Intent.makeRestartActivityTask(componentName))
+        }
         BloqueioApp.aoVoltar(this)
         MesGlobal.aoVoltar(YearMonth.now())
     }

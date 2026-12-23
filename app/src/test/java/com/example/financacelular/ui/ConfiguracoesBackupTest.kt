@@ -1,16 +1,20 @@
 package com.example.financacelular.ui
 
+import android.os.Looper
 import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.financacelular.caracterizacao.TesteComBancoDoApp
 import com.example.financacelular.data.AppDatabase
+import com.example.financacelular.data.BancoCorrompido
 import com.example.financacelular.data.ContaDrive
+import com.example.financacelular.data.RestauroBanco
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -34,6 +38,7 @@ class ConfiguracoesBackupTest : TesteComBancoDoApp() {
     @After
     fun limpar() {
         bak.deleteRecursively()
+        RestauroBanco.telaPrecisaReabrir = false
         ContaDrive.prefs(app).edit(commit = true) { clear() }
     }
 
@@ -51,11 +56,35 @@ class ConfiguracoesBackupTest : TesteComBancoDoApp() {
 
         val reinicio = shadowOf(app).nextStartedActivity
         assertNotNull("a tela precisa reabrir", reinicio)
+        assertTrue("se o Android recusar o reinício, a MainActivity reabre ao voltar", RestauroBanco.telaPrecisaReabrir)
         assertEquals("com.example.financacelular.MainActivity", reinicio.component?.className)
         val depois = ConfiguracoesViewModel(app)
         assertEquals("Falha ao restaurar o backup", depois.statusBackupMessage)
         assertTrue(depois.statusBackupErro)
         assertEquals("a mensagem aparece uma vez", "", ConfiguracoesViewModel(app).statusBackupMessage)
+    }
+
+    @Test
+    fun bancoDanificadoAvisaComATelaJaAberta() {
+        assertFalse(viewModel.deveAvisarBancoDanificado())
+
+        BancoCorrompido.guardar(app)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(viewModel.bancoDanificado)
+        assertTrue(viewModel.deveAvisarBancoDanificado())
+        assertTrue("com conta, até resolver", viewModel.deveAvisarBancoDanificado())
+    }
+
+    @Test
+    fun semContaOBancoDanificadoAvisaUmaVezPorEstrago() {
+        ContaDrive.prefs(app).edit(commit = true) { clear() }
+        BancoCorrompido.guardar(app)
+
+        assertTrue(ConfiguracoesViewModel(app).deveAvisarBancoDanificado())
+        assertFalse(ConfiguracoesViewModel(app).deveAvisarBancoDanificado())
+        BancoCorrompido.guardar(app)
+        assertTrue(ConfiguracoesViewModel(app).deveAvisarBancoDanificado())
     }
 
     @Test
@@ -91,7 +120,7 @@ class ConfiguracoesBackupTest : TesteComBancoDoApp() {
 
         viewModel.escolherOuAplicar("", conta, arquivo)
 
-        assertNotNull(viewModel.escolhaBackup)
+        assertTrue("a folha explica o estrago e sugere restaurar", viewModel.escolhaBackup!!.bancoDanificado)
         assertTrue("nada foi aplicado", arquivo.exists())
         // Envio que falha (token vazio não chega à rede): a marca continua e o backup automático segue parado
         viewModel.manterDadosDoAparelho()

@@ -528,11 +528,12 @@ class FinancaRepository(private val database: AppDatabase) {
 
     /**
      * Desconta [valor] dos aportes [ids], do mais recente para o mais antigo. Tudo ou nada, e a partir do que está
-     * gravado agora: a lista que a tela mostrava pode estar velha.
+     * gravado agora: a lista que a tela mostrava pode estar velha. Falha se o saldo não cobre [valor].
      */
     suspend fun resgatar(ids: List<Long>, valor: Double) {
         database.withTransaction {
             val porId = investimentoDao.buscarPorIds(ids).associateBy { it.id }
+            check(porId.values.sumOf { it.valorInvestidoCentavos } >= emCentavos(valor)) { "Resgate maior que o saldo" }
             for (acao in planejarResgate(ids.mapNotNull { porId[it] }, valor)) {
                 when (acao) {
                     is AcaoResgate.Apagar -> investimentoDao.deletar(acao.aporte)
