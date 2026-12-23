@@ -3,24 +3,25 @@ package com.example.financacelular.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.financacelular.data.AfazerEntity
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.CalendarService
-import com.example.financacelular.data.CartaoEntity
-import com.example.financacelular.data.Categoria
-import com.example.financacelular.data.EventoGoogleAgenda
-import com.example.financacelular.data.FaturaChave
 import com.example.financacelular.data.FinancaRepository
-import com.example.financacelular.data.FormaPagamento
-import com.example.financacelular.data.ResultadoCalendario
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.data.Transacao
-import com.example.financacelular.data.calcularVencimentoFatura
-import com.example.financacelular.data.chaveFatura
-import com.example.financacelular.data.conjuntoFaturasPagas
-import com.example.financacelular.data.ehCompraNoCartao
-import com.example.financacelular.data.faturaQuitadaPorEstePagamento
-import com.example.financacelular.data.idDaCategoriaFatura
+import com.example.financacelular.data.agenda.CalendarService
+import com.example.financacelular.dominio.formato.LocalePtBr
+import com.example.financacelular.dominio.modelo.AfazerEntity
+import com.example.financacelular.dominio.modelo.CartaoEntity
+import com.example.financacelular.dominio.modelo.Categoria
+import com.example.financacelular.dominio.modelo.EventoGoogleAgenda
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.ResultadoCalendario
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
+import com.example.financacelular.dominio.regras.FaturaChave
+import com.example.financacelular.dominio.regras.calcularVencimentoFatura
+import com.example.financacelular.dominio.regras.chaveFatura
+import com.example.financacelular.dominio.regras.conjuntoFaturasPagas
+import com.example.financacelular.dominio.regras.ehCompraNoCartao
+import com.example.financacelular.dominio.regras.faturaQuitadaPorEstePagamento
+import com.example.financacelular.dominio.regras.idDaCategoriaFatura
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -175,7 +176,7 @@ class CalendarioViewModel(application: Application) : AndroidViewModel(applicati
      * sem conta conectada, nada é lido.
      */
     private fun contaConectada(): String? =
-        com.example.financacelular.data.ContaDrive.email(getApplication())
+        com.example.financacelular.data.preferencias.ContaDrive.email(getApplication())
             .takeIf { it.isNotBlank() }
 
     private var jobEventos: Job? = null

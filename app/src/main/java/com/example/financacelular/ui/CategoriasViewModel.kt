@@ -4,9 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.Categoria
 import com.example.financacelular.data.FinancaRepository
-import com.example.financacelular.data.TipoTransacao
+import com.example.financacelular.dominio.modelo.Categoria
+import com.example.financacelular.dominio.modelo.TipoTransacao
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine

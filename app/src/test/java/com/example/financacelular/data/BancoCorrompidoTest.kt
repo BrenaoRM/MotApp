@@ -5,6 +5,11 @@ import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.financacelular.caracterizacao.TesteComBancoDoApp
 import com.example.financacelular.caracterizacao.esperarPor
+import com.example.financacelular.data.backup.BackupManager
+import com.example.financacelular.data.backup.RestauroBanco
+import com.example.financacelular.data.preferencias.ContaDrive
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.After

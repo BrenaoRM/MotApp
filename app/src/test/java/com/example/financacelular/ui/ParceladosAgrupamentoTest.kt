@@ -1,14 +1,14 @@
 package com.example.financacelular.ui
 
-import com.example.financacelular.data.reaisEmCentavos
-import com.example.financacelular.data.FormaPagamento
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.data.Transacao
-import java.time.LocalDate
+import com.example.financacelular.dominio.formato.reaisEmCentavos
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class ParceladosAgrupamentoTest {
 

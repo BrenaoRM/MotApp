@@ -1,7 +1,8 @@
 package com.example.financacelular.deteccao
 
-import com.example.financacelular.data.FormaPagamento
-import com.example.financacelular.data.TipoTransacao
+import com.example.financacelular.dominio.deteccao.TransacaoDetectada
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

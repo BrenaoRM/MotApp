@@ -1,15 +1,15 @@
 package com.example.financacelular.ui
 
-import com.example.financacelular.data.somaEmReais
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.CartaoEntity
-import com.example.financacelular.data.Categoria
-import com.example.financacelular.data.FORMATO_ANO_MES
 import com.example.financacelular.data.FinancaRepository
-import com.example.financacelular.data.Transacao
+import com.example.financacelular.dominio.formato.FORMATO_ANO_MES
+import com.example.financacelular.dominio.formato.somaEmReais
+import com.example.financacelular.dominio.modelo.CartaoEntity
+import com.example.financacelular.dominio.modelo.Categoria
+import com.example.financacelular.dominio.modelo.Transacao
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay

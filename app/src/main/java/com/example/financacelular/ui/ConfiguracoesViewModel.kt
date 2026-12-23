@@ -20,13 +20,13 @@ import androidx.credentials.GetCredentialResponse
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.BackupManager
 import com.example.financacelular.data.BancoCorrompido
-import com.example.financacelular.data.ContaDrive
-import com.example.financacelular.data.RestauroBanco
-import com.example.financacelular.data.GoogleDriveService
-import com.example.financacelular.data.TemaPreferencia
-import com.example.financacelular.deteccao.BancosMonitorados
+import com.example.financacelular.data.backup.BackupManager
+import com.example.financacelular.data.backup.GoogleDriveService
+import com.example.financacelular.data.backup.RestauroBanco
+import com.example.financacelular.data.preferencias.BancosAtivos
+import com.example.financacelular.data.preferencias.ContaDrive
+import com.example.financacelular.dominio.modelo.TemaPreferencia
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
@@ -95,12 +95,12 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
     var escolhaBackup: EscolhaBackup? by mutableStateOf(null)
         private set
 
-    var bancosAtivos: Set<String> by mutableStateOf(BancosMonitorados.ativados(prefs))
+    var bancosAtivos: Set<String> by mutableStateOf(BancosAtivos.ativados(prefs))
         private set
 
     fun alternarBanco(pacote: String, ativo: Boolean) {
-        BancosMonitorados.definirAtivo(prefs, pacote, ativo)
-        bancosAtivos = BancosMonitorados.ativados(prefs)
+        BancosAtivos.definirAtivo(prefs, pacote, ativo)
+        bancosAtivos = BancosAtivos.ativados(prefs)
     }
 
     /** O cartão "Detectar gastos" do Início foi dispensado, ou a detecção foi tratada no onboarding. */

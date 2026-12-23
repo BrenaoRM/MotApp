@@ -1,17 +1,12 @@
 package com.example.financacelular.ui
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -22,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,19 +30,17 @@ import androidx.compose.material.icons.automirrored.outlined.TrendingDown
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
-import com.example.financacelular.ui.theme.Tamanho
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,7 +54,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -72,19 +63,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.financacelular.ui.theme.Coral
-import com.example.financacelular.ui.theme.CoresCategoria
-import com.example.financacelular.ui.theme.CoresCategoriaGanhos
-import com.example.financacelular.ui.theme.RoxoHero
-import com.example.financacelular.ui.theme.Verde
-import com.example.financacelular.ui.theme.cores
-import com.example.financacelular.ui.theme.dimens
+import com.example.financacelular.design.componentes.CartaoHeroDePagina
+import com.example.financacelular.design.componentes.EstadoVazio
+import com.example.financacelular.design.componentes.GrupoDeLista
+import com.example.financacelular.design.componentes.LinhaDeLista
+import com.example.financacelular.design.componentes.SeletorQuadrado
+import com.example.financacelular.design.componentes.ValorDoHero
+import com.example.financacelular.design.componentes.espacoDoCabecalho
+import com.example.financacelular.design.componentes.espacoParaBarraFlutuante
+import com.example.financacelular.design.componentes.iconeParaCategoria
+import com.example.financacelular.design.tema.CorHeroAlerta
+import com.example.financacelular.design.tema.Coral
+import com.example.financacelular.design.tema.CoresCategoria
+import com.example.financacelular.design.tema.CoresCategoriaGanhos
+import com.example.financacelular.design.tema.RoxoHero
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.Verde
+import com.example.financacelular.design.tema.cores
+import com.example.financacelular.design.tema.dimens
+import com.example.financacelular.dominio.formato.LocalePtBr
+import com.example.financacelular.dominio.formato.arredondadoACentavos
+import com.example.financacelular.dominio.regras.rotulo
 import java.text.NumberFormat
-
 
 /** "2026-10-03" -> "03/10" (sem depender do tipo exato da data). */
 private fun formatarDataCurta(texto: String): String {
@@ -375,63 +379,6 @@ fun AnaliseScreen(
                 CartaoAportes(dados = dadosAportes, periodo = periodo, formato = formato)
             } else {
                 PlaceholderGrafico(altura = 250.dp)
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Componentes locais
-// ---------------------------------------------------------------------------
-
-/** Título de seção em texto simples, como na Home; [lateral] é um complemento discreto à direita. */
-/** Alternador preto e branco de cantos quase retos: a opção ativa vira a cor do texto (preto no claro, branco no escuro). */
-@Composable
-internal fun SeletorQuadrado(
-    opcoes: List<String>,
-    indiceSelecionado: Int,
-    aoSelecionar: (Int) -> Unit
-) {
-    val forma = RoundedCornerShape(12.dp)
-    val formaAtiva = RoundedCornerShape(10.dp)
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clip(forma)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-            .padding(4.dp)
-    ) {
-        // A pílula ativa desliza de uma opção para a outra
-        val larguraOpcao = maxWidth / opcoes.size
-        val deslocamento by animateDpAsState(larguraOpcao * indiceSelecionado, tween(280, easing = FastOutSlowInEasing), label = "deslizeSeletor")
-        Box(
-            modifier = Modifier
-                .offset { IntOffset(deslocamento.roundToPx(), 0) }
-                .width(larguraOpcao)
-                .fillMaxHeight()
-                .clip(formaAtiva)
-                .background(MaterialTheme.colorScheme.background)
-                .border(1.dp, MaterialTheme.colorScheme.outline, formaAtiva)
-        )
-        Row(modifier = Modifier.fillMaxSize()) {
-            opcoes.forEachIndexed { indice, texto ->
-                val ativo = indice == indiceSelecionado
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(formaAtiva)
-                        .clickable(role = Role.Tab, onClick = { aoSelecionar(indice) }),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        texto,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (ativo) FontWeight.Bold else FontWeight.Medium,
-                        color = if (ativo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
         }
     }

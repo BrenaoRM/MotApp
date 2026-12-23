@@ -1,8 +1,8 @@
 package com.example.financacelular.caracterizacao
 
-import com.example.financacelular.data.Categoria
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.ia.RespondedorDePerguntas
+import com.example.financacelular.dominio.modelo.Categoria
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.ia.calculos.RespondedorDePerguntas
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate

@@ -1,7 +1,7 @@
 package com.example.financacelular.ui
 
-import com.example.financacelular.data.Categoria
-import com.example.financacelular.data.TipoTransacao
+import com.example.financacelular.dominio.modelo.Categoria
+import com.example.financacelular.dominio.modelo.TipoTransacao
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

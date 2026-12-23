@@ -1,6 +1,5 @@
 package com.example.financacelular.ui
 
-import com.example.financacelular.data.somaEmReais
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -13,6 +12,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -27,18 +27,16 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.*
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -46,19 +44,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.financacelular.data.CartaoEntity
-import com.example.financacelular.data.calcularVencimentoFatura
-import com.example.financacelular.ui.theme.AzulCartao
-import com.example.financacelular.ui.theme.Espaco
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.Verde
-import com.example.financacelular.ui.theme.cores
+import com.example.financacelular.design.componentes.BotaoPrincipal
+import com.example.financacelular.design.componentes.BotaoSecundario
+import com.example.financacelular.design.componentes.CabecalhoDeFolha
+import com.example.financacelular.design.componentes.CampoApp
+import com.example.financacelular.design.componentes.CartaoHeroDePagina
+import com.example.financacelular.design.componentes.ConfirmarAcaoConteudo
+import com.example.financacelular.design.componentes.EstadoVazio
+import com.example.financacelular.design.componentes.FolhaApp
+import com.example.financacelular.design.componentes.ListaDePagina
+import com.example.financacelular.design.componentes.LocalMensagem
+import com.example.financacelular.design.componentes.ValorDoHero
+import com.example.financacelular.design.componentes.iconeParaCategoria
+import com.example.financacelular.design.tema.AzulCartao
+import com.example.financacelular.design.tema.Espaco
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.Verde
+import com.example.financacelular.design.tema.cores
+import com.example.financacelular.dominio.formato.LocalePtBr
+import com.example.financacelular.dominio.formato.somaEmReais
+import com.example.financacelular.dominio.modelo.CartaoEntity
+import com.example.financacelular.dominio.regras.calcularVencimentoFatura
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-
 
 private fun formatarDataFatura(texto: String): String {
     val partes = texto.take(10).split("-")

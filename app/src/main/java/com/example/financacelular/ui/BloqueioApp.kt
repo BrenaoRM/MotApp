@@ -40,14 +40,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.res.painterResource
-import com.example.financacelular.R
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.fragment.app.FragmentActivity
-import com.example.financacelular.ui.theme.RoxoHero
+import com.example.financacelular.R
+import com.example.financacelular.design.componentes.BotaoPrincipal
+import com.example.financacelular.design.tema.RoxoHero
 
 /**
  * Bloqueio do app com a digital ou a senha do próprio celular (opcional, em Configurações > Segurança).

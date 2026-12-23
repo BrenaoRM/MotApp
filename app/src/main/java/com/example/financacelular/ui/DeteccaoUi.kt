@@ -57,12 +57,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.example.financacelular.R
-import com.example.financacelular.deteccao.BancosMonitorados
-import com.example.financacelular.ui.theme.CorConfiguracoes
-import com.example.financacelular.ui.theme.Espaco
-import com.example.financacelular.ui.theme.RoxoHero
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.dimens
+import com.example.financacelular.design.componentes.BotaoPrincipal
+import com.example.financacelular.design.componentes.BotaoSecundario
+import com.example.financacelular.design.componentes.CabecalhoDeFolha
+import com.example.financacelular.design.componentes.FolhaApp
+import com.example.financacelular.design.tema.CorConfiguracoes
+import com.example.financacelular.design.tema.Espaco
+import com.example.financacelular.design.tema.RoxoHero
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.dimens
+import com.example.financacelular.dominio.deteccao.BancosMonitorados
 
 /** O acesso às notificações é uma liberação do Android: reavaliado ao voltar da tela do sistema. */
 @Composable

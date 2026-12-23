@@ -43,15 +43,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.financacelular.design.componentes.BarraDeProgresso
+import com.example.financacelular.design.componentes.BotaoPrincipal
+import com.example.financacelular.design.componentes.BotaoSecundario
+import com.example.financacelular.design.componentes.CabecalhoDeFolha
+import com.example.financacelular.design.componentes.ConfirmarAcaoConteudo
+import com.example.financacelular.design.componentes.FolhaApp
+import com.example.financacelular.design.componentes.LocalMensagem
+import com.example.financacelular.design.componentes.porNome
+import com.example.financacelular.design.componentes.porNomeOuNulo
+import com.example.financacelular.design.tema.RoxoHero
+import com.example.financacelular.design.tema.cores
 import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
 import com.example.financacelular.ia.llm.ModeloDisponivel
 import com.example.financacelular.ia.llm.ModoIa
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.example.financacelular.ui.theme.RoxoHero
-import com.example.financacelular.ui.theme.cores
+import java.util.Locale
 
 /** A IA avançada só aparece em aparelho arm64 com RAM para algum modo do catálogo (catálogo vazio = sem suporte). */
 internal fun iaAvancadaSuportada(context: Context): Boolean = GerenciadorDeModelo.modosSuportados(context).isNotEmpty()
@@ -116,7 +125,7 @@ internal fun FolhaIaAvancada(aoFechar: () -> Unit) {
     val context = LocalContext.current
     val mensagem = LocalMensagem.current
     val estado by GerenciadorDeModelo.estado.collectAsStateWithLifecycle()
-    var vista by rememberSaveable { mutableStateOf(Vista.PRINCIPAL) }
+    var vista by rememberSaveable(stateSaver = porNome(Vista.PRINCIPAL)) { mutableStateOf(Vista.PRINCIPAL) }
     var baixou by remember { mutableStateOf(estado is EstadoModelo.Baixando) }
 
     // Consulta o catálogo ao abrir a folha; os modelos são relidos quando ele chega ou o estado muda
@@ -126,7 +135,7 @@ internal fun FolhaIaAvancada(aoFechar: () -> Unit) {
         consultado = true
     }
     val modelos = remember(consultado) { GerenciadorDeModelo.modosSuportados(context) }
-    var escolhido by rememberSaveable { mutableStateOf<ModoIa?>(null) }
+    var escolhido by rememberSaveable(stateSaver = porNomeOuNulo()) { mutableStateOf<ModoIa?>(null) }
     val novo = remember(estado, consultado) { GerenciadorDeModelo.atualizacaoDisponivel(context) }
 
     LaunchedEffect(estado) {
@@ -338,24 +347,6 @@ private fun AvisoDeWifi(tamanho: String?) {
             "Use o Wi-Fi" + (tamanho?.let { " · ~$it" } ?: ""),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-internal fun BarraDeProgresso(progresso: Float, descricao: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(6.dp)
-            .background(MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp))
-            .semantics { contentDescription = "Download $descricao" }
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(progresso.coerceIn(0f, 1f))
-                .height(6.dp)
-                .background(RoxoHero, RoundedCornerShape(3.dp))
         )
     }
 }

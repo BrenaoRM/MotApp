@@ -1,12 +1,42 @@
 package com.example.financacelular.data
 
 import androidx.room.withTransaction
-import com.example.financacelular.importacao.Aviso
-import com.example.financacelular.importacao.ContextoDeImportacao
-import com.example.financacelular.importacao.EscolhaDeImportacao
-import com.example.financacelular.importacao.OrigemDaSugestao
-import kotlinx.coroutines.flow.first
+import com.example.financacelular.dominio.formato.FORMATO_ANO_MES
+import com.example.financacelular.dominio.formato.reaisEmCentavos
+import com.example.financacelular.dominio.importacao.Aviso
+import com.example.financacelular.dominio.importacao.ContextoDeImportacao
+import com.example.financacelular.dominio.importacao.EscolhaDeImportacao
+import com.example.financacelular.dominio.importacao.OrigemDaSugestao
+import com.example.financacelular.dominio.importacao.chaveDoEstabelecimento
+import com.example.financacelular.dominio.modelo.AfazerEntity
+import com.example.financacelular.dominio.modelo.CartaoEntity
+import com.example.financacelular.dominio.modelo.Categoria
+import com.example.financacelular.dominio.modelo.ContaPropria
+import com.example.financacelular.dominio.modelo.ContagemPorCategoria
+import com.example.financacelular.dominio.modelo.DespesaRecorrente
+import com.example.financacelular.dominio.modelo.EstabelecimentoCategoria
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.GastoCategoria
+import com.example.financacelular.dominio.modelo.InvestimentoEntity
+import com.example.financacelular.dominio.modelo.Meta
+import com.example.financacelular.dominio.modelo.Orcamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
+import com.example.financacelular.dominio.regras.AcaoResgate
+import com.example.financacelular.dominio.regras.FaturaChave
+import com.example.financacelular.dominio.regras.anoMesDaCobrancaRecorrente
+import com.example.financacelular.dominio.regras.calcularVencimentoFatura
+import com.example.financacelular.dominio.regras.conjuntoFaturasPagas
+import com.example.financacelular.dominio.regras.dataDoPagamentoDeFatura
+import com.example.financacelular.dominio.regras.descricaoPagamentoFatura
+import com.example.financacelular.dominio.regras.dividirEmParcelas
+import com.example.financacelular.dominio.regras.emCentavos
+import com.example.financacelular.dominio.regras.faturaQuitadaPorEstePagamento
+import com.example.financacelular.dominio.regras.idDaCategoriaFatura
+import com.example.financacelular.dominio.regras.planejarResgate
+import com.example.financacelular.dominio.regras.recorrentesNoCartaoComAnoMesErrado
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.YearMonth
@@ -14,33 +44,6 @@ import java.util.Locale
 import java.util.UUID
 
 private const val MESES_A_FRENTE = 12L
-
-/**
- * Data em que o pagamento de uma fatura aparece no calendário/extrato.
- * - Fatura paga dentro do próprio mês dela (mês da fatura ou mês do vencimento): vale o dia em que foi paga.
- * - Fatura de outro mês paga fora do mês dela: vale o dia de vencimento da fatura.
- * Se o cartão não for encontrado, usa o dia em que foi paga.
- */
-internal fun dataDoPagamentoDeFatura(cartao: CartaoEntity?, anoMes: String, hoje: LocalDate): LocalDate {
-    if (cartao == null) return hoje
-    val mesDaFatura = runCatching { YearMonth.parse(anoMes) }.getOrNull() ?: return hoje
-    val vencimento = calcularVencimentoFatura(mesDaFatura, cartao.diaVencimento, cartao.diaFechamento)
-    val mesDeHoje = YearMonth.from(hoje)
-    val pagouNoMesDela = mesDeHoje == mesDaFatura || mesDeHoje == YearMonth.from(vencimento)
-    return if (pagouNoMesDela) hoje else vencimento
-}
-
-/**
- * Divide [total] em [n] parcelas em centavos, de modo que a soma seja exatamente o total.
- * A primeira parcela absorve o resto da divisão (ex.: 100,00 em 3x = 33,34 / 33,33 / 33,33).
- */
-internal fun dividirEmParcelas(total: Double, n: Int): List<Double> {
-    if (n <= 0) return emptyList()
-    val centavos = Math.round(total * 100)
-    val base = centavos / n
-    val resto = centavos % n
-    return List(n) { i -> (if (i == 0) base + resto else base) / 100.0 }
-}
 
 @Suppress("unused")
 class FinancaRepository(private val database: AppDatabase) {

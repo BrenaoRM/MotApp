@@ -6,17 +6,18 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.Categoria
+import com.example.financacelular.data.ClassificadorDoApp
 import com.example.financacelular.data.FinancaRepository
-import com.example.financacelular.data.chaveDoEstabelecimento
-import com.example.financacelular.importacao.ContextoDeImportacao
-import com.example.financacelular.importacao.EscolhaDeImportacao
-import com.example.financacelular.importacao.FormatoInvalido
-import com.example.financacelular.importacao.ImportadorDeExtrato
-import com.example.financacelular.importacao.LeitorDeExtrato
-import com.example.financacelular.importacao.LinhaDoExtrato
-import com.example.financacelular.importacao.ModeloDeExtrato
-import com.example.financacelular.importacao.SugestaoDeImportacao
+import com.example.financacelular.dominio.importacao.ContextoDeImportacao
+import com.example.financacelular.dominio.importacao.EscolhaDeImportacao
+import com.example.financacelular.dominio.importacao.FormatoInvalido
+import com.example.financacelular.dominio.importacao.ImportadorDeExtrato
+import com.example.financacelular.dominio.importacao.LeitorDeExtrato
+import com.example.financacelular.dominio.importacao.LinhaDoExtrato
+import com.example.financacelular.dominio.importacao.ModeloDeExtrato
+import com.example.financacelular.dominio.importacao.SugestaoDeImportacao
+import com.example.financacelular.dominio.importacao.chaveDoEstabelecimento
+import com.example.financacelular.dominio.modelo.Categoria
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -96,7 +97,7 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
                 }
                 val sugestoes = withContext(Dispatchers.Default) {
                     val leitura = LeitorDeExtrato.ler(bytes)
-                    val modelo = modeloFornecido?.invoke() ?: ModeloDeExtrato.doAsset(getApplication())
+                    val modelo = modeloFornecido?.invoke() ?: ClassificadorDoApp.abrir(getApplication())
                     val novoImportador = ImportadorDeExtrato(modelo)
                     val novoContexto = repo.contextoDeImportacao()
                     // Identificador repetido: fica a primeira linha, as outras contam como ignoradas.

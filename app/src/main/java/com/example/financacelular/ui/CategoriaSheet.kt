@@ -7,12 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
-import com.example.financacelular.data.Categoria
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +14,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.Icon
@@ -43,12 +40,24 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.ui.theme.Espaco
-import com.example.financacelular.ui.theme.RoxoHero
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.cores
+import androidx.compose.ui.unit.sp
+import com.example.financacelular.design.componentes.BlocoDeEscolha
+import com.example.financacelular.design.componentes.BotaoPrincipal
+import com.example.financacelular.design.componentes.BotaoSecundario
+import com.example.financacelular.design.componentes.CabecalhoDeFolha
+import com.example.financacelular.design.componentes.CampoApp
+import com.example.financacelular.design.componentes.ConfirmarAcaoConteudo
+import com.example.financacelular.design.componentes.FolhaApp
+import com.example.financacelular.design.componentes.IconesDeCategoria
+import com.example.financacelular.design.componentes.iconeParaCategoria
+import com.example.financacelular.design.tema.Espaco
+import com.example.financacelular.design.tema.RoxoHero
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.cores
+import com.example.financacelular.dominio.modelo.Categoria
+import com.example.financacelular.dominio.modelo.TipoTransacao
 
 private const val ICONES_POR_LINHA = 6
 

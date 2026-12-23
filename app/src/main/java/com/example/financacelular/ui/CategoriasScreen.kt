@@ -18,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,10 +25,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.dimens
+import com.example.financacelular.design.componentes.CabecalhoPadrao
+import com.example.financacelular.design.componentes.CartaoUnicoDeLinhas
+import com.example.financacelular.design.componentes.DivisorDeLinha
+import com.example.financacelular.design.componentes.EstadoVazio
+import com.example.financacelular.design.componentes.LinhaDePagina
+import com.example.financacelular.design.componentes.LocalMensagem
+import com.example.financacelular.design.componentes.SeletorQuadrado
+import com.example.financacelular.design.componentes.espacoParaBarraFlutuante
+import com.example.financacelular.design.componentes.iconeParaCategoria
+import com.example.financacelular.design.componentes.porNome
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.dimens
+import com.example.financacelular.dominio.modelo.TipoTransacao
 
 /** Tela Categorias (Configurações › Categorias): lista por tipo; tocar abre a folha de editar nome e ícone. */
 @Composable
@@ -44,7 +54,7 @@ fun CategoriasScreen(
     val itensCarregados by viewModel.itens.collectAsStateWithLifecycle()
     val itens = itensCarregados.orEmpty()
 
-    var tipo by rememberSaveable { mutableStateOf(TipoTransacao.DESPESA) }
+    var tipo by rememberSaveable(stateSaver = porNome(TipoTransacao.DESPESA)) { mutableStateOf(TipoTransacao.DESPESA) }
     var editandoId by rememberSaveable { mutableStateOf<Long?>(null) }
     var criando by rememberSaveable { mutableStateOf(false) }
 

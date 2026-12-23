@@ -7,7 +7,13 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.example.financacelular.data.AppDatabase
 import com.example.financacelular.data.FinancaRepository
-import com.example.financacelular.data.RestauroBanco
+import com.example.financacelular.data.backup.RestauroBanco
+import com.example.financacelular.data.preferencias.BancosAtivos
+import com.example.financacelular.dominio.deteccao.BancosMonitorados
+import com.example.financacelular.dominio.deteccao.FiltroDeRepeticao
+import com.example.financacelular.dominio.deteccao.chaveDeRepeticao
+import com.example.financacelular.dominio.deteccao.jaLancada
+import com.example.financacelular.dominio.deteccao.lerNotificacao
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,7 +46,7 @@ class NotificacaoListener : NotificationListenerService() {
         if (RestauroBanco.temPendente(applicationContext)) return
 
         val prefs = getSharedPreferences("financacelular_prefs", Context.MODE_PRIVATE)
-        if (pacote !in BancosMonitorados.ativados(prefs)) return
+        if (pacote !in BancosAtivos.ativados(prefs)) return
         val banco = BancosMonitorados.porPacote(pacote) ?: return
 
         // O título do banco costuma ser genérico (e muda com o idioma): só o corpo vale

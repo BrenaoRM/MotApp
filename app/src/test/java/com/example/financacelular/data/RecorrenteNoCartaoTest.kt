@@ -1,9 +1,16 @@
 package com.example.financacelular.data
 
-import java.time.LocalDate
+import com.example.financacelular.dominio.formato.reaisEmCentavos
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
+import com.example.financacelular.dominio.regras.FaturaChave
+import com.example.financacelular.dominio.regras.anoMesDaCobrancaRecorrente
+import com.example.financacelular.dominio.regras.recorrentesNoCartaoComAnoMesErrado
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class RecorrenteNoCartaoTest {
 

@@ -8,10 +8,10 @@ import android.database.Cursor
 import android.net.Uri
 import android.provider.CalendarContract
 import androidx.test.core.app.ApplicationProvider
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.ZoneId
+import com.example.financacelular.data.agenda.CalendarService
+import com.example.financacelular.dominio.modelo.EventoGoogleAgenda
+import com.example.financacelular.dominio.modelo.ResultadoCalendario
+import com.example.financacelular.dominio.regras.HorarioDoEvento
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -19,6 +19,10 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 
 /** O que chega ao Google Agenda ao salvar um evento de 10/12 14:00 a 12/12 16:00. */
 @RunWith(RobolectricTestRunner::class)

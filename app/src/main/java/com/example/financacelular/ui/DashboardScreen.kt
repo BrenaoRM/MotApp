@@ -1,20 +1,10 @@
 package com.example.financacelular.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -24,47 +14,69 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.Repeat
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.ui.theme.AzulCartao
-import com.example.financacelular.ui.theme.LilasRecorrente
-import com.example.financacelular.ui.theme.RoxoMeta
-import com.example.financacelular.ui.theme.TealParcelados
-import com.example.financacelular.ui.theme.VerdeOrcamento
-import com.example.financacelular.ui.theme.Coral
-import com.example.financacelular.ui.theme.CoresCategoria
-import com.example.financacelular.ui.theme.CoresCategoriaGanhos
-import com.example.financacelular.ui.theme.Espaco
-import com.example.financacelular.ui.theme.RoxoHero
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.Verde
-import com.example.financacelular.ui.theme.cores
-import com.example.financacelular.ui.theme.dimens
+import com.example.financacelular.design.componentes.CabecalhoDeFolha
+import com.example.financacelular.design.componentes.FolhaApp
+import com.example.financacelular.design.componentes.OpcaoDeIcone
+import com.example.financacelular.design.componentes.SeletorQuadradoIcones
+import com.example.financacelular.design.componentes.ValorDoHero
+import com.example.financacelular.design.componentes.espacoDoCabecalho
+import com.example.financacelular.design.componentes.espacoParaBarraFlutuante
+import com.example.financacelular.design.componentes.iconeParaCategoria
+import com.example.financacelular.design.componentes.porNome
+import com.example.financacelular.design.tema.AzulCartao
+import com.example.financacelular.design.tema.CorHeroAlerta
+import com.example.financacelular.design.tema.Coral
+import com.example.financacelular.design.tema.CoresCategoria
+import com.example.financacelular.design.tema.CoresCategoriaGanhos
+import com.example.financacelular.design.tema.Espaco
+import com.example.financacelular.design.tema.LilasRecorrente
+import com.example.financacelular.design.tema.RoxoHero
+import com.example.financacelular.design.tema.RoxoMeta
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.TealParcelados
+import com.example.financacelular.design.tema.Verde
+import com.example.financacelular.design.tema.VerdeOrcamento
+import com.example.financacelular.design.tema.cores
+import com.example.financacelular.design.tema.dimens
+import com.example.financacelular.dominio.formato.LocalePtBr
+import com.example.financacelular.dominio.formato.arredondadoACentavos
+import com.example.financacelular.dominio.modelo.TipoTransacao
 import java.text.NumberFormat
 import java.time.format.TextStyle
 
@@ -103,7 +115,7 @@ fun DashboardScreen(
     val formatoCategorias = ValoresVisiveis.formato(formatoMoeda)
 
     // Categorias mostram um tipo por vez; o padrão é Gastos
-    var tipoCategorias by rememberSaveable { mutableStateOf(TipoTransacao.DESPESA) }
+    var tipoCategorias by rememberSaveable(stateSaver = porNome(TipoTransacao.DESPESA)) { mutableStateOf(TipoTransacao.DESPESA) }
 
     // Guarda só a chave (categoriaId-tipo); o resumo é buscado no resumo do mês atual
     var chaveCategoriaDetalhe by rememberSaveable { mutableStateOf<String?>(null) }

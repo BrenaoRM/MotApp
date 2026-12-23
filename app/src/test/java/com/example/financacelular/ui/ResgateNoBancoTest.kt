@@ -2,7 +2,7 @@ package com.example.financacelular.ui
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.financacelular.caracterizacao.TesteComBancoDoApp
-import com.example.financacelular.data.InvestimentoEntity
+import com.example.financacelular.dominio.modelo.InvestimentoEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

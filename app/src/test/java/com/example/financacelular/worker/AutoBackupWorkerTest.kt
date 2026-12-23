@@ -15,8 +15,8 @@ import androidx.work.WorkerParameters
 import androidx.work.impl.utils.taskexecutor.WorkManagerTaskExecutor
 import com.example.financacelular.caracterizacao.TesteComBancoDoApp
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.ContaDrive
 import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.preferencias.ContaDrive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After

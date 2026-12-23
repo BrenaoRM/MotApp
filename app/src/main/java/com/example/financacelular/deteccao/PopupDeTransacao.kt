@@ -14,8 +14,8 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
-import android.window.OnBackInvokedDispatcher
 import android.widget.FrameLayout
+import android.window.OnBackInvokedDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -29,12 +29,13 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.financacelular.R
-import com.example.financacelular.data.FormaPagamento
-import com.example.financacelular.data.TemaPreferencia
-import com.example.financacelular.data.TipoTransacao
+import com.example.financacelular.design.tema.FinanceAPPTheme
+import com.example.financacelular.design.tema.ProvideResponsiveDensity
+import com.example.financacelular.dominio.deteccao.TransacaoDetectada
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.TemaPreferencia
+import com.example.financacelular.dominio.modelo.TipoTransacao
 import com.example.financacelular.ui.PopupDeTransacaoConteudo
-import com.example.financacelular.ui.theme.FinanceAPPTheme
-import com.example.financacelular.ui.theme.ProvideResponsiveDensity
 
 /**
  * Popup que desce do topo sobre qualquer app quando uma transação é detectada (janela flutuante do Android).

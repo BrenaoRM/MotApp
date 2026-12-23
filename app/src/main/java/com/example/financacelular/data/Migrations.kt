@@ -2,6 +2,7 @@ package com.example.financacelular.data
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.financacelular.dominio.regras.ID_CARTAO_PADRAO
 
 /**
  * 8 -> 9: adiciona transacoes.recorrenteId e vincula as transações antigas

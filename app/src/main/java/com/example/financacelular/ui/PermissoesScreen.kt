@@ -25,10 +25,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.financacelular.ui.theme.CorConfiguracoes
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.cores
-import com.example.financacelular.ui.theme.dimens
+import com.example.financacelular.design.componentes.CabecalhoPadrao
+import com.example.financacelular.design.componentes.CartaoUnicoDeLinhas
+import com.example.financacelular.design.componentes.DivisorDeLinha
+import com.example.financacelular.design.componentes.IconeDeLinha
+import com.example.financacelular.design.componentes.LinhaDePagina
+import com.example.financacelular.design.tema.CorConfiguracoes
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.cores
+import com.example.financacelular.design.tema.dimens
 
 @Composable
 fun PermissoesScreen(aoVoltar: () -> Unit) {

@@ -1,11 +1,11 @@
 package com.example.financacelular.ui
 
-import androidx.compose.runtime.DisposableEffect
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -21,61 +21,57 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Analytics
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import com.example.financacelular.deteccao.PreenchimentoPendente
 import androidx.compose.runtime.SideEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import android.net.Uri
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -83,23 +79,27 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.financacelular.data.AtualizacaoDisponivel
-import com.example.financacelular.data.AtualizacaoService
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.ui.theme.Coral
-import com.example.financacelular.ui.theme.Verde
-import com.example.financacelular.ui.theme.dimens
+import com.example.financacelular.data.atualizacao.AtualizacaoDisponivel
+import com.example.financacelular.data.atualizacao.AtualizacaoService
+import com.example.financacelular.design.componentes.AvisoNoTopo
+import com.example.financacelular.design.componentes.BotaoIlha
+import com.example.financacelular.design.componentes.BotaoIlhaSuave
+import com.example.financacelular.design.componentes.CabecalhoPadrao
+import com.example.financacelular.design.componentes.CampoBuscaIlha
+import com.example.financacelular.design.componentes.EstadoAviso
+import com.example.financacelular.design.componentes.FolhaPeriodo
+import com.example.financacelular.design.componentes.IlhaDeAcao
+import com.example.financacelular.design.componentes.LocalEspacoCabecalho
+import com.example.financacelular.design.componentes.LocalMensagem
+import com.example.financacelular.design.componentes.Mensageiro
+import com.example.financacelular.design.tema.Coral
+import com.example.financacelular.design.tema.Verde
+import com.example.financacelular.design.tema.dimens
+import com.example.financacelular.dominio.formato.nomeDoMes
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.regras.subtituloCurto
+import com.example.financacelular.dominio.regras.tituloCurto
 import kotlinx.coroutines.launch
-
-/** Altura do cabeçalho; as telas com cabeçalho a usam como espaço no topo da lista para ele subir junto com elas. */
-val LocalEspacoCabecalho = compositionLocalOf { 0.dp }
-
-/** Primeiro item das listas das abas: reserva exatamente a altura do cabeçalho que fica sobre a lista. */
-fun LazyListScope.espacoDoCabecalho() {
-    item(key = "espaco_cabecalho", contentType = "espaco_cabecalho") {
-        Spacer(Modifier.height(LocalEspacoCabecalho.current))
-    }
-}
 
 private enum class ModoBarraInferior {
     PADRAO, EXTRATO, CARTAO, PARCELADOS, RECORRENTES, INVESTIMENTO, META, ORCAMENTO, CATEGORIAS

@@ -47,8 +47,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.cores
+import com.example.financacelular.design.componentes.EstadoVazio
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.cores
+import com.example.financacelular.dominio.regras.AportesDoPeriodo
+import com.example.financacelular.dominio.regras.BarraDeAportes
+import com.example.financacelular.dominio.regras.Periodo
+import com.example.financacelular.dominio.regras.TipoDeAporte
 import java.text.NumberFormat
 import kotlin.math.abs
 import kotlin.math.roundToInt

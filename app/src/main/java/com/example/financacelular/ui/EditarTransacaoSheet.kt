@@ -1,6 +1,5 @@
 package com.example.financacelular.ui
 
-import com.example.financacelular.data.reaisEmCentavos
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
@@ -37,17 +36,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.example.financacelular.data.CartaoEntity
-import com.example.financacelular.data.Categoria
-import com.example.financacelular.data.anoMesAoEditarData
-import com.example.financacelular.data.FORMATO_DATA
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.data.Transacao
-import com.example.financacelular.ui.theme.Coral
-import com.example.financacelular.ui.theme.Espaco
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.Verde
-import com.example.financacelular.ui.theme.cores
+import com.example.financacelular.design.componentes.BotaoPrincipal
+import com.example.financacelular.design.componentes.BotaoSecundario
+import com.example.financacelular.design.componentes.CabecalhoDeFolha
+import com.example.financacelular.design.componentes.CampoApp
+import com.example.financacelular.design.componentes.CampoValor
+import com.example.financacelular.design.componentes.ConfirmarAcaoConteudo
+import com.example.financacelular.design.componentes.FolhaApp
+import com.example.financacelular.design.componentes.LocalMensagem
+import com.example.financacelular.design.componentes.TrocaPorData
+import com.example.financacelular.design.tema.Coral
+import com.example.financacelular.design.tema.Espaco
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.Verde
+import com.example.financacelular.design.tema.cores
+import com.example.financacelular.dominio.formato.FORMATO_DATA
+import com.example.financacelular.dominio.formato.reaisEmCentavos
+import com.example.financacelular.dominio.modelo.CartaoEntity
+import com.example.financacelular.dominio.modelo.Categoria
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
+import com.example.financacelular.dominio.regras.anoMesAoEditarData
 
 // =====================================================================
 // Componentes de formulário / filtros

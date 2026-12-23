@@ -3,8 +3,8 @@ package com.example.financacelular.ui
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.financacelular.caracterizacao.OUTUBRO
 import com.example.financacelular.caracterizacao.TesteComBancoDoApp
-import com.example.financacelular.data.CartaoEntity
-import com.example.financacelular.data.Transacao
+import com.example.financacelular.dominio.modelo.CartaoEntity
+import com.example.financacelular.dominio.modelo.Transacao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking

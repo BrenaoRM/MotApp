@@ -18,11 +18,11 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.financacelular.MainActivity
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.BackupManager
 import com.example.financacelular.data.BancoCorrompido
-import com.example.financacelular.data.ContaDrive
-import com.example.financacelular.data.GoogleDriveService
-import com.example.financacelular.data.RestauroBanco
+import com.example.financacelular.data.backup.BackupManager
+import com.example.financacelular.data.backup.GoogleDriveService
+import com.example.financacelular.data.backup.RestauroBanco
+import com.example.financacelular.data.preferencias.ContaDrive
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity

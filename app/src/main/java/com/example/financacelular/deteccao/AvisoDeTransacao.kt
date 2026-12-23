@@ -13,9 +13,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.financacelular.MainActivity
-import com.example.financacelular.data.FormaPagamento
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.ui.LocalePtBr
+import com.example.financacelular.dominio.deteccao.TransacaoDetectada
+import com.example.financacelular.dominio.formato.LocalePtBr
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
 import java.text.NumberFormat
 
 private const val EXTRA_VALOR = "det_valor"

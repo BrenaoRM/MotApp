@@ -4,26 +4,26 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.CartaoEntity
-import com.example.financacelular.data.Categoria
-import com.example.financacelular.data.FaturaChave
-import com.example.financacelular.data.anoMesDaCobrancaRecorrente
-import com.example.financacelular.data.conjuntoFaturasPagas
-import com.example.financacelular.data.estaPendente
-import com.example.financacelular.data.estaRealizada
 import com.example.financacelular.data.FinancaRepository
-import com.example.financacelular.data.FormaPagamento
-import com.example.financacelular.data.Transacao
+import com.example.financacelular.dominio.modelo.CartaoEntity
+import com.example.financacelular.dominio.modelo.Categoria
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.Transacao
+import com.example.financacelular.dominio.regras.FaturaChave
+import com.example.financacelular.dominio.regras.anoMesDaCobrancaRecorrente
+import com.example.financacelular.dominio.regras.conjuntoFaturasPagas
+import com.example.financacelular.dominio.regras.estaPendente
+import com.example.financacelular.dominio.regras.estaRealizada
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import java.util.Locale
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Locale
 
 class ExtratoViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: FinancaRepository = FinancaRepository.getInstance(AppDatabase.getInstance(application))

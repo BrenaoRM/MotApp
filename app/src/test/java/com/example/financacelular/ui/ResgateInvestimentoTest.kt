@@ -1,13 +1,13 @@
 package com.example.financacelular.ui
 
-import com.example.financacelular.data.reaisEmCentavos
-import com.example.financacelular.data.AcaoResgate
-import com.example.financacelular.data.InvestimentoEntity
-import com.example.financacelular.data.emCentavos
-import com.example.financacelular.data.planejarResgate
-import java.time.LocalDate
+import com.example.financacelular.dominio.formato.reaisEmCentavos
+import com.example.financacelular.dominio.modelo.InvestimentoEntity
+import com.example.financacelular.dominio.regras.AcaoResgate
+import com.example.financacelular.dominio.regras.emCentavos
+import com.example.financacelular.dominio.regras.planejarResgate
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
 
 class ResgateInvestimentoTest {
 

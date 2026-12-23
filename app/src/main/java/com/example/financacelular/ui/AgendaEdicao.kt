@@ -1,12 +1,12 @@
 package com.example.financacelular.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,21 +52,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.financacelular.data.AfazerEntity
-import com.example.financacelular.data.CalendarService
-import com.example.financacelular.data.EventoGoogleAgenda
-import com.example.financacelular.data.HorarioDoEvento
-import com.example.financacelular.ui.theme.RoxoHero
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.Verde
-import com.example.financacelular.ui.theme.cores
+import com.example.financacelular.data.agenda.CalendarService
+import com.example.financacelular.design.componentes.BotaoPrincipal
+import com.example.financacelular.design.componentes.CabecalhoDeFolha
+import com.example.financacelular.design.componentes.CampoApp
+import com.example.financacelular.design.componentes.ConfirmarAcaoConteudo
+import com.example.financacelular.design.componentes.FolhaApp
+import com.example.financacelular.design.componentes.SeletorDataHora
+import com.example.financacelular.design.componentes.TrocaPorData
+import com.example.financacelular.design.tema.RoxoHero
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.Verde
+import com.example.financacelular.design.tema.cores
+import com.example.financacelular.dominio.modelo.AfazerEntity
+import com.example.financacelular.dominio.modelo.EventoGoogleAgenda
+import com.example.financacelular.dominio.regras.HorarioDoEvento
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-
 
 /** Dados de um item novo, guardados enquanto o usuário responde ao pedido de permissão. */
 internal data class NovoItemAgenda(

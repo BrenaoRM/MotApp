@@ -35,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,13 +47,30 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.financacelular.data.FormaPagamento
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.data.Transacao
-import com.example.financacelular.ui.theme.Espaco
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.dimens
+import com.example.financacelular.design.componentes.BotaoPrincipal
+import com.example.financacelular.design.componentes.BotaoSecundario
+import com.example.financacelular.design.componentes.CabecalhoDeFolha
+import com.example.financacelular.design.componentes.CabecalhoPadrao
+import com.example.financacelular.design.componentes.CampoApp
+import com.example.financacelular.design.componentes.EstadoVazio
+import com.example.financacelular.design.componentes.FolhaApp
+import com.example.financacelular.design.componentes.FolhaPeriodo
+import com.example.financacelular.design.componentes.LocalMensagem
+import com.example.financacelular.design.componentes.SeletorQuadrado
+import com.example.financacelular.design.componentes.espacoParaBarraFlutuante
+import com.example.financacelular.design.componentes.porNomeOuNulo
+import com.example.financacelular.design.tema.Espaco
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.dimens
+import com.example.financacelular.dominio.formato.LocalePtBr
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
+import com.example.financacelular.dominio.regras.Periodo
+import com.example.financacelular.dominio.regras.subtituloCurto
+import com.example.financacelular.dominio.regras.tituloCurto
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
@@ -76,7 +92,7 @@ fun ExtratoScreen(
     val categorias by viewModel.categorias.collectAsStateWithLifecycle()
     val cartoes by viewModel.cartoes.collectAsStateWithLifecycle()
 
-    var filtroTipo by rememberSaveable { mutableStateOf<TipoTransacao?>(null) }
+    var filtroTipo by rememberSaveable(stateSaver = porNomeOuNulo()) { mutableStateOf<TipoTransacao?>(null) }
     var filtroCategoriaId by rememberSaveable { mutableStateOf<Long?>(null) }
     val filtroCategoria = categorias.find { it.id == filtroCategoriaId }
     var menuCategoriaExpandido by remember { mutableStateOf(false) }

@@ -24,10 +24,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.financacelular.design.componentes.BarraDeProgresso
+import com.example.financacelular.design.componentes.BotaoPrincipal
+import com.example.financacelular.design.tema.RoxoHero
+import com.example.financacelular.design.tema.Tamanho
 import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
-import com.example.financacelular.ui.theme.RoxoHero
-import com.example.financacelular.ui.theme.Tamanho
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

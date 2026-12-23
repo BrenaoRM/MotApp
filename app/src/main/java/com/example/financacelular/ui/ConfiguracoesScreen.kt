@@ -1,42 +1,20 @@
 package com.example.financacelular.ui
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.Intent
-import android.provider.Settings
-import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.outlined.RateReview
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.fragment.app.FragmentActivity
-import com.example.financacelular.ui.theme.RoxoHero
-import androidx.compose.runtime.DisposableEffect
-import androidx.core.app.NotificationManagerCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.LifecycleOwner
-import com.example.financacelular.deteccao.BancosMonitorados
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -46,16 +24,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Category
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.financacelular.ia.llm.GerenciadorDeModelo
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.RateReview
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,14 +53,31 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import android.annotation.SuppressLint
-import android.net.Uri
-import android.os.PowerManager
-import com.example.financacelular.data.TemaPreferencia
-import com.example.financacelular.ui.theme.CorConfiguracoes
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.dimens
+import com.example.financacelular.design.componentes.BotaoPrincipal
+import com.example.financacelular.design.componentes.BotaoSecundario
+import com.example.financacelular.design.componentes.CabecalhoDeFolha
+import com.example.financacelular.design.componentes.CabecalhoPadrao
+import com.example.financacelular.design.componentes.CartaoUnicoDeLinhas
+import com.example.financacelular.design.componentes.ConfirmarAcaoSheet
+import com.example.financacelular.design.componentes.DivisorDeLinha
+import com.example.financacelular.design.componentes.FolhaApp
+import com.example.financacelular.design.componentes.IconeDeLinha
+import com.example.financacelular.design.componentes.LinhaDePagina
+import com.example.financacelular.design.componentes.LocalMensagem
+import com.example.financacelular.design.componentes.SeletorQuadrado
+import com.example.financacelular.design.tema.CorConfiguracoes
+import com.example.financacelular.design.tema.RoxoHero
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.dimens
+import com.example.financacelular.dominio.deteccao.BancosMonitorados
+import com.example.financacelular.dominio.modelo.TemaPreferencia
+import com.example.financacelular.ia.llm.GerenciadorDeModelo
 
 private data class OpcaoDeTema(
     val tema: TemaPreferencia,
@@ -87,30 +89,6 @@ private val OpcoesDeTema = listOf(
     OpcaoDeTema(TemaPreferencia.CLARO, "Claro"),
     OpcaoDeTema(TemaPreferencia.ESCURO, "Escuro")
 )
-
-internal fun acessoAsNotificacoesLiberado(context: Context): Boolean =
-    NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
-
-/** "Exibir sobre outros apps": liberação do Android que deixa o popup de transação aparecer por cima de outros apps. */
-internal fun popupSobreOutrosAppsLiberado(context: Context): Boolean = Settings.canDrawOverlays(context)
-
-/** Sem a economia de bateria o sistema não derruba o leitor de notificações. Um toque num diálogo do sistema. */
-@SuppressLint("BatteryLife")
-internal fun pedirExcecaoDeBateria(context: Context) {
-    val energia = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-    if (energia.isIgnoringBatteryOptimizations(context.packageName)) return
-    runCatching {
-        context.startActivity(
-            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
-        )
-    }
-}
-
-internal tailrec fun Context.encontrarActivity(): Activity = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.encontrarActivity()
-    else -> throw IllegalStateException("Nenhuma Activity encontrada no contexto")
-}
 
 @Composable
 fun ConfiguracoesScreen(
@@ -573,18 +551,5 @@ fun EscolhaBackupSheet(viewModel: ConfiguracoesViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
         )
-    }
-}
-
-/** Ícone neutro de 44dp no início de uma linha (o mesmo de Categorias), sem cor de destaque. */
-@Composable
-internal fun IconeDeLinha(icone: androidx.compose.ui.graphics.vector.ImageVector) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), RoundedCornerShape(14.dp)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icone, contentDescription = null, modifier = Modifier.size(Tamanho.icone))
     }
 }

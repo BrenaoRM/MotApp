@@ -1,6 +1,8 @@
 package com.example.financacelular.data
 
 import androidx.room.TypeConverter
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
 import java.time.LocalDate
 
 class Converters {

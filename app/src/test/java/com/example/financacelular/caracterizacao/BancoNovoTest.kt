@@ -2,8 +2,8 @@ package com.example.financacelular.caracterizacao
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.TipoTransacao.DESPESA
-import com.example.financacelular.data.TipoTransacao.RECEITA
+import com.example.financacelular.dominio.modelo.TipoTransacao.DESPESA
+import com.example.financacelular.dominio.modelo.TipoTransacao.RECEITA
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

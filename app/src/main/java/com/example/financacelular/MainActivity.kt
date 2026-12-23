@@ -2,46 +2,48 @@ package com.example.financacelular
 
 import android.content.ComponentName
 import android.content.Intent
-import android.service.notification.NotificationListenerService
-import androidx.core.app.NotificationManagerCompat
-import com.example.financacelular.deteccao.NotificacaoListener
-import com.example.financacelular.deteccao.PreenchimentoPendente
-import com.example.financacelular.deteccao.paraDetectada
-import android.os.Bundle
 import android.graphics.Color
-import androidx.fragment.app.FragmentActivity
-import com.example.financacelular.ui.BloqueioApp
-import com.example.financacelular.ui.MesGlobal
-import com.example.financacelular.ui.TelaBloqueada
+import android.os.Bundle
+import android.service.notification.NotificationListenerService
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.core.app.NotificationManagerCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import com.example.financacelular.data.TemaPreferencia
+import com.example.financacelular.data.AppDatabase
+import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.backup.BackupManager
+import com.example.financacelular.data.backup.RestauroBanco
+import com.example.financacelular.design.componentes.LocalAppBloqueado
+import com.example.financacelular.design.tema.FinanceAPPTheme
+import com.example.financacelular.design.tema.ProvideResponsiveDensity
+import com.example.financacelular.deteccao.NotificacaoListener
+import com.example.financacelular.deteccao.paraDetectada
+import com.example.financacelular.dominio.modelo.TemaPreferencia
 import com.example.financacelular.ui.AppNavigation
+import com.example.financacelular.ui.BloqueioApp
 import com.example.financacelular.ui.ConfiguracoesViewModel
-import com.example.financacelular.ui.theme.FinanceAPPTheme
-import com.example.financacelular.ui.theme.ProvideResponsiveDensity
+import com.example.financacelular.ui.MesGlobal
+import com.example.financacelular.ui.PreenchimentoPendente
+import com.example.financacelular.ui.TelaBloqueada
 import com.example.financacelular.worker.AutoBackupWorker
 import com.example.financacelular.worker.LembreteFaturaWorker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.time.YearMonth
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
-import androidx.lifecycle.lifecycleScope
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.BackupManager
-import com.example.financacelular.data.FinancaRepository
-import com.example.financacelular.data.RestauroBanco
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
 
@@ -124,7 +126,9 @@ class MainActivity : FragmentActivity() {
 
             FinanceAPPTheme(darkTheme = temaEscuro) {
                 ProvideResponsiveDensity {
-                    AppNavigation(configuracoesViewModel = configuracoesViewModel)
+                    CompositionLocalProvider(LocalAppBloqueado provides BloqueioApp.bloqueado) {
+                        AppNavigation(configuracoesViewModel = configuracoesViewModel)
+                    }
                     if (BloqueioApp.bloqueado) TelaBloqueada(this@MainActivity)
                 }
             }

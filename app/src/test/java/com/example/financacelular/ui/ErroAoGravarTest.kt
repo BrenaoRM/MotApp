@@ -2,13 +2,13 @@ package com.example.financacelular.ui
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.financacelular.caracterizacao.TesteComBancoDoApp
-import com.example.financacelular.data.Categoria
-import com.example.financacelular.data.DespesaRecorrente
-import com.example.financacelular.data.FormaPagamento
-import com.example.financacelular.data.InvestimentoEntity
-import com.example.financacelular.data.Meta
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.data.Transacao
+import com.example.financacelular.dominio.modelo.Categoria
+import com.example.financacelular.dominio.modelo.DespesaRecorrente
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.InvestimentoEntity
+import com.example.financacelular.dominio.modelo.Meta
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking

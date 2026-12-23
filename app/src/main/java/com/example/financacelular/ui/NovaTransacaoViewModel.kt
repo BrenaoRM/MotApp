@@ -1,6 +1,5 @@
 package com.example.financacelular.ui
 
-import com.example.financacelular.data.reaisEmCentavos
 import android.app.Application
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -9,17 +8,18 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.Categoria
+import com.example.financacelular.data.ClassificadorDoApp
 import com.example.financacelular.data.FinancaRepository
-import com.example.financacelular.data.FormaPagamento
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.data.mesDaFaturaDaCompra
-import com.example.financacelular.data.Transacao
-import com.example.financacelular.deteccao.TransacaoDetectada
-import com.example.financacelular.data.chaveDoEstabelecimento
-import com.example.financacelular.deteccao.valorParaCampo
-import com.example.financacelular.categoria.sugerirPelaDescricao
-import com.example.financacelular.importacao.ModeloDeExtrato
+import com.example.financacelular.data.sugerirPelaDescricao
+import com.example.financacelular.dominio.deteccao.TransacaoDetectada
+import com.example.financacelular.dominio.deteccao.valorParaCampo
+import com.example.financacelular.dominio.formato.reaisEmCentavos
+import com.example.financacelular.dominio.importacao.chaveDoEstabelecimento
+import com.example.financacelular.dominio.modelo.Categoria
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
+import com.example.financacelular.dominio.regras.mesDaFaturaDaCompra
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -173,7 +173,7 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
             coroutineScope {
                 if (usarMemoria) launch { memoria = repository.sugerirCategoria(texto, tipoAlvo) }
                 if (comLetras) {
-                    launch { ia = sugerirPelaDescricao(repository, texto, tipoAlvo) { ModeloDeExtrato.doAsset(getApplication()) } }
+                    launch { ia = sugerirPelaDescricao(repository, texto, tipoAlvo) { ClassificadorDoApp.abrir(getApplication()) } }
                 }
             }
             // A descrição ou o tipo mudou enquanto esperava: esta resposta é velha

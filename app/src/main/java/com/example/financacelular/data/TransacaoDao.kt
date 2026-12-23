@@ -6,15 +6,12 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import com.example.financacelular.dominio.modelo.ContagemPorCategoria
+import com.example.financacelular.dominio.modelo.GastoCategoria
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
-
-data class GastoCategoria(val categoriaId: Long, val totalCentavos: Long) {
-    val total: Double get() = centavosEmReais(totalCentavos)
-}
-
-/** Quantos registros usam cada categoria (lançamentos ou recorrências). */
-data class ContagemPorCategoria(val categoriaId: Long, val total: Int)
 
 @Dao
 interface TransacaoDao {

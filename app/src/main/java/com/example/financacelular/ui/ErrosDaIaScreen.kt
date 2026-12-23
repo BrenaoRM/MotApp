@@ -1,5 +1,6 @@
 package com.example.financacelular.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -32,9 +32,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import com.example.financacelular.ia.ErroDaIa
-import com.example.financacelular.ia.ErrosDaIa
-import com.example.financacelular.ui.theme.dimens
+import com.example.financacelular.design.componentes.BotaoPrincipal
+import com.example.financacelular.design.componentes.BotaoSecundario
+import com.example.financacelular.design.componentes.CabecalhoDeFolha
+import com.example.financacelular.design.componentes.CabecalhoPadrao
+import com.example.financacelular.design.componentes.CampoApp
+import com.example.financacelular.design.componentes.ConfirmarAcaoSheet
+import com.example.financacelular.design.componentes.EstadoVazio
+import com.example.financacelular.design.componentes.FolhaApp
+import com.example.financacelular.design.componentes.LocalMensagem
+import com.example.financacelular.design.tema.dimens
+import com.example.financacelular.ia.conversa.ErroDaIa
+import com.example.financacelular.ia.conversa.ErrosDaIa
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

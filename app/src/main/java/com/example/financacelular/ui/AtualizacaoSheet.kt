@@ -10,19 +10,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.financacelular.data.ApkDownloader
-import com.example.financacelular.data.AtualizacaoDisponivel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.financacelular.data.StatusInstalacao
-import com.example.financacelular.ui.theme.RoxoHero
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.cores
+import com.example.financacelular.data.atualizacao.ApkDownloader
+import com.example.financacelular.data.atualizacao.AtualizacaoDisponivel
+import com.example.financacelular.design.componentes.BotaoPrincipal
+import com.example.financacelular.design.componentes.BotaoSecundario
+import com.example.financacelular.design.componentes.FolhaApp
+import com.example.financacelular.design.tema.RoxoHero
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.cores
 import kotlinx.coroutines.launch
 
 /** Aviso de nova versão. Usa o FolhaApp; não fecha durante o download. */

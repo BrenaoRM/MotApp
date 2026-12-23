@@ -6,8 +6,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.financacelular.caracterizacao.TesteComBancoDoApp
 import com.example.financacelular.data.AppDatabase
 import com.example.financacelular.data.BancoCorrompido
-import com.example.financacelular.data.ContaDrive
-import com.example.financacelular.data.RestauroBanco
+import com.example.financacelular.data.backup.RestauroBanco
+import com.example.financacelular.data.preferencias.ContaDrive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking

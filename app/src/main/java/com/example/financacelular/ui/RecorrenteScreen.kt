@@ -1,6 +1,5 @@
 package com.example.financacelular.ui
 
-import com.example.financacelular.data.somaEmReais
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
@@ -23,9 +23,7 @@ import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,14 +37,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.financacelular.data.DespesaRecorrente
-import com.example.financacelular.data.FormaPagamento
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.ui.theme.Espaco
-import com.example.financacelular.ui.theme.LilasRecorrente
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.cores
+import com.example.financacelular.design.componentes.BotaoSecundario
+import com.example.financacelular.design.componentes.CabecalhoDeFolha
+import com.example.financacelular.design.componentes.CartaoHeroDePagina
+import com.example.financacelular.design.componentes.CartaoUnicoDeLinhas
+import com.example.financacelular.design.componentes.ConfirmarAcaoConteudo
+import com.example.financacelular.design.componentes.DivisorDeLinha
+import com.example.financacelular.design.componentes.EstadoVazio
+import com.example.financacelular.design.componentes.FolhaApp
+import com.example.financacelular.design.componentes.LinhaDeDetalhe
+import com.example.financacelular.design.componentes.LinhaDePagina
+import com.example.financacelular.design.componentes.ListaDePagina
+import com.example.financacelular.design.componentes.LocalMensagem
+import com.example.financacelular.design.componentes.OpcaoDeIcone
+import com.example.financacelular.design.componentes.SeletorQuadradoIcones
+import com.example.financacelular.design.componentes.ValorDoHero
+import com.example.financacelular.design.componentes.porNome
+import com.example.financacelular.design.tema.Espaco
+import com.example.financacelular.design.tema.LilasRecorrente
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.cores
+import com.example.financacelular.dominio.formato.LocalePtBr
+import com.example.financacelular.dominio.formato.somaEmReais
+import com.example.financacelular.dominio.modelo.DespesaRecorrente
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -68,7 +85,7 @@ fun RecorrenteScreen(
     val totalGanhosFixos = receitasRecorrentes.somaEmReais { it.valorCentavos }
 
     // A lista mostra um tipo por vez, como as Categorias da Início; o padrão é Cobranças
-    var tipoLista by rememberSaveable { mutableStateOf(TipoTransacao.DESPESA) }
+    var tipoLista by rememberSaveable(stateSaver = porNome(TipoTransacao.DESPESA)) { mutableStateOf(TipoTransacao.DESPESA) }
     val itensDoTipo = if (tipoLista == TipoTransacao.DESPESA) despesasRecorrentes else receitasRecorrentes
 
     // Detalhe em sheet; guarda só o id e busca na lista atual

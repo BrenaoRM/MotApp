@@ -1,6 +1,5 @@
 package com.example.financacelular.ui
 
-import com.example.financacelular.data.somaEmReais
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,15 +24,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.financacelular.data.CartaoEntity
-import com.example.financacelular.data.Categoria
-import com.example.financacelular.data.FormaPagamento
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.data.Transacao
-import com.example.financacelular.ui.theme.Coral
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.Verde
-import com.example.financacelular.ui.theme.cores
+import com.example.financacelular.design.componentes.EtiquetaCartao
+import com.example.financacelular.design.componentes.GrupoDeLista
+import com.example.financacelular.design.componentes.iconeParaCategoria
+import com.example.financacelular.design.tema.Coral
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.Verde
+import com.example.financacelular.design.tema.cores
+import com.example.financacelular.dominio.formato.LocalePtBr
+import com.example.financacelular.dominio.formato.arredondadoACentavos
+import com.example.financacelular.dominio.formato.somaEmReais
+import com.example.financacelular.dominio.modelo.CartaoEntity
+import com.example.financacelular.dominio.modelo.Categoria
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter

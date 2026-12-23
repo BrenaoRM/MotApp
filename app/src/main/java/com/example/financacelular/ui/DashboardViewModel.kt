@@ -1,19 +1,19 @@
 package com.example.financacelular.ui
 
-import com.example.financacelular.data.somaEmReais
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FORMATO_ANO_MES
 import com.example.financacelular.data.FinancaRepository
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.data.Transacao
-import com.example.financacelular.data.comCategoriaDaFatura
-import com.example.financacelular.data.conjuntoFaturasPagas
-import com.example.financacelular.data.estaRealizada
-import com.example.financacelular.data.faturasProximasDoVencimento
-import com.example.financacelular.data.idDaCategoriaFatura
+import com.example.financacelular.dominio.formato.FORMATO_ANO_MES
+import com.example.financacelular.dominio.formato.somaEmReais
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
+import com.example.financacelular.dominio.regras.comCategoriaDaFatura
+import com.example.financacelular.dominio.regras.conjuntoFaturasPagas
+import com.example.financacelular.dominio.regras.estaRealizada
+import com.example.financacelular.dominio.regras.faturasProximasDoVencimento
+import com.example.financacelular.dominio.regras.idDaCategoriaFatura
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -140,7 +140,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val categorias: StateFlow<List<com.example.financacelular.data.Categoria>> = repository.listarCategorias()
+    val categorias: StateFlow<List<com.example.financacelular.dominio.modelo.Categoria>> = repository.listarCategorias()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)

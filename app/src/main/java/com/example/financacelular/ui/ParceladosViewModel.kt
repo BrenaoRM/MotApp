@@ -1,14 +1,14 @@
 package com.example.financacelular.ui
 
-import com.example.financacelular.data.somaEmReais
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.financacelular.data.AppDatabase
 import com.example.financacelular.data.FinancaRepository
-import com.example.financacelular.data.Transacao
-import com.example.financacelular.data.conjuntoFaturasPagas
-import com.example.financacelular.data.estaComFaturaPaga
+import com.example.financacelular.dominio.formato.somaEmReais
+import com.example.financacelular.dominio.modelo.Transacao
+import com.example.financacelular.dominio.regras.conjuntoFaturasPagas
+import com.example.financacelular.dominio.regras.estaComFaturaPaga
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine

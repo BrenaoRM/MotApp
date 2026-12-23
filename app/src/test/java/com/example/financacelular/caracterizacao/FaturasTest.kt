@@ -1,14 +1,14 @@
 package com.example.financacelular.caracterizacao
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.example.financacelular.data.CartaoEntity
-import com.example.financacelular.data.FaturaAVencer
-import com.example.financacelular.data.FormaPagamento
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.data.Transacao
-import com.example.financacelular.data.dataDoPagamentoDeFatura
-import com.example.financacelular.data.descricaoPagamentoFatura
-import com.example.financacelular.data.faturasProximasDoVencimento
+import com.example.financacelular.dominio.modelo.CartaoEntity
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
+import com.example.financacelular.dominio.regras.FaturaAVencer
+import com.example.financacelular.dominio.regras.dataDoPagamentoDeFatura
+import com.example.financacelular.dominio.regras.descricaoPagamentoFatura
+import com.example.financacelular.dominio.regras.faturasProximasDoVencimento
 import com.example.financacelular.ui.CartaoViewModel
 import com.example.financacelular.ui.DashboardViewModel
 import com.example.financacelular.ui.MesGlobal

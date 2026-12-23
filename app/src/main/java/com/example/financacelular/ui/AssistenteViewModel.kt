@@ -1,44 +1,46 @@
 package com.example.financacelular.ui
 
 import android.app.Application
-import android.os.Build
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.financacelular.categoria.sugerirPelaDescricao
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.CartaoEntity
-import com.example.financacelular.data.Categoria
-import com.example.financacelular.data.DespesaRecorrente
-import com.example.financacelular.data.FinancaRepository
-import com.example.financacelular.data.Orcamento
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.data.Transacao
-import com.example.financacelular.ia.AlertaDispensado
-import com.example.financacelular.ia.AnaliseCompleta
-import com.example.financacelular.ia.AnaliseDoAssistente
-import com.example.financacelular.ia.ErrosDaIa
-import com.example.financacelular.ia.EstadoAssistente
-import com.example.financacelular.ia.GastoPedido
-import com.example.financacelular.ia.Mensagem
-import com.example.financacelular.ia.Perguntas
-import com.example.financacelular.ia.RespondedorDePerguntas
 import com.example.financacelular.BuildConfig
+import com.example.financacelular.data.AppDatabase
+import com.example.financacelular.data.ClassificadorDoApp
+import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.sugerirPelaDescricao
+import com.example.financacelular.dominio.modelo.AlertaDispensado
+import com.example.financacelular.dominio.modelo.CartaoEntity
+import com.example.financacelular.dominio.modelo.Categoria
+import com.example.financacelular.dominio.modelo.DespesaRecorrente
+import com.example.financacelular.dominio.modelo.Orcamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
+import com.example.financacelular.ia.calculos.AnaliseCompleta
+import com.example.financacelular.ia.calculos.AnaliseDoAssistente
+import com.example.financacelular.ia.calculos.DadosDaConversa
+import com.example.financacelular.ia.calculos.EstadoAssistente
+import com.example.financacelular.ia.calculos.Perguntas
+import com.example.financacelular.ia.calculos.RespondedorDePerguntas
+import com.example.financacelular.ia.conversa.Andamento
+import com.example.financacelular.ia.conversa.AssistenteConversa
+import com.example.financacelular.ia.conversa.AssistenteLlm
+import com.example.financacelular.ia.conversa.ContratoCinco
+import com.example.financacelular.ia.conversa.ContratoLlm
+import com.example.financacelular.ia.conversa.ConversaDoAssistente
+import com.example.financacelular.ia.conversa.ErrosDaIa
+import com.example.financacelular.ia.conversa.GastoPedido
+import com.example.financacelular.ia.conversa.Mensagem
 import com.example.financacelular.ia.llm.ArquivosProntos
-import com.example.financacelular.ia.llm.AssistenteConversa
-import com.example.financacelular.ia.llm.ContratoCinco
-import com.example.financacelular.ia.llm.ModeloDisponivel
-import com.example.financacelular.ia.llm.AssistenteLlm
-import com.example.financacelular.ia.llm.ContratoLlm
-import com.example.financacelular.ia.llm.DadosDaConversa
 import com.example.financacelular.ia.llm.DonoDoMotor
 import com.example.financacelular.ia.llm.EstadoModelo
 import com.example.financacelular.ia.llm.GerenciadorDeModelo
+import com.example.financacelular.ia.llm.ModeloDisponivel
 import com.example.financacelular.ia.llm.MotorLlm
 import com.example.financacelular.ia.llm.PedidoDeMotor
-import com.example.financacelular.importacao.ModeloDeExtrato
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -174,7 +176,7 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
     suspend fun categoriaDoGasto(descricao: String): Categoria? {
         if (descricao.isBlank()) return null
         val memoria = repository.sugerirCategoria(descricao, TipoTransacao.DESPESA)
-        val pelaDescricao = sugerirPelaDescricao(repository, descricao, TipoTransacao.DESPESA) { ModeloDeExtrato.doAsset(getApplication()) }
+        val pelaDescricao = sugerirPelaDescricao(repository, descricao, TipoTransacao.DESPESA) { ClassificadorDoApp.abrir(getApplication()) }
         return escolherSugestao(memoria, pelaDescricao, categorias.value, null)
     }
 

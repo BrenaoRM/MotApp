@@ -16,11 +16,11 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.financacelular.MainActivity
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FaturaAVencer
-import com.example.financacelular.data.FORMATO_DIA_MES
 import com.example.financacelular.data.FinancaRepository
-import com.example.financacelular.data.RestauroBanco
-import com.example.financacelular.data.faturasProximasDoVencimento
+import com.example.financacelular.data.backup.RestauroBanco
+import com.example.financacelular.dominio.formato.FORMATO_DIA_MES
+import com.example.financacelular.dominio.regras.FaturaAVencer
+import com.example.financacelular.dominio.regras.faturasProximasDoVencimento
 import kotlinx.coroutines.flow.first
 
 class LembreteFaturaWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

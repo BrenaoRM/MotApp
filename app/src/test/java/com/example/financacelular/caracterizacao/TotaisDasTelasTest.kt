@@ -1,15 +1,15 @@
 package com.example.financacelular.caracterizacao
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.example.financacelular.data.Orcamento
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.ia.RespondedorDePerguntas
+import com.example.financacelular.dominio.modelo.Orcamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.regras.Periodo
+import com.example.financacelular.ia.calculos.RespondedorDePerguntas
 import com.example.financacelular.ui.AnaliseViewModel
 import com.example.financacelular.ui.DashboardViewModel
 import com.example.financacelular.ui.ExtratoViewModel
 import com.example.financacelular.ui.MesGlobal
 import com.example.financacelular.ui.OrcamentoViewModel
-import com.example.financacelular.ui.Periodo
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking

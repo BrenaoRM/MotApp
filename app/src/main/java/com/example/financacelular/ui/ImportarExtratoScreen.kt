@@ -47,13 +47,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.financacelular.data.TipoTransacao
-import com.example.financacelular.importacao.Aviso
-import com.example.financacelular.importacao.NaturezaContabil
-import com.example.financacelular.ui.theme.RoxoHero
-import com.example.financacelular.ui.theme.Tamanho
-import com.example.financacelular.ui.theme.cores
-import com.example.financacelular.ui.theme.dimens
+import com.example.financacelular.design.componentes.BotaoPrincipal
+import com.example.financacelular.design.componentes.CabecalhoPadrao
+import com.example.financacelular.design.componentes.LocalMensagem
+import com.example.financacelular.design.tema.RoxoHero
+import com.example.financacelular.design.tema.Tamanho
+import com.example.financacelular.design.tema.cores
+import com.example.financacelular.design.tema.dimens
+import com.example.financacelular.dominio.formato.LocalePtBr
+import com.example.financacelular.dominio.importacao.Aviso
+import com.example.financacelular.dominio.importacao.NaturezaContabil
+import com.example.financacelular.dominio.modelo.TipoTransacao
 import java.text.NumberFormat
 import java.time.format.DateTimeFormatter
 

@@ -1,6 +1,6 @@
 package com.example.financacelular.ui
 
-import com.example.financacelular.data.ResultadoCalendario
+import com.example.financacelular.dominio.modelo.ResultadoCalendario
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
