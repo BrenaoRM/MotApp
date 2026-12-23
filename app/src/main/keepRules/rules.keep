@@ -1,12 +1,13 @@
-# Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
-#
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
+# Regras do R8 da release. Room, WorkManager, Credentials e Play Services trazem as próprias regras.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Login do Google pelo Credential Manager (a implementação do Play Services é carregada por reflection)
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** { *; }
+
+# Mantém nomes de linha nos relatórios de erro
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# WorkManager cria o InputMerger por reflexão; o consumer rule do work-runtime 2.9.0 não preserva
+# o construtor no R8 full mode, e sem isso nenhum Worker (download da IA, backup, lembrete) roda no release
+-keepclassmembers class * extends androidx.work.InputMerger { public <init>(); }

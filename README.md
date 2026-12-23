@@ -26,6 +26,7 @@ Todas as telas abaixo usam dados fictícios.
 A IA avançada responde perguntas sobre os seus dados, tudo no próprio celular:
 
 <img src="docs/screenshots/conversa.png" width="240">
+
 ## Funcionalidades
 
 - Lançamentos de despesas e receitas, com compras parceladas e despesas recorrentes (assinaturas).
@@ -75,35 +76,48 @@ O treino e a avaliação dos modelos ficam fora deste repositório.
 
 ## Arquitetura
 
-MVVM com Room e Compose. Pacote base: `com.example.financacelular`.
+MVVM com Room e Compose, em cinco módulos Gradle. Pacote base: `com.example.financacelular`.
+
+```
+app ──► dados ──► dominio
+    ├─► ia ─────► dominio
+    └─► design ─► dominio
+```
+
+| Módulo | O que tem |
+|---|---|
+| `:dominio` | Kotlin puro, sem Android: modelos, regras de dinheiro e de datas, leitura das notificações e do extrato |
+| `:dados` | Room (tabelas, DAOs e migrações), repositórios, preferências, backup no Drive, agenda, CSV e atualização do app |
+| `:ia` | Cálculos do Assistente e IA avançada: download, motor, conversa e a ponte em C++ com o llama.cpp |
+| `:design` | Tema, cores e componentes comuns |
+| `:app` | Telas, navegação, notificações dos bancos, popup e tarefas em segundo plano |
+
+`:dados`, `:ia` e `:design` não se conhecem; quem junta as peças é o `:app`:
 
 ```
 app/src/main/java/com/example/financacelular/
 ├── MainActivity.kt
-├── data/         entidades, DAOs, AppDatabase e migrações, FinancaRepository,
-│                 backup (Drive), calendário, atualização do app
-├── ui/           uma *Screen + *ViewModel por tela, navegação, tema
-├── deteccao/     leitura das notificações dos bancos
-├── importacao/   leitura do extrato CSV e classificador de texto
-├── categoria/    sugestão de categoria pela descrição
-├── ia/           cálculos do Assistente, recomendações e gastos fora do padrão
-│   └── llm/      IA avançada: download, motor, ferramentas e verificação
+├── conteiner/    o que as telas recebem pronto (repositórios, mês selecionado, preferências)
+├── navegacao/    rotas, barra inferior e cabeçalho fixo
+├── telas/        um pacote por área: a tela, o ViewModel e as regras só dela
+├── deteccao/     serviço de notificações e popup
+├── bloqueio/     bloqueio por biometria
+├── permissoes/
 └── worker/       backup automático e lembrete de fatura
-ia/src/main/cpp/ ponte com o llama.cpp
 ```
 
-A tela (Compose) observa o estado do ViewModel; o ViewModel lê e grava pelo `FinancaRepository`, que usa os DAOs do Room. Valores em dinheiro são guardados como `Long` em centavos. A regra de quando um lançamento conta (por exemplo, compra no cartão só com a fatura paga) fica num lugar só, `data/RegraDeRealizacao.kt`. Qualquer falha da sugestão de categoria vira "sem sugestão".
+A tela (Compose) observa o estado do ViewModel; o ViewModel recebe tudo pelo construtor e lê e grava pelos repositórios de `:dados`, que usam os DAOs do Room. Valores em dinheiro são guardados como `Long` em centavos. A regra de quando um lançamento conta (por exemplo, compra no cartão só com a fatura paga) fica num lugar só, `RegraDeRealizacao.kt`, em `:dominio`. Qualquer falha da sugestão de categoria vira "sem sugestão".
 
 ## Como compilar e rodar
 
-Requisitos: Android Studio recente com Android SDK 36 e 37, NDK e CMake nas versões da tabela, JDK 17 ou superior (o CI usa 17) e rede na primeira compilação, para o CMake baixar o llama.cpp.
+Requisitos: Android Studio recente com Android SDK 36 e 37, NDK e CMake nas versões da tabela, JDK 21 (o mesmo do CI) e rede na primeira compilação, para o CMake baixar o llama.cpp.
 
 ```
 git clone https://github.com/BrenaoRM/MotApp.git
 cd MotApp
 ./gradlew assembleDebug            # APK em app/build/outputs/apk/debug/
-./gradlew :app:testDebugUnitTest   # testes de unidade
-./gradlew lintDebug                # lint (o CI roda os dois)
+./gradlew :dominio:test testDebugUnitTest   # testes de unidade de todos os módulos
+./gradlew :dominio:lint lintDebug           # lint (o CI roda os dois)
 ```
 
 No Windows use `gradlew.bat`. Dá para rodar em um aparelho ou emulador arm64 (o código nativo só é empacotado para `arm64-v8a`). O login com Google exige cadastrar o SHA-1 da chave de debug no projeto do Google Cloud.

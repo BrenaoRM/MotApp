@@ -8,23 +8,27 @@ on:
 
 # Push: "testes" e "apk" rodam em paralelo e "publicar" só sai se os dois passarem.
 # Pull request: roda só "testes" (sem versão, keystore, build release ou publicação).
+# As ações são fixadas pelo commit: uma tag pode ser trocada, e o job "apk" usa a chave de assinatura.
+permissions:
+  contents: read
+
 jobs:
   testes:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       # Cache das dependências, do wrapper e do build cache entre execuções
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -37,9 +41,18 @@ jobs:
       - name: Testes unitários e lint
         run: ./gradlew :dominio:test testDebugUnitTest :dominio:lint lintDebug --continue --build-cache -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
 
+      # Um módulo sem resultado de testes passaria em silêncio (tarefa renomeada, conjunto vazio)
+      - name: Conferir que todos os módulos foram testados
+        run: |
+          for m in app dados dominio ia design; do
+            n=$(cat "$m"/build/test-results/test*/TEST-*.xml 2>/dev/null | grep -c "<testcase" || true)
+            echo "$m: $n testes"
+            [ "$n" -gt 0 ] || { echo "::error::$m não gerou resultado de testes"; exit 1; }
+          done
+
       - name: Guardar relatórios da falha
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: relatorios
           path: "**/build/reports"
@@ -62,7 +75,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # A versão do release vem do rótulo do commit mais recente do push ("1.1 - descrição" -> 1.1).
       # Antes usava o run_number, que conta execuções do workflow e não batia com o rótulo do commit.
@@ -70,7 +83,7 @@ jobs:
         id: versao
         run: |
           TITULO=$(git log -1 --pretty=%s)
-          VERSAO=$(echo "$TITULO" | grep -oE '^[0-9]+(\.[0-9]+)+' || true)
+          VERSAO=$(printf '%s' "$TITULO" | grep -oE '^[0-9]+(\.[0-9]+)+' || true)
           if [ -z "$VERSAO" ]; then
             echo "::error::O commit precisa começar com a versão (ex.: '1.1 - descrição'). Recebido: $TITULO"
             exit 1
@@ -81,14 +94,14 @@ jobs:
           fi
           echo "versao=$VERSAO" >> "$GITHUB_OUTPUT"
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       # NDK e CMake do llama.cpp (libmotor_llm.so), nas versões fixadas em gradle/libs.versions.toml.
       # O CMake baixa o llama.cpp (tag de ia/src/main/cpp/VERSAO_LLAMA_CPP) por FetchContent: precisa de rede.
@@ -98,7 +111,7 @@ jobs:
           command -v ccache > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ccache > /dev/null)
 
       - name: Cache da compilação nativa
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .ccache
           key: ccache-${{ runner.os }}-${{ hashFiles('ia/src/main/cpp/**', 'ia/build.gradle.kts', 'gradle/libs.versions.toml') }}
@@ -108,8 +121,9 @@ jobs:
         run: chmod +x gradlew
 
       - name: Restaurar Keystore de Produção
-        run: |
-          echo "${{ secrets.SIGNING_KEY }}" | base64 --decode > ${{ github.workspace }}/app/keystore-producao.jks
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: printf '%s' "$SIGNING_KEY" | base64 --decode > "$GITHUB_WORKSPACE/app/keystore-producao.jks"
 
       # lintVital fica de fora: o job "testes" já roda o lint completo
       - name: Build Release APK
@@ -124,6 +138,13 @@ jobs:
           # no APK nunca acompanhava a versão que estava sendo de fato publicada.
           APP_VERSION_NAME: ${{ steps.versao.outputs.versao }}
 
+      # Sem o NDK certo no :app o .so sai com os símbolos de depuração (58 MB em vez de 5) e o build não falha
+      - name: Conferir a biblioteca da IA no APK
+        run: |
+          t=$(unzip -l app/build/outputs/apk/release/app-release.apk lib/arm64-v8a/libmotor_llm.so | awk '/libmotor_llm/ {print $1}')
+          echo "libmotor_llm.so: ${t:-ausente} bytes"
+          [ -n "$t" ] && [ "$t" -lt 20000000 ] || { echo "::error::libmotor_llm.so ausente ou com símbolos de depuração"; exit 1; }
+
       - name: Uso do ccache
         run: ccache -s
 
@@ -131,7 +152,7 @@ jobs:
         run: mv app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/MotApp.apk
 
       - name: Guardar APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: apk
           path: app/build/outputs/apk/release/MotApp.apk
@@ -149,12 +170,12 @@ jobs:
     steps:
       # fetch-depth: 0 traz o histórico e as tags, necessários para gerar as notas do release
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
       - name: Baixar APK
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: apk
 
@@ -170,7 +191,7 @@ jobs:
           printf '%s\n' "$LISTA" > notas.md
 
       - name: MotApp Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v0.1.15
         with:
           tag_name: v${{ needs.apk.outputs.versao }}
           name: MotApp Versão v${{ needs.apk.outputs.versao }}

@@ -67,8 +67,6 @@ android {
         versionName = resolverVersionName()
         versionCode = resolverVersionCode(versionName!!)
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
         // O mesmo limite do :ia, para os .so que vierem de outras bibliotecas
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -80,12 +78,9 @@ android {
             // --- ATRIBUI A ASSINATURA À RELEASE ---
             signingConfig = signingConfigs.getByName("release")
 
-            // R8: encolhe e otimiza o código; regras para o Drive e o login em proguard-rules.pro
+            // R8: encolhe e otimiza o código; as regras do app ficam em src/main/keepRules
             optimization {
                 enable = true
-                keepRules {
-                    files.add(file("proguard-rules.pro"))
-                }
             }
         }
     }
@@ -121,14 +116,6 @@ dependencies {
     // Google Sign-In e Play Services
     implementation(libs.play.services.auth)
 
-    // Google API Client para acesso ao Drive AppData
-    implementation(libs.google.api.services.drive) {
-        exclude(group = "org.apache.httpcomponents")
-    }
-    implementation(libs.google.api.client.android) {
-        exclude(group = "org.apache.httpcomponents")
-    }
-
     // Credential Manager do Android (para Google Sign-In moderno)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
@@ -157,10 +144,6 @@ dependencies {
     testImplementation(libs.androidx.espresso.core)
     testImplementation(libs.androidx.room.testing)
     testImplementation(libs.kotlinx.coroutines.test)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
