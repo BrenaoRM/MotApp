@@ -40,6 +40,7 @@ fun CategoriasScreen(
     aoVoltar: (() -> Unit)? = null
 ) {
     val mensagem = LocalMensagem.current
+    val avisarErro: (String) -> Unit = { mensagem(it, erro = true) }
     val itensCarregados by viewModel.itens.collectAsStateWithLifecycle()
     val itens = itensCarregados.orEmpty()
 
@@ -137,23 +138,22 @@ fun CategoriasScreen(
             tipoNova = item.categoria.tipo,
             nomesDoTipo = itens.filter { it.categoria.tipo == item.categoria.tipo }.map { it.categoria.nome },
             aoSalvar = { nome, icone ->
-                viewModel.salvar(item.categoria.id, nome, item.categoria.tipo, icone)
+                viewModel.salvar(item.categoria.id, nome, item.categoria.tipo, icone, aoErro = avisarErro) { mensagem("Categoria salva") }
                 editandoId = null
-                mensagem("Categoria salva")
             },
             aoExcluir = {
-                viewModel.excluir(item.categoria)
+                viewModel.excluir(item.categoria, aoErro = avisarErro) { mensagem("Categoria excluída") }
                 editandoId = null
-                mensagem("Categoria excluída")
             },
             aoFechar = { editandoId = null },
             destinos = itens.map { it.categoria }.filter {
                 it.tipo == item.categoria.tipo && it.id != item.categoria.id && !it.nome.equals("Fatura", ignoreCase = true)
             },
             aoMoverEExcluir = { destino ->
-                viewModel.moverEExcluir(item.categoria, destino)
+                viewModel.moverEExcluir(item.categoria, destino, aoErro = avisarErro) {
+                    mensagem("Lançamentos movidos para ${destino.nome}")
+                }
                 editandoId = null
-                mensagem("Lançamentos movidos para ${destino.nome}")
             }
         )
     }
@@ -164,9 +164,8 @@ fun CategoriasScreen(
             tipoNova = tipo,
             nomesDoTipo = itensDoTipo.map { it.categoria.nome },
             aoSalvar = { nome, icone ->
-                viewModel.salvar(null, nome, tipo, icone)
+                viewModel.salvar(null, nome, tipo, icone, aoErro = avisarErro) { mensagem("Categoria criada") }
                 criando = false
-                mensagem("Categoria criada")
             },
             aoExcluir = {},
             aoFechar = { criando = false }

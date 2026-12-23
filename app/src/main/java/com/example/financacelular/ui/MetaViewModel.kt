@@ -10,7 +10,6 @@ import com.example.financacelular.data.Meta
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 class MetaViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -20,27 +19,27 @@ class MetaViewModel(application: Application) : AndroidViewModel(application) {
     val metas: StateFlow<List<Meta>?> = repository.listarMetas()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    fun criar(nome: String, valorAlvo: Double) {
+    fun criar(nome: String, valorAlvo: Double, aoErro: (String) -> Unit) {
         if (nome.isBlank() || valorAlvo <= 0) return
-        viewModelScope.launch {
+        gravar(ERRO_AO_SALVAR, aoErro) {
             repository.salvarMeta(Meta(nome = nome, valorAlvoCentavos = reaisEmCentavos(valorAlvo)))
         }
     }
 
-    fun atualizar(meta: Meta) {
+    fun atualizar(meta: Meta, aoErro: (String) -> Unit) {
         if (meta.nome.isBlank() || meta.valorAlvo <= 0) return
-        viewModelScope.launch {
+        gravar(ERRO_AO_SALVAR, aoErro) {
             repository.atualizarMeta(meta)
         }
     }
 
-    fun adicionarValor(meta: Meta, valor: Double) {
-        viewModelScope.launch {
+    fun adicionarValor(meta: Meta, valor: Double, aoErro: (String) -> Unit) {
+        gravar(ERRO_AO_SALVAR, aoErro) {
             repository.atualizarMeta(meta.copy(valorAtualCentavos = meta.valorAtualCentavos + reaisEmCentavos(valor)))
         }
     }
 
-    fun excluir(meta: Meta) {
-        viewModelScope.launch { repository.excluirMeta(meta) }
+    fun excluir(meta: Meta, aoErro: (String) -> Unit) {
+        gravar(ERRO_AO_EXCLUIR, aoErro) { repository.excluirMeta(meta) }
     }
 }

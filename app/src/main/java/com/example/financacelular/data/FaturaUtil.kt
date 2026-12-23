@@ -70,6 +70,19 @@ fun anoMesDaCompraNoCartao(data: LocalDate, diaFechamento: Int): String =
     mesDaFaturaDaCompra(data, diaFechamento).format(FORMATO_ANO_MES)
 
 /**
+ * `anoMes` de um lançamento já gravado ([original]) quando a data dele muda para [novaData]. Sem mudar a data
+ * fica como estava; pagamento e parcela continuam na fatura deles (a data da parcela é a do vencimento, não a da
+ * compra). Compra no cartão vai para a fatura da data nova, pelo [diaFechamento]; o resto, para o mês da data.
+ */
+fun anoMesAoEditarData(original: Transacao, novaData: LocalDate, diaFechamento: Int?): String? = when {
+    novaData == original.data || original.ehPagamentoDeFatura() -> original.anoMes
+    original.grupoParcelamentoId != null || original.totalParcelas > 1 -> original.anoMes
+    diaFechamento != null && original.formaPagamento == FormaPagamento.CARTAO_CREDITO ->
+        anoMesDaCompraNoCartao(novaData, diaFechamento)
+    else -> YearMonth.from(novaData).format(FORMATO_ANO_MES)
+}
+
+/**
  * `anoMes` de uma cobrança de recorrente: no cartão ([diaFechamento] não nulo), o mês da fatura, igual a
  * uma compra avulsa ([anoMesDaCompraNoCartao]); sem cartão (débito/receita), o mês da própria data.
  */

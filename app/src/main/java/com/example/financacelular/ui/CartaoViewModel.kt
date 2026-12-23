@@ -11,9 +11,14 @@ import com.example.financacelular.data.FORMATO_ANO_MES
 import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.data.Transacao
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.YearMonth
+
+/** Quanto o botão da fatura continua ignorando toques depois de pagar ou cancelar. */
+private const val PAUSA_DO_BOTAO_MS = 1_000L
 
 class CartaoViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: FinancaRepository = FinancaRepository.getInstance(AppDatabase.getInstance(application))
@@ -95,39 +100,68 @@ class CartaoViewModel(application: Application) : AndroidViewModel(application) 
         MesGlobal.seguinte()
     }
 
-    fun pagarFatura(onSucesso: () -> Unit) {
+    private var botaoDaFaturaOcupado = false
+
+    /**
+     * Toque no botão da fatura: paga ou, se ela já está [paga], cancela o pagamento. Ignora os toques durante a
+     * operação e por [PAUSA_DO_BOTAO_MS] depois: assim que paga, o botão vira "Cancelar Pagamento", e o segundo toque
+     * de um toque duplo desfaria o pagamento.
+     */
+    fun tocarBotaoDaFatura(paga: Boolean, aoErro: (String) -> Unit, aoPagar: () -> Unit, aoCancelar: () -> Unit) {
+        if (botaoDaFaturaOcupado) return
+        botaoDaFaturaOcupado = true
+        val operacao = if (paga) cancelarPagamentoFatura(aoCancelar, aoErro) else pagarFatura(aoPagar, aoErro)
         viewModelScope.launch {
-            if (_naPaginaAdicionar.value) return@launch
-            val anoMesStr = _mesSelecionado.value.format(FORMATO_ANO_MES)
-            val valor = transacoesFatura.value?.somaEmReais { it.valorCentavos } ?: 0.0
-            val cartaoId = _cartaoSelecionadoId.value ?: return@launch
-            if (valor > 0.0) {
-                repository.pagarFaturaCartao(cartaoId, anoMesStr, valor)
-                onSucesso()
-            }
+            operacao.join()
+            delay(PAUSA_DO_BOTAO_MS)
+            botaoDaFaturaOcupado = false
         }
     }
 
-    fun cancelarPagamentoFatura(onSucesso: () -> Unit) {
-        viewModelScope.launch {
-            if (_naPaginaAdicionar.value) return@launch
-            val anoMesStr = _mesSelecionado.value.format(FORMATO_ANO_MES)
-            val cartaoId = _cartaoSelecionadoId.value ?: return@launch
+    /** [onSucesso] só é chamado se a fatura ficou paga; sem valor a pagar, nada acontece. */
+    fun pagarFatura(onSucesso: () -> Unit, aoErro: (String) -> Unit = {}): Job = viewModelScope.launch {
+        if (_naPaginaAdicionar.value) return@launch
+        val anoMesStr = _mesSelecionado.value.format(FORMATO_ANO_MES)
+        val cartaoId = _cartaoSelecionadoId.value ?: return@launch
+        var paga = false
+        tentarGravar("Não foi possível pagar a fatura. Tente de novo", aoErro) {
+            paga = repository.pagarFaturaCartao(cartaoId, anoMesStr)
+        }
+        if (paga) onSucesso()
+    }
+
+    fun cancelarPagamentoFatura(onSucesso: () -> Unit, aoErro: (String) -> Unit = {}): Job = viewModelScope.launch {
+        if (_naPaginaAdicionar.value) return@launch
+        val anoMesStr = _mesSelecionado.value.format(FORMATO_ANO_MES)
+        val cartaoId = _cartaoSelecionadoId.value ?: return@launch
+        val cancelou = tentarGravar("Não foi possível cancelar o pagamento. Tente de novo", aoErro) {
             repository.cancelarPagamentoFaturaCartao(cartaoId, anoMesStr)
-            onSucesso()
         }
+        if (cancelou) onSucesso()
     }
 
-    fun excluirCartao(cartao: CartaoEntity, onSucesso: () -> Unit) {
-        viewModelScope.launch {
-            repository.excluirCartao(cartao)
+    fun excluirCartao(cartao: CartaoEntity, onSucesso: () -> Unit, aoErro: (String) -> Unit = {}) {
+        val aoConcluir = {
             if (_cartaoSelecionadoId.value == cartao.id) _cartaoSelecionadoId.value = null
             onSucesso()
         }
+        gravar(ERRO_AO_EXCLUIR, aoErro, aoConcluir) { repository.excluirCartao(cartao) }
     }
 
-    fun criarOuAtualizarCartao(cartaoId: Long?, nome: String, diaFechamento: Int, diaVencimento: Int, onSucesso: () -> Unit) {
-        viewModelScope.launch {
+    private var salvandoCartao = false
+
+    /** Ignora toques repetidos até a gravação terminar: cada um criaria um cartão igual. */
+    fun criarOuAtualizarCartao(
+        cartaoId: Long?,
+        nome: String,
+        diaFechamento: Int,
+        diaVencimento: Int,
+        aoErro: (String) -> Unit,
+        onSucesso: () -> Unit
+    ) {
+        if (salvandoCartao) return
+        salvandoCartao = true
+        gravar(ERRO_AO_SALVAR, aoErro, onSucesso) {
             if (cartaoId == null) {
                 val novo = CartaoEntity(nome = nome, diaFechamento = diaFechamento, diaVencimento = diaVencimento)
                 repository.salvarCartao(novo)
@@ -137,7 +171,6 @@ class CartaoViewModel(application: Application) : AndroidViewModel(application) 
                     repository.salvarCartao(atual.copy(nome = nome, diaFechamento = diaFechamento, diaVencimento = diaVencimento))
                 }
             }
-            onSucesso()
-        }
+        }.invokeOnCompletion { salvandoCartao = false }
     }
 }

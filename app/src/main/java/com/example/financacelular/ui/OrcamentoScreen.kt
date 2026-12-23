@@ -90,6 +90,7 @@ fun OrcamentoScreen(
     aoNovoLimiteAcionado: () -> Unit = {},
     estadoLista: LazyListState
 ) {
+    val mensagem = LocalMensagem.current
     val itens by viewModel.itens.collectAsStateWithLifecycle(initialValue = emptyList())
     val mesSelecionado by viewModel.mesSelecionado.collectAsStateWithLifecycle()
     val formatoMoeda = remember { NumberFormat.getCurrencyInstance(LocalePtBr) }
@@ -293,7 +294,7 @@ fun OrcamentoScreen(
                     texto = "Definir limite",
                     onClick = {
                         val valorDouble = converterTextoParaDouble(valorInput)
-                        item?.let { viewModel.definirLimite(it.categoria, valorDouble) }
+                        item?.let { viewModel.definirLimite(it.categoria, valorDouble, aoErro = { texto -> mensagem(texto, erro = true) }) }
                         mostrarSheet = false
                     },
                     modifier = Modifier.fillMaxWidth(),

@@ -31,6 +31,10 @@ interface TransacaoDao {
     @Query("SELECT * FROM transacoes WHERE cartaoId = :cartaoId AND anoMes = :anoMes")
     fun listarTransacoesFatura(cartaoId: Long, anoMes: String): Flow<List<Transacao>>
 
+    /** Total da fatura: soma exatamente os lançamentos de [listarTransacoesFatura], como a tela do cartão mostra. */
+    @Query("SELECT COALESCE(SUM(valorCentavos), 0) FROM transacoes WHERE cartaoId = :cartaoId AND anoMes = :anoMes")
+    suspend fun totalDaFatura(cartaoId: Long, anoMes: String): Long
+
     /** Pagamentos de fatura (de qualquer cartão) registrados em um mês. */
     @Query("SELECT * FROM transacoes WHERE anoMes = :anoMes AND pagaFaturaDoCartaoId IS NOT NULL")
     suspend fun pagamentosDeFaturaDoMes(anoMes: String): List<Transacao>

@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 /** Uma categoria com quantos lançamentos e recorrências a usam. */
 data class ItemCategoria(
@@ -41,10 +40,17 @@ class CategoriasViewModel(application: Application) : AndroidViewModel(applicati
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** Cria a categoria ([id] nulo) ou atualiza nome e ícone da que já existe. */
-    fun salvar(id: Long?, nome: String, tipo: TipoTransacao, icone: String?) {
+    fun salvar(
+        id: Long?,
+        nome: String,
+        tipo: TipoTransacao,
+        icone: String?,
+        aoErro: (String) -> Unit,
+        aoConcluir: () -> Unit
+    ) {
         val nomeTratado = nome.trim()
         if (nomeTratado.isEmpty()) return
-        viewModelScope.launch {
+        gravar(ERRO_AO_SALVAR, aoErro, aoConcluir) {
             if (id == null) {
                 repository.salvarCategoria(Categoria(nome = nomeTratado, tipo = tipo, icone = icone))
             } else {
@@ -54,13 +60,15 @@ class CategoriasViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     /** Exclui a categoria e tudo que depende dela (lançamentos, recorrências e limites de orçamento). */
-    fun excluir(categoria: Categoria) {
-        viewModelScope.launch { repository.excluirCategoriaComDados(categoria) }
+    fun excluir(categoria: Categoria, aoErro: (String) -> Unit, aoConcluir: () -> Unit) {
+        gravar(ERRO_AO_EXCLUIR, aoErro, aoConcluir) { repository.excluirCategoriaComDados(categoria) }
     }
 
     /** Move os lançamentos e as recorrências para [destino] (mesmo tipo) e exclui a categoria. */
-    fun moverEExcluir(categoria: Categoria, destino: Categoria) {
+    fun moverEExcluir(categoria: Categoria, destino: Categoria, aoErro: (String) -> Unit, aoConcluir: () -> Unit) {
         if (destino.id == categoria.id || destino.tipo != categoria.tipo) return
-        viewModelScope.launch { repository.moverEExcluirCategoria(categoria, destino) }
+        gravar("Não foi possível mover os lançamentos. Tente de novo", aoErro, aoConcluir) {
+            repository.moverEExcluirCategoria(categoria, destino)
+        }
     }
 }

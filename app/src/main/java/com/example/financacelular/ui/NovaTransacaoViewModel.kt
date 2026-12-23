@@ -2,6 +2,7 @@ package com.example.financacelular.ui
 
 import com.example.financacelular.data.reaisEmCentavos
 import android.app.Application
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +20,7 @@ import com.example.financacelular.data.chaveDoEstabelecimento
 import com.example.financacelular.deteccao.valorParaCampo
 import com.example.financacelular.categoria.sugerirPelaDescricao
 import com.example.financacelular.importacao.ModeloDeExtrato
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -103,8 +105,32 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
     var salvando by mutableStateOf(false)
         private set
 
+    /** O lançamento já foi gravado: a tela está saindo e nenhum toque grava de novo. */
+    var concluido by mutableStateOf(false)
+        private set
+
     // Nome original do estabelecimento vindo da notificação; nunca aparece na tela (a descrição pode ser renomeada)
     private var estabelecimentoDetectado: String? = null
+
+    private var argumentosAplicados = false
+
+    /**
+     * Aplica o que veio na rota, uma vez só: a tela recriada (giro, troca de tema) chama de novo e não pode desfazer
+     * o que a pessoa já escolheu.
+     */
+    fun aplicarArgumentos(tipoInicial: TipoTransacao, parcelado: Boolean, recorrente: Boolean) {
+        if (argumentosAplicados) return
+        argumentosAplicados = true
+        definirTipoInicial(tipoInicial)
+        if (parcelado) {
+            onFormaPagamentoChange(FormaPagamento.CARTAO_CREDITO)
+            onParceladoChange(true)
+        }
+        if (recorrente) {
+            if (tipoInicial == TipoTransacao.DESPESA) onFormaPagamentoChange(FormaPagamento.CARTAO_CREDITO)
+            onRecorrenteChange(true)
+        }
+    }
 
     fun definirTipoInicial(novoTipo: TipoTransacao) {
         tipo = novoTipo
@@ -117,6 +143,9 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
     /** Preenche o que veio da notificação do banco; categoria e cartão ficam para a pessoa escolher. */
     fun aplicarDetectada(detectada: TransacaoDetectada) {
         estabelecimentoDetectado = detectada.descricao
+        // A compra detectada é avulsa: uma marca ligada antes criaria cobranças que não existem
+        ehRecorrente = false
+        ehParcelado = false
         definirTipoInicial(detectada.tipo)
         valor = detectada.valorParaCampo()
         descricao = detectada.descricao.orEmpty()
@@ -219,7 +248,7 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
         aoErro: (String) -> Unit = {},
         aoSalvarComSucesso: () -> Unit
     ) {
-        if (salvando) return
+        if (salvando || concluido) return
         val valorNumerico = valor.replace(".", "").replace(',', '.').toDoubleOrNull() ?: 0.0
         if (valorNumerico <= 0.0) {
             aoErro("Informe o valor")
@@ -234,6 +263,10 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
         val ehCredito = formaPagamento == FormaPagamento.CARTAO_CREDITO
         if (ehCredito && cartaoIdSelecionado == null) {
             aoErro("Escolha um cartão")
+            return
+        }
+        if (categoriaSelecionada?.let { it.tipo != tipo } == true) {
+            aoErro(if (tipo == TipoTransacao.DESPESA) "Escolha uma categoria de gasto" else "Escolha uma categoria de ganho")
             return
         }
 
@@ -260,8 +293,9 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
                 }
                 val nomeFinal = descricao.trim()
 
+                val diaFechamento = cartao?.diaFechamento ?: 31
                 val mesFatura = if (ehCredito) {
-                    mesDaFaturaDaCompra(data, cartao?.diaFechamento ?: 31)
+                    mesDaFaturaDaCompra(data, diaFechamento)
                 } else {
                     YearMonth.from(data)
                 }
@@ -291,6 +325,7 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
                         categoriaId = catId,
                         cartaoId = cartaoIdAsLong,
                         diaVencimento = cartao?.diaVencimento ?: data.dayOfMonth,
+                        diaFechamento = diaFechamento,
                         anoInicio = anoBase,
                         mesInicio = mesBase,
                         dataCompra = data
@@ -311,11 +346,20 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
                     )
                     repository.salvarTransacao(transacao)
                 }
-                estabelecimentoDetectado?.let { repository.lembrarCategoria(it, tipo, catId) }
-                aoSalvarComSucesso()
+                // O lançamento já entrou: se só a memória falhar, avisar erro levaria a pessoa a gravar em dobro
+                estabelecimentoDetectado?.let {
+                    tentarGravar("Falha ao lembrar a categoria", aoErro = {}) { repository.lembrarCategoria(it, tipo, catId) }
+                }
+                concluido = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("NovaTransacao", ERRO_AO_SALVAR, e)
+                aoErro(ERRO_AO_SALVAR)
             } finally {
                 salvando = false
             }
+            if (concluido) aoSalvarComSucesso()
         }
     }
 }

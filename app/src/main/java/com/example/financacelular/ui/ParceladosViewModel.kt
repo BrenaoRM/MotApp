@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 data class CompraParceladaAgrupada(
@@ -98,8 +97,8 @@ class ParceladosViewModel(application: Application) : AndroidViewModel(applicati
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // Exclui todas as parcelas futuras que ainda não foram pagas (tudo ou nada)
-    fun cancelarParcelasRestantes(transacoes: List<Transacao>) {
-        viewModelScope.launch {
+    fun cancelarParcelasRestantes(transacoes: List<Transacao>, aoErro: (String) -> Unit) {
+        gravar("Não foi possível cancelar as parcelas. Tente de novo", aoErro) {
             repository.excluirTransacoes(transacoes)
         }
     }

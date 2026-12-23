@@ -48,6 +48,7 @@ fun ParceladosScreen(
     viewModel: ParceladosViewModel = viewModel(),
     estadoLista: LazyListState
 ) {
+    val mensagem = LocalMensagem.current
     val comprasCarregadas by viewModel.comprasAgrupadas.collectAsStateWithLifecycle()
     val comprasAgrupadas = comprasCarregadas.orEmpty()
     val formatoMoeda = remember { NumberFormat.getCurrencyInstance(LocalePtBr) }
@@ -153,7 +154,7 @@ fun ParceladosScreen(
                         texto = "As ${compra.parcelasRestantes} parcelas restantes de \"${compra.descricaoBase}\" serão removidas. Essa ação não pode ser desfeita.",
                         textoConfirmar = "Cancelar parcelas",
                         onConfirmar = {
-                            viewModel.cancelarParcelasRestantes(compra.transacoesPendentes)
+                            viewModel.cancelarParcelasRestantes(compra.transacoesPendentes, aoErro = { mensagem(it, erro = true) })
                             fechar()
                         },
                         onCancelar = { confirmandoCancelamento = false }

@@ -285,6 +285,7 @@ fun CartaoScreen(
         }
 
         FolhaApp(onDismiss = { fecharConfig() }) {
+            val focoDaFolha = LocalFocusManager.current
             AnimatedContent(
                 targetState = confirmandoExclusao,
                 transitionSpec = {
@@ -301,11 +302,15 @@ fun CartaoScreen(
                         textoConfirmar = "Excluir",
                         onConfirmar = {
                             cartaoParaEditar?.let { cartao ->
-                                viewModel.excluirCartao(cartao) {
-                                    cartaoParaEditarId = null
-                                    fecharConfig()
-                                    mensagem("Cartão excluído")
-                                }
+                                viewModel.excluirCartao(
+                                    cartao,
+                                    onSucesso = {
+                                        cartaoParaEditarId = null
+                                        fecharConfig()
+                                        mensagem("Cartão excluído")
+                                    },
+                                    aoErro = { mensagem(it, erro = true) }
+                                )
                             }
                         },
                         onCancelar = { confirmandoExclusao = false }
@@ -358,7 +363,12 @@ fun CartaoScreen(
                                         cartaoId = cartaoParaEditar?.id,
                                         nome = nomeCartao.trim(),
                                         diaFechamento = fechamentoInt,
-                                        diaVencimento = vencimentoInt
+                                        diaVencimento = vencimentoInt,
+                                        aoErro = {
+                                            // Com o teclado aberto a folha cobre o aviso do topo
+                                            focoDaFolha.clearFocus()
+                                            mensagem(it, erro = true)
+                                        }
                                     ) {
                                         fecharConfig()
                                         mensagem("Cartão salvo")

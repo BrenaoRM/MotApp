@@ -11,7 +11,6 @@ import com.example.financacelular.data.FinancaRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 class RecorrenteViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -27,7 +26,7 @@ class RecorrenteViewModel(application: Application) : AndroidViewModel(applicati
     val categorias: StateFlow<List<Categoria>> = repository.listarCategorias()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun excluir(despesa: DespesaRecorrente) {
-        viewModelScope.launch { repository.excluirRecorrente(despesa) }
+    fun excluir(despesa: DespesaRecorrente, aoErro: (String) -> Unit = {}) {
+        gravar("Não foi possível cancelar a recorrência. Tente de novo", aoErro) { repository.excluirRecorrente(despesa) }
     }
 }

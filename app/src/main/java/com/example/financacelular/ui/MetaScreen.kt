@@ -76,6 +76,7 @@ fun MetaScreen(
     estadoLista: LazyListState
 ) {
     val mensagem = LocalMensagem.current
+    val avisarErro: (String) -> Unit = { mensagem(it, erro = true) }
     val metasCarregadas by viewModel.metas.collectAsStateWithLifecycle()
     val metas = metasCarregadas ?: emptyList()
     val formato = remember { NumberFormat.getCurrencyInstance(LocalePtBr) }
@@ -228,7 +229,7 @@ fun MetaScreen(
                             texto = "A meta \"${metaParaEditar.nome}\" e o valor já guardado nela serão removidos. Essa ação não pode ser desfeita.",
                             textoConfirmar = "Excluir",
                             onConfirmar = {
-                                viewModel.excluir(metaParaEditar)
+                                viewModel.excluir(metaParaEditar, avisarErro)
                                 mostrarSheetNovaMeta = false
                             },
                             onCancelar = { confirmandoExclusao = false }
@@ -276,9 +277,12 @@ fun MetaScreen(
                                             mensagem("Informe o nome", erro = true)
                                         } else {
                                             if (metaParaEditar == null) {
-                                                viewModel.criar(novoNome, valorDouble)
+                                                viewModel.criar(novoNome, valorDouble, avisarErro)
                                             } else {
-                                                viewModel.atualizar(metaParaEditar.copy(nome = novoNome, valorAlvoCentavos = reaisEmCentavos(valorDouble)))
+                                                viewModel.atualizar(
+                                                    metaParaEditar.copy(nome = novoNome, valorAlvoCentavos = reaisEmCentavos(valorDouble)),
+                                                    avisarErro
+                                                )
                                             }
                                             mostrarSheetNovaMeta = false
                                         }
@@ -397,7 +401,7 @@ fun MetaScreen(
                     texto = if (valorDigitado > 0) "Guardar ${formato.format(valorDigitado)}" else "Guardar",
                     onClick = {
                         if (metaAtual != null && valorDigitado > 0) {
-                            viewModel.adicionarValor(metaAtual, valorDigitado)
+                            viewModel.adicionarValor(metaAtual, valorDigitado, avisarErro)
                             mostrarSheetGuardarValor = false
                         }
                     },

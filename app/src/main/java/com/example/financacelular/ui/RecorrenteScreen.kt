@@ -56,6 +56,7 @@ fun RecorrenteScreen(
     viewModel: RecorrenteViewModel = viewModel(),
     estadoLista: LazyListState
 ) {
+    val mensagem = LocalMensagem.current
     val recorrentesCarregados by viewModel.recorrentes.collectAsStateWithLifecycle()
     val recorrentes = recorrentesCarregados.orEmpty()
     val cartoes by viewModel.cartoes.collectAsStateWithLifecycle()
@@ -202,7 +203,7 @@ fun RecorrenteScreen(
                         texto = "\"${item.nome}\" deixará de ser lançado nos próximos meses.",
                         textoConfirmar = "Cancelar recorrência",
                         onConfirmar = {
-                            viewModel.excluir(item)
+                            viewModel.excluir(item, aoErro = { mensagem(it, erro = true) })
                             fechar()
                         },
                         onCancelar = { confirmandoCancelamento = false }

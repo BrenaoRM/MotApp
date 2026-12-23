@@ -22,7 +22,6 @@ import java.util.Locale
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -113,13 +112,13 @@ class ExtratoViewModel(application: Application) : AndroidViewModel(application)
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun atualizar(transacao: Transacao) {
+    fun atualizar(transacao: Transacao, aoErro: (String) -> Unit) {
         if (transacao.id < 0) return
-        viewModelScope.launch { repository.atualizarTransacao(transacao) }
+        gravar(ERRO_AO_SALVAR, aoErro) { repository.atualizarTransacao(transacao) }
     }
 
-    fun excluir(transacao: Transacao) {
+    fun excluir(transacao: Transacao, aoErro: (String) -> Unit) {
         if (transacao.id < 0) return
-        viewModelScope.launch { repository.excluirTransacao(transacao) }
+        gravar(ERRO_AO_EXCLUIR, aoErro) { repository.excluirTransacao(transacao) }
     }
 }

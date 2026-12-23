@@ -472,21 +472,8 @@ fun NovaTransacaoScreen(
     aoSalvar: () -> Unit = {},
     aoFechar: () -> Unit = {}
 ) {
-    // Declarado antes dos outros efeitos: eles rodam em ordem, então o tipo inicial vale antes da detecção
-    LaunchedEffect(tipoInicial) { viewModel.definirTipoInicial(tipoInicial) }
-
-    LaunchedEffect(tipoInicial, isParceladoInicial, isRecorrenteInicial) {
-        if (isParceladoInicial) {
-            viewModel.onFormaPagamentoChange(FormaPagamento.CARTAO_CREDITO)
-            viewModel.onParceladoChange(true)
-        }
-        if (isRecorrenteInicial) {
-            if (tipoInicial == TipoTransacao.DESPESA) {
-                viewModel.onFormaPagamentoChange(FormaPagamento.CARTAO_CREDITO)
-            }
-            viewModel.onRecorrenteChange(true)
-        }
-    }
+    // Declarado antes dos outros efeitos: eles rodam em ordem, então os argumentos valem antes da detecção
+    LaunchedEffect(Unit) { viewModel.aplicarArgumentos(tipoInicial, isParceladoInicial, isRecorrenteInicial) }
 
     // Transação detectada numa notificação de banco: preenche o que o banco informou
     val transacaoDetectada by PreenchimentoPendente.atual.collectAsStateWithLifecycle()
@@ -561,7 +548,17 @@ fun NovaTransacaoScreen(
     }
 
     val mensagem = LocalMensagem.current
+    val avisarErro: (String) -> Unit = { mensagem(it, erro = true) }
     val hapticFeedback = LocalHapticFeedback.current
+
+    // Pelo estado, e não pelo retorno de `salvar`: se a tela girar no meio da gravação, quem fecha é a tela nova
+    LaunchedEffect(viewModel.concluido) {
+        if (viewModel.concluido) {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+            mensagem("Transação salva")
+            aoSalvar()
+        }
+    }
 
     val hoje = remember { LocalDate.now() }
     val ontem = remember { hoje.minusDays(1) }
@@ -593,7 +590,8 @@ fun NovaTransacaoScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // X solto, sem círculo (como nos sheets)
-                    IconButton(onClick = aoFechar, modifier = Modifier.size(Tamanho.toque)) {
+                    // Depois de salvar a tela já está saindo: fechar também voltaria duas telas
+                    IconButton(onClick = { if (!viewModel.concluido) aoFechar() }, modifier = Modifier.size(Tamanho.toque)) {
                         Icon(
                             Icons.Outlined.Close,
                             contentDescription = "Fechar",
@@ -851,12 +849,9 @@ fun NovaTransacaoScreen(
                         onClick = {
                             viewModel.salvar(
                                 nomeCategoriaDigitada = "",
-                                aoErro = { texto -> mensagem(texto, erro = true) }
-                            ) {
-                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                mensagem("Transação salva")
-                                aoSalvar()
-                            }
+                                aoErro = avisarErro,
+                                aoSalvarComSucesso = {} // a tela reage a `concluido`, acima
+                            )
                         },
                         modifier = Modifier.fillMaxWidth(),
                         cor = RoxoHero,
@@ -894,19 +889,19 @@ fun NovaTransacaoScreen(
                 tipoNova = item.categoria.tipo,
                 nomesDoTipo = itensCategoria.orEmpty().filter { it.categoria.tipo == item.categoria.tipo }.map { it.categoria.nome },
                 aoSalvar = { nome, icone ->
-                    categoriasViewModel.salvar(item.categoria.id, nome, item.categoria.tipo, icone)
+                    categoriasViewModel.salvar(item.categoria.id, nome, item.categoria.tipo, icone, aoErro = avisarErro) {
+                        mensagem("Categoria salva")
+                    }
                     // mantém a categoria já escolhida com o nome e o ícone novos
                     if (viewModel.categoriaSelecionada?.id == item.categoria.id) {
                         viewModel.onCategoriaChange(item.categoria.copy(nome = nome, icone = icone))
                     }
                     categoriaParaEditarId = null
-                    mensagem("Categoria salva")
                 },
                 aoExcluir = {
                     if (viewModel.categoriaSelecionada?.id == item.categoria.id) viewModel.onCategoriaChange(null)
-                    categoriasViewModel.excluir(item.categoria)
+                    categoriasViewModel.excluir(item.categoria, aoErro = avisarErro) { mensagem("Categoria excluída") }
                     categoriaParaEditarId = null
-                    mensagem("Categoria excluída")
                 },
                 aoFechar = { categoriaParaEditarId = null },
                 cor = RoxoHero,
@@ -915,9 +910,10 @@ fun NovaTransacaoScreen(
                 },
                 aoMoverEExcluir = { destino ->
                     if (viewModel.categoriaSelecionada?.id == item.categoria.id) viewModel.onCategoriaChange(destino)
-                    categoriasViewModel.moverEExcluir(item.categoria, destino)
+                    categoriasViewModel.moverEExcluir(item.categoria, destino, aoErro = avisarErro) {
+                        mensagem("Lançamentos movidos para ${destino.nome}")
+                    }
                     categoriaParaEditarId = null
-                    mensagem("Lançamentos movidos para ${destino.nome}")
                 }
             )
         }
@@ -928,10 +924,15 @@ fun NovaTransacaoScreen(
                 tipoNova = viewModel.tipo,
                 nomesDoTipo = categoriasDoTipo.map { it.nome },
                 aoSalvar = { nome, icone ->
-                    categoriasViewModel.salvar(null, nome, viewModel.tipo, icone)
                     escolherPorNome = nome.trim()
+                    categoriasViewModel.salvar(
+                        null, nome, viewModel.tipo, icone,
+                        aoErro = {
+                            escolherPorNome = null
+                            avisarErro(it)
+                        }
+                    ) { mensagem("Categoria criada") }
                     criandoCategoria = false
-                    mensagem("Categoria criada")
                 },
                 aoExcluir = {},
                 aoFechar = { criandoCategoria = false },

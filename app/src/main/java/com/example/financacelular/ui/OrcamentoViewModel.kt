@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import java.time.YearMonth
 
 data class ItemOrcamento(
@@ -88,8 +87,8 @@ class OrcamentoViewModel(application: Application) : AndroidViewModel(applicatio
         MesGlobal.seguinte()
     }
 
-    fun definirLimite(categoria: Categoria, valor: Double) {
-        viewModelScope.launch {
+    fun definirLimite(categoria: Categoria, valor: Double, aoErro: (String) -> Unit) {
+        gravar(ERRO_AO_SALVAR, aoErro) {
             val anoMesAtual = _mesSelecionado.value.format(FORMATO_ANO_MES)
             val existente = repository.buscarOrcamentoDoMes(categoria.id, anoMesAtual)
 

@@ -68,6 +68,8 @@ fun ExtratoScreen(
     aoFiltrosAcionado: () -> Unit = {},
     aoVoltar: (() -> Unit)? = null
 ) {
+    val mensagem = LocalMensagem.current
+    val avisarErro: (String) -> Unit = { mensagem(it, erro = true) }
     val transacoesOuNull by viewModel.todasTransacoes.collectAsStateWithLifecycle()
     val transacoes = transacoesOuNull ?: emptyList()
     val futuros by viewModel.futurosLancamentos.collectAsStateWithLifecycle()
@@ -291,11 +293,11 @@ fun ExtratoScreen(
             cartoes = cartoes,
             onDismiss = { transacaoEmEdicaoId = null },
             onSalvar = {
-                viewModel.atualizar(it)
+                viewModel.atualizar(it, avisarErro)
                 transacaoEmEdicaoId = null
             },
             onExcluir = {
-                viewModel.excluir(transacao)
+                viewModel.excluir(transacao, avisarErro)
                 transacaoEmEdicaoId = null
             }
         )

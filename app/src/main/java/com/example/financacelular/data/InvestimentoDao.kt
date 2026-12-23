@@ -13,6 +13,9 @@ interface InvestimentoDao {
     @Query("SELECT * FROM investimentos")
     fun listarTodos(): Flow<List<InvestimentoEntity>>
 
+    @Query("SELECT * FROM investimentos WHERE id IN (:ids)")
+    suspend fun buscarPorIds(ids: List<Long>): List<InvestimentoEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun inserir(investimento: InvestimentoEntity)
 

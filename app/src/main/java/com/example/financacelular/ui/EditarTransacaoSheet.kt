@@ -39,9 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.example.financacelular.data.CartaoEntity
 import com.example.financacelular.data.Categoria
-import com.example.financacelular.data.FormaPagamento
-import com.example.financacelular.data.anoMesDaCompraNoCartao
-import com.example.financacelular.data.ehPagamentoDeFatura
+import com.example.financacelular.data.anoMesAoEditarData
 import com.example.financacelular.data.FORMATO_DATA
 import com.example.financacelular.data.TipoTransacao
 import com.example.financacelular.data.Transacao
@@ -50,7 +48,6 @@ import com.example.financacelular.ui.theme.Espaco
 import com.example.financacelular.ui.theme.Tamanho
 import com.example.financacelular.ui.theme.Verde
 import com.example.financacelular.ui.theme.cores
-import java.util.Locale
 
 // =====================================================================
 // Componentes de formulário / filtros
@@ -219,21 +216,14 @@ internal fun BottomSheetEditarTransacao(
                             focusManager.clearFocus()
                             mensagem("Informe a descrição", erro = true)
                         } else if (valorDouble != null && categoria != null) {
-                            // anoMes de compra no cartão é o mês da fatura; sem mudar a data, mantém o original
                             val cartao = cartoes.find { it.id == transacao.cartaoId }
-                            val novoAnoMes = when {
-                                dataSelecionada == transacao.data || transacao.ehPagamentoDeFatura() -> transacao.anoMes
-                                cartao != null && transacao.formaPagamento == FormaPagamento.CARTAO_CREDITO ->
-                                    anoMesDaCompraNoCartao(dataSelecionada, cartao.diaFechamento)
-                                else -> String.format(Locale.ROOT, "%04d-%02d", dataSelecionada.year, dataSelecionada.monthValue)
-                            }
                             onSalvar(
                                 transacao.copy(
                                     valorCentavos = reaisEmCentavos(valorDouble),
                                     categoriaId = categoria.id,
                                     descricao = descricao.trim(),
                                     data = dataSelecionada,
-                                    anoMes = novoAnoMes
+                                    anoMes = anoMesAoEditarData(transacao, dataSelecionada, cartao?.diaFechamento)
                                 )
                             )
                         }

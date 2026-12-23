@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
 
@@ -49,8 +48,15 @@ class InvestimentoViewModel(application: Application) : AndroidViewModel(applica
         }.sortedByDescending { it.valorTotal }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    fun inserirAporte(nome: String, categoria: String, valor: Double, dataAporte: LocalDate) {
-        viewModelScope.launch {
+    fun inserirAporte(
+        nome: String,
+        categoria: String,
+        valor: Double,
+        dataAporte: LocalDate,
+        aoErro: (String) -> Unit,
+        aoConcluir: () -> Unit
+    ) {
+        gravar(ERRO_AO_SALVAR, aoErro, aoConcluir) {
             val anoMesStr = String.format(Locale.ROOT, "%04d-%02d", dataAporte.year, dataAporte.monthValue)
             repository.inserirInvestimento(
                 InvestimentoEntity(
@@ -64,51 +70,21 @@ class InvestimentoViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun deletarAporte(investimento: InvestimentoEntity) {
-        viewModelScope.launch {
+    fun deletarAporte(investimento: InvestimentoEntity, aoErro: (String) -> Unit, aoConcluir: () -> Unit) {
+        gravar(ERRO_AO_EXCLUIR, aoErro, aoConcluir) {
             repository.deletarInvestimento(investimento)
         }
     }
 
     // Desconta o valor solicitado consumindo dos aportes do mais recente para o mais antigo
-    fun resgatarDoAtivo(aportes: List<InvestimentoEntity>, valorResgate: Double) {
-        viewModelScope.launch {
-            for (acao in planejarResgate(aportes, valorResgate)) {
-                when (acao) {
-                    is AcaoResgate.Apagar -> repository.deletarInvestimento(acao.aporte)
-                    is AcaoResgate.Atualizar -> {
-                        val aporte = acao.aporte
-                        val anoMesStr = String.format(Locale.ROOT, "%04d-%02d", aporte.data.year, aporte.data.monthValue)
-                        repository.atualizarInvestimento(aporte.copy(valorInvestidoCentavos = reaisEmCentavos(acao.novoValor), anoMes = anoMesStr))
-                    }
-                }
-            }
+    fun resgatarDoAtivo(
+        aportes: List<InvestimentoEntity>,
+        valorResgate: Double,
+        aoErro: (String) -> Unit,
+        aoConcluir: () -> Unit
+    ) {
+        gravar("Não foi possível resgatar. Tente de novo", aoErro, aoConcluir) {
+            repository.resgatar(aportes.map { it.id }, valorResgate)
         }
     }
-}
-
-internal sealed class AcaoResgate {
-    data class Apagar(val aporte: InvestimentoEntity) : AcaoResgate()
-    data class Atualizar(val aporte: InvestimentoEntity, val novoValor: Double) : AcaoResgate()
-}
-
-/** Valor em centavos inteiros, para evitar erro de ponto flutuante (0,1 + 0,7 != 0,8). */
-internal fun emCentavos(valor: Double): Long = Math.round(valor * 100)
-
-/** Consome o resgate dos aportes do mais recente para o mais antigo, trabalhando em centavos. */
-internal fun planejarResgate(aportes: List<InvestimentoEntity>, valorResgate: Double): List<AcaoResgate> {
-    var restante = emCentavos(valorResgate)
-    val acoes = mutableListOf<AcaoResgate>()
-    for (aporte in aportes.sortedByDescending { it.data }) {
-        if (restante <= 0L) break
-        val centavosAporte = emCentavos(aporte.valorInvestido)
-        if (restante >= centavosAporte) {
-            restante -= centavosAporte
-            acoes += AcaoResgate.Apagar(aporte)
-        } else {
-            acoes += AcaoResgate.Atualizar(aporte, (centavosAporte - restante) / 100.0)
-            restante = 0L
-        }
-    }
-    return acoes
 }

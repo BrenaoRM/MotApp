@@ -115,13 +115,20 @@ class FinancaRepository(private val database: AppDatabase) {
             lista.any { it.faturaQuitadaPorEstePagamento() == FaturaChave(cartaoId, anoMes) }
         }
 
-    suspend fun pagarFaturaCartao(cartaoId: Long, anoMes: String, valorTotal: Double) {
-        database.withTransaction<Unit> {
+    /**
+     * Registra o pagamento da fatura pelo total que ela tem no banco agora. Devolve true se a fatura está paga ao fim
+     * (paga agora ou já estava) e false se não há valor a pagar; nesse caso nada é gravado.
+     */
+    suspend fun pagarFaturaCartao(cartaoId: Long, anoMes: String): Boolean =
+        database.withTransaction {
             // Já existe pagamento deste cartão neste mês? Então não registra outro (evita toque duplo).
             val jaPaga = dao.pagamentosDeFaturaDoMes(anoMes).any {
                 it.faturaQuitadaPorEstePagamento() == FaturaChave(cartaoId, anoMes)
             }
-            if (jaPaga) return@withTransaction
+            if (jaPaga) return@withTransaction true
+
+            val totalCentavos = dao.totalDaFatura(cartaoId, anoMes)
+            if (totalCentavos <= 0L) return@withTransaction false
 
             val categorias = categoriaDao.listarTodasSync()
             val categoriaFatura = categorias.find { it.nome.equals("Fatura", ignoreCase = true) }
@@ -140,7 +147,7 @@ class FinancaRepository(private val database: AppDatabase) {
 
             dao.inserirTransacao(
                 Transacao(
-                    valorCentavos = reaisEmCentavos(valorTotal),
+                    valorCentavos = totalCentavos,
                     data = dataPagamento,
                     categoriaId = catId,
                     tipo = TipoTransacao.DESPESA,
@@ -153,8 +160,8 @@ class FinancaRepository(private val database: AppDatabase) {
                     pagaFaturaDoCartaoId = cartaoId
                 )
             )
+            true
         }
-    }
 
     suspend fun cancelarPagamentoFaturaCartao(cartaoId: Long, anoMes: String) {
         database.withTransaction {
@@ -175,6 +182,7 @@ class FinancaRepository(private val database: AppDatabase) {
         categoriaId: Long,
         cartaoId: Long?,
         diaVencimento: Int,
+        diaFechamento: Int,
         anoInicio: Int,
         mesInicio: Int,
         dataCompra: LocalDate
@@ -188,9 +196,9 @@ class FinancaRepository(private val database: AppDatabase) {
         val listaTransacoes = mutableListOf<Transacao>()
 
         for (i in 1..numeroParcelas) {
-            val anoMesStr = String.format(Locale.getDefault(), "%d-%02d", anoAtual, mesAtual)
-            val diaReal = minOf(diaVencimento, LocalDate.of(anoAtual, mesAtual, 1).lengthOfMonth())
-            val dataTransacao = LocalDate.of(anoAtual, mesAtual, diaReal)
+            val mesDaFatura = YearMonth.of(anoAtual, mesAtual)
+            val anoMesStr = mesDaFatura.format(FORMATO_ANO_MES)
+            val dataTransacao = calcularVencimentoFatura(mesDaFatura, diaVencimento, diaFechamento)
 
             listaTransacoes.add(
                 Transacao(
@@ -517,6 +525,26 @@ class FinancaRepository(private val database: AppDatabase) {
     suspend fun inserirInvestimento(investimento: InvestimentoEntity) = investimentoDao.inserir(investimento)
     suspend fun atualizarInvestimento(investimento: InvestimentoEntity) = investimentoDao.atualizar(investimento)
     suspend fun deletarInvestimento(investimento: InvestimentoEntity) = investimentoDao.deletar(investimento)
+
+    /**
+     * Desconta [valor] dos aportes [ids], do mais recente para o mais antigo. Tudo ou nada, e a partir do que está
+     * gravado agora: a lista que a tela mostrava pode estar velha.
+     */
+    suspend fun resgatar(ids: List<Long>, valor: Double) {
+        database.withTransaction {
+            val porId = investimentoDao.buscarPorIds(ids).associateBy { it.id }
+            for (acao in planejarResgate(ids.mapNotNull { porId[it] }, valor)) {
+                when (acao) {
+                    is AcaoResgate.Apagar -> investimentoDao.deletar(acao.aporte)
+                    is AcaoResgate.Atualizar -> {
+                        val aporte = acao.aporte
+                        val anoMesStr = String.format(Locale.ROOT, "%04d-%02d", aporte.data.year, aporte.data.monthValue)
+                        investimentoDao.atualizar(aporte.copy(valorInvestidoCentavos = reaisEmCentavos(acao.novoValor), anoMes = anoMesStr))
+                    }
+                }
+            }
+        }
+    }
 
     fun gastoPorCategoriaNoMes(anoMes: String): Flow<List<GastoCategoria>> = dao.gastoPorCategoriaNoMes(anoMes)
 

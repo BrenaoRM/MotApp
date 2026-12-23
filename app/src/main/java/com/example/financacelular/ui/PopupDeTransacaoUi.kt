@@ -311,8 +311,11 @@ fun PopupDeTransacaoConteudo(
                                     erro = erro,
                                     salvando = viewModel.salvando,
                                     aoEditar = {
-                                        voltarAoResumo = true
-                                        etapa = it
+                                        // O resumo ainda aparece por um instante depois de salvar
+                                        if (!viewModel.concluido) {
+                                            voltarAoResumo = true
+                                            etapa = it
+                                        }
                                     },
                                     aoCancelar = ::fechar,
                                     aoSalvar = {

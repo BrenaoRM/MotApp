@@ -394,15 +394,12 @@ fun AppNavigation(configuracoesViewModel: ConfiguracoesViewModel) {
                                             BotaoIlha(
                                                 texto = if (!faturaPaga) "Pagar Fatura" else "Cancelar Pagamento",
                                                 onClick = {
-                                                    if (!faturaPaga) {
-                                                        cartaoViewModel.pagarFatura {
-                                                            mensagem("Fatura paga")
-                                                        }
-                                                    } else {
-                                                        cartaoViewModel.cancelarPagamentoFatura {
-                                                            mensagem("Pagamento cancelado")
-                                                        }
-                                                    }
+                                                    cartaoViewModel.tocarBotaoDaFatura(
+                                                        paga = faturaPaga,
+                                                        aoErro = { mensagem(it, erro = true) },
+                                                        aoPagar = { mensagem("Fatura paga") },
+                                                        aoCancelar = { mensagem("Pagamento cancelado") }
+                                                    )
                                                 },
                                                 modifier = Modifier.weight(1f),
                                                 cor = if (!faturaPaga) Verde else Coral,

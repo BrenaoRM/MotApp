@@ -1,7 +1,10 @@
 package com.example.financacelular.ui
 
 import com.example.financacelular.data.reaisEmCentavos
+import com.example.financacelular.data.AcaoResgate
 import com.example.financacelular.data.InvestimentoEntity
+import com.example.financacelular.data.emCentavos
+import com.example.financacelular.data.planejarResgate
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test

@@ -84,6 +84,7 @@ import com.example.financacelular.ui.theme.Tamanho
 import com.example.financacelular.ui.theme.dimens
 import java.text.NumberFormat
 import java.time.LocalDate
+import com.example.financacelular.data.emCentavos
 import com.example.financacelular.data.FORMATO_DATA
 import java.util.Locale
 
@@ -96,6 +97,7 @@ fun InvestimentoScreen(
     aoVoltar: (() -> Unit)? = null
 ) {
     val mensagem = LocalMensagem.current
+    val avisarErro: (String) -> Unit = { mensagem(it, erro = true) }
     val formatoMoeda = remember { NumberFormat.getCurrencyInstance(LocalePtBr) }
     val ativosCarregados by viewModel.investimentosAgrupados.collectAsStateWithLifecycle()
     val listaAtivosAgrupados = ativosCarregados ?: emptyList()
@@ -322,8 +324,7 @@ fun InvestimentoScreen(
                             texto = "Esta ação não pode ser desfeita e o valor será removido do patrimônio.",
                             textoConfirmar = "Excluir",
                             onConfirmar = {
-                                viewModel.deletarAporte(pendente)
-                                mensagem("Aporte removido")
+                                viewModel.deletarAporte(pendente, aoErro = avisarErro) { mensagem("Aporte removido") }
                                 aporteParaExcluirId = null
                             },
                             onCancelar = { aporteParaExcluirId = null },
@@ -480,9 +481,8 @@ fun InvestimentoScreen(
                             if (emCentavos(valorDigitado) > emCentavos(valorTotalAtivo)) {
                                 mensagem("Valor maior que o saldo", erro = true)
                             } else {
-                                viewModel.resgatarDoAtivo(ativo.aportes, valorDigitado)
+                                viewModel.resgatarDoAtivo(ativo.aportes, valorDigitado, aoErro = avisarErro) { mensagem("Resgate feito") }
                                 mostrarSheetResgate = false
-                                mensagem("Resgate feito")
                             }
                         }
                     },
@@ -571,10 +571,10 @@ fun InvestimentoScreen(
                                 nome = novoNome,
                                 categoria = novaCategoria.ifBlank { "Geral" },
                                 valor = valorDouble,
-                                dataAporte = dataSelecionada
-                            )
+                                dataAporte = dataSelecionada,
+                                aoErro = avisarErro
+                            ) { mensagem("Aporte guardado") }
                             mostrarSheetNovoAporte = false
-                            mensagem("Aporte guardado")
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
