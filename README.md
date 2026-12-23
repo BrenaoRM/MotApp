@@ -2,7 +2,7 @@
 
 App Android de finanças pessoais, feito em Kotlin com Jetpack Compose. Os dados ficam no aparelho (Room) e a IA roda no próprio celular; o backup, opcional, vai para a pasta privada do app no Google Drive.
 
-Projeto acadêmico: a IA começou como trabalho de SIN 323 (Inteligência Artificial) da UFV.
+Projeto acadêmico: a IA começou como trabalho de SIN 323 (Inteligência Artificial) da Universidade Federal de Viçosa.
 
 ## Capturas de tela
 
