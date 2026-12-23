@@ -1,7 +1,6 @@
 package com.example.financacelular.data
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -12,9 +11,6 @@ import kotlinx.coroutines.flow.Flow
 interface OrcamentoDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun definir(orcamento: Orcamento)
-
-    @Delete
-    suspend fun excluir(orcamento: Orcamento)
 
     // Busca o registro exato da categoria para o mês selecionado (priorizando o ID mais recente)
     @Query("SELECT * FROM orcamentos WHERE categoriaId = :categoriaId AND anoMes = :anoMes ORDER BY id DESC LIMIT 1")

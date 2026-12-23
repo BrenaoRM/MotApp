@@ -16,7 +16,7 @@ class BancoNovoTest : TesteComBancoDoApp() {
 
     @Test
     fun bancoNovoNasceComAsNoveCategoriasPadraoESemFatura() = runBlocking {
-        val gravadas = repo.listarCategorias().first().map { it.nome to it.tipo }.toSet()
+        val gravadas = repo.categorias.listarCategorias().first().map { it.nome to it.tipo }.toSet()
 
         assertEquals(
             setOf(
@@ -27,6 +27,6 @@ class BancoNovoTest : TesteComBancoDoApp() {
             gravadas
         )
         assertEquals(AppDatabase.CATEGORIAS_PADRAO.map { it.nome to it.tipo }.toSet(), gravadas)
-        assertEquals(9, repo.listarCategorias().first().size)
+        assertEquals(9, repo.categorias.listarCategorias().first().size)
     }
 }

@@ -8,6 +8,7 @@ import com.example.financacelular.caracterizacao.esperarPor
 import com.example.financacelular.data.backup.BackupManager
 import com.example.financacelular.data.backup.RestauroBanco
 import com.example.financacelular.data.preferencias.ContaDrive
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.modelo.TipoTransacao
 import com.example.financacelular.dominio.modelo.Transacao
 import kotlinx.coroutines.flow.map
@@ -38,16 +39,15 @@ class BancoCorrompidoTest : TesteComBancoDoApp() {
     fun limpar() = ContaDrive.prefs(app).edit(commit = true) { clear() }
 
     private fun danificar(texto: String): ByteArray {
-        FinancaRepository.destruirInstancia()
         AppDatabase.destruirInstancia()
         banco.writeText(texto.repeat(400))
         return banco.readBytes()
     }
 
-    private fun repoAtual() = FinancaRepository.getInstance(AppDatabase.getInstance(app))
+    private fun repoAtual() = Repositorios.de(app)
 
     /** Abre o banco como qualquer tela abriria: o Room recria e semeia as categorias padrão. */
-    private fun abrir() = runBlocking { repoAtual().listarCategorias().map { it.size }.esperarPor(9) }
+    private fun abrir() = runBlocking { repoAtual().categorias.listarCategorias().map { it.size }.esperarPor(9) }
 
     @Test
     fun guardaUmaCopiaDoArquivoEMarcaAntesDeOBancoSerRecriado() {
@@ -139,7 +139,7 @@ class BancoCorrompidoTest : TesteComBancoDoApp() {
     fun envioContinuaRecusadoComLancamentoNovo() = runBlocking {
         danificar("estrago ")
         abrir()
-        repoAtual().salvarTransacao(
+        repoAtual().lancamentos.salvarTransacao(
             Transacao(
                 valorCentavos = 1_000, data = LocalDate.of(2026, 10, 6), anoMes = "2026-10", categoriaId = 1,
                 tipo = TipoTransacao.DESPESA, descricao = "Pão"
@@ -157,7 +157,6 @@ class BancoCorrompidoTest : TesteComBancoDoApp() {
     @Test
     fun restaurarOBackupApagaAMarca() {
         val bom = File(app.cacheDir, "bom.db")
-        FinancaRepository.destruirInstancia()
         AppDatabase.destruirInstancia()
         banco.copyTo(bom, overwrite = true)
         danificar("estrago ")
@@ -180,7 +179,6 @@ class BancoCorrompidoTest : TesteComBancoDoApp() {
 
     @Test
     fun semOBancoNaoEnviaUmaCopiaAntigaDaMesmaPasta() = runBlocking {
-        FinancaRepository.destruirInstancia()
         AppDatabase.destruirInstancia()
         banco.copyTo(File(banco.absolutePath + ".bak"), overwrite = true)
         banco.delete()

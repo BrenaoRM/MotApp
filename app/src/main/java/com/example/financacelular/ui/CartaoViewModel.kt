@@ -3,8 +3,7 @@ package com.example.financacelular.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.formato.FORMATO_ANO_MES
 import com.example.financacelular.dominio.formato.somaEmReais
 import com.example.financacelular.dominio.modelo.CartaoEntity
@@ -21,15 +20,15 @@ import java.time.YearMonth
 private const val PAUSA_DO_BOTAO_MS = 1_000L
 
 class CartaoViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository: FinancaRepository = FinancaRepository.getInstance(AppDatabase.getInstance(application))
+    private val dados = Repositorios.de(application)
 
     // Lista de todos os cartões cadastrados
     // null enquanto carrega
-    val listaCartoes: StateFlow<List<CartaoEntity>?> = repository.listarTodosCartoes()
+    val listaCartoes: StateFlow<List<CartaoEntity>?> = dados.cartoes.listarTodosCartoes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // Categorias, para mostrar o ícone da categoria em cada lançamento
-    val categorias: StateFlow<List<Categoria>> = repository.listarCategorias()
+    val categorias: StateFlow<List<Categoria>> = dados.categorias.listarCategorias()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // ID do cartão atualmente selecionado no carrossel (null até o carrossel selecionar o primeiro)
@@ -67,7 +66,7 @@ class CartaoViewModel(application: Application) : AndroidViewModel(application) 
             flowOf(emptyList())
         } else {
             val anoMesStr = ym.format(FORMATO_ANO_MES)
-            repository.listarTransacoesFatura(cartaoId, anoMesStr)
+            dados.cartoes.listarTransacoesFatura(cartaoId, anoMesStr)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -79,7 +78,7 @@ class CartaoViewModel(application: Application) : AndroidViewModel(application) 
             flowOf(false)
         } else {
             val anoMesStr = ym.format(FORMATO_ANO_MES)
-            repository.verificarFaturaPagaCartao(cartaoId, anoMesStr)
+            dados.cartoes.verificarFaturaPagaCartao(cartaoId, anoMesStr)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
@@ -126,7 +125,7 @@ class CartaoViewModel(application: Application) : AndroidViewModel(application) 
         val cartaoId = _cartaoSelecionadoId.value ?: return@launch
         var paga = false
         tentarGravar("Não foi possível pagar a fatura. Tente de novo", aoErro) {
-            paga = repository.pagarFaturaCartao(cartaoId, anoMesStr)
+            paga = dados.cartoes.pagarFaturaCartao(cartaoId, anoMesStr)
         }
         if (paga) onSucesso()
     }
@@ -136,7 +135,7 @@ class CartaoViewModel(application: Application) : AndroidViewModel(application) 
         val anoMesStr = _mesSelecionado.value.format(FORMATO_ANO_MES)
         val cartaoId = _cartaoSelecionadoId.value ?: return@launch
         val cancelou = tentarGravar("Não foi possível cancelar o pagamento. Tente de novo", aoErro) {
-            repository.cancelarPagamentoFaturaCartao(cartaoId, anoMesStr)
+            dados.cartoes.cancelarPagamentoFaturaCartao(cartaoId, anoMesStr)
         }
         if (cancelou) onSucesso()
     }
@@ -146,7 +145,7 @@ class CartaoViewModel(application: Application) : AndroidViewModel(application) 
             if (_cartaoSelecionadoId.value == cartao.id) _cartaoSelecionadoId.value = null
             onSucesso()
         }
-        gravar(ERRO_AO_EXCLUIR, aoErro, aoConcluir) { repository.excluirCartao(cartao) }
+        gravar(ERRO_AO_EXCLUIR, aoErro, aoConcluir) { dados.cartoes.excluirCartao(cartao) }
     }
 
     private var salvandoCartao = false
@@ -165,11 +164,11 @@ class CartaoViewModel(application: Application) : AndroidViewModel(application) 
         gravar(ERRO_AO_SALVAR, aoErro, onSucesso) {
             if (cartaoId == null) {
                 val novo = CartaoEntity(nome = nome, diaFechamento = diaFechamento, diaVencimento = diaVencimento)
-                repository.salvarCartao(novo)
+                dados.cartoes.salvarCartao(novo)
             } else {
-                val atual = repository.obterCartaoSync(cartaoId)
+                val atual = dados.cartoes.obterCartaoSync(cartaoId)
                 if (atual != null) {
-                    repository.salvarCartao(atual.copy(nome = nome, diaFechamento = diaFechamento, diaVencimento = diaVencimento))
+                    dados.cartoes.salvarCartao(atual.copy(nome = nome, diaFechamento = diaFechamento, diaVencimento = diaVencimento))
                 }
             }
         }.invokeOnCompletion { salvandoCartao = false }

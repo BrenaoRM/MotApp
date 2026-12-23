@@ -7,7 +7,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.importacao.Aviso
 import com.example.financacelular.dominio.importacao.ModeloFalso
 import com.example.financacelular.dominio.modelo.Categoria
@@ -38,7 +38,7 @@ import java.io.File
 class ImportarExtratoViewModelTest {
     private lateinit var app: Application
     private lateinit var banco: AppDatabase
-    private lateinit var repo: FinancaRepository
+    private lateinit var repo: Repositorios
     private var alimentacao = 0L
     private var outros = 0L
 
@@ -49,9 +49,9 @@ class ImportarExtratoViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         app = ApplicationProvider.getApplicationContext()
         banco = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).allowMainThreadQueries().build()
-        repo = FinancaRepository(banco)
-        alimentacao = repo.salvarCategoria(Categoria(nome = "Alimentação", tipo = TipoTransacao.DESPESA))
-        outros = repo.salvarCategoria(Categoria(nome = "Outros", tipo = TipoTransacao.DESPESA))
+        repo = Repositorios(banco)
+        alimentacao = repo.categorias.salvarCategoria(Categoria(nome = "Alimentação", tipo = TipoTransacao.DESPESA))
+        outros = repo.categorias.salvarCategoria(Categoria(nome = "Outros", tipo = TipoTransacao.DESPESA))
         Unit
     }
 
@@ -144,7 +144,7 @@ class ImportarExtratoViewModelTest {
         val c = withTimeout(20_000) { vm.estado.first { it is EstadoImportacao.Concluido } } as EstadoImportacao.Concluido
         vm.salvar()
         assertEquals(2, c.quantidade)
-        assertEquals(2, repo.listarTransacoes().first().size)
+        assertEquals(2, repo.lancamentos.listarTransacoes().first().size)
     }
 
     @Test fun minhaContaRecalculaSugestoes() = runBlocking {
@@ -190,7 +190,7 @@ class ImportarExtratoViewModelTest {
         vm.salvar()
         val r = vm.aposRecalculo()
         assertTrue(vm.estado.value is EstadoImportacao.Revisao)
-        assertEquals(0, repo.listarTransacoes().first().size)
+        assertEquals(0, repo.lancamentos.listarTransacoes().first().size)
         assertEquals(Aviso.MINHA_CONTA, r.itens[1].sugestao.aviso)
         assertFalse(r.itens[1].marcado)
         assertTrue(r.podeSalvar)

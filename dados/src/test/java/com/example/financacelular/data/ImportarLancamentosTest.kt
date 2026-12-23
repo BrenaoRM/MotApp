@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.importacao.EscolhaDeImportacao
 import com.example.financacelular.dominio.importacao.ImportadorDeExtrato
 import com.example.financacelular.dominio.importacao.LinhaDoExtrato
@@ -26,7 +27,7 @@ import java.time.LocalDate
 @RunWith(AndroidJUnit4::class)
 class ImportarLancamentosTest {
     private lateinit var banco: AppDatabase
-    private lateinit var repo: FinancaRepository
+    private lateinit var repo: Repositorios
     private val importador = ImportadorDeExtrato(ModeloFalso.modelo)
     private val dia = LocalDate.of(2026, 11, 10)
     private val pessoa = "Transferência enviada pelo Pix - FULANO DE TAL - •••.123.456-•• - BANCO X (0001) Agência: 1 Conta: 1-2"
@@ -35,26 +36,26 @@ class ImportarLancamentosTest {
     fun abrir() {
         val contexto = ApplicationProvider.getApplicationContext<Context>()
         banco = Room.inMemoryDatabaseBuilder(contexto, AppDatabase::class.java).allowMainThreadQueries().build()
-        repo = FinancaRepository(banco)
+        repo = Repositorios(banco)
     }
 
     @After
     fun fechar() = banco.close()
 
     private suspend fun categoria(nome: String, tipo: TipoTransacao = TipoTransacao.DESPESA): Long =
-        repo.salvarCategoria(Categoria(nome = nome, tipo = tipo))
+        repo.categorias.salvarCategoria(Categoria(nome = nome, tipo = tipo))
 
     private suspend fun sugerir(desc: String, centavos: Long, id: String): SugestaoDeImportacao =
-        importador.sugerir(listOf(LinhaDoExtrato(2, dia, centavos, id, desc)), repo.contextoDeImportacao()).single()
+        importador.sugerir(listOf(LinhaDoExtrato(2, dia, centavos, id, desc)), repo.importacao.contextoDeImportacao()).single()
 
-    private suspend fun memoria() = repo.contextoDeImportacao().memoria
-    private suspend fun transacoes() = repo.listarTransacoes().first()
+    private suspend fun memoria() = repo.importacao.contextoDeImportacao().memoria
+    private suspend fun transacoes() = repo.lancamentos.listarTransacoes().first()
 
     @Test fun insereEMarcaIdentificador() = runBlocking {
         val alim = categoria("Alimentação")
         categoria("Outros")
         val s = sugerir("Compra no débito - PADARIA X", -4000, "abc-1")
-        val n = repo.importarLancamentos(listOf(EscolhaDeImportacao(s, alim, false)))
+        val n = repo.importacao.importarLancamentos(listOf(EscolhaDeImportacao(s, alim, false)))
         assertEquals(1, n)
         val t = transacoes().single()
         assertEquals(4000L, t.valorCentavos)
@@ -71,12 +72,12 @@ class ImportarLancamentosTest {
         val alim = categoria("Alimentação")
         val s = sugerir("Compra no débito - PADARIA X", -4000, "abc-1")
         val e = EscolhaDeImportacao(s, alim, false)
-        assertEquals(1, repo.importarLancamentos(listOf(e)))
-        assertEquals(0, repo.importarLancamentos(listOf(e)))
+        assertEquals(1, repo.importacao.importarLancamentos(listOf(e)))
+        assertEquals(0, repo.importacao.importarLancamentos(listOf(e)))
         assertEquals(1, transacoes().size)
         val outra = EscolhaDeImportacao(s.copy(linha = s.linha.copy(identificador = "abc-2")), alim, false)
         // repetido dentro da própria lista também é ignorado
-        assertEquals(1, repo.importarLancamentos(listOf(e, outra, outra)))
+        assertEquals(1, repo.importacao.importarLancamentos(listOf(e, outra, outra)))
         assertEquals(2, transacoes().size)
     }
 
@@ -92,7 +93,7 @@ class ImportarLancamentosTest {
         val incerta = sugerir("Compra no débito - LOJA ZZ", -1000, "c3")
         // pessoa, mesmo com categoria alterada -> não grava
         val p = sugerir(pessoa, -5000, "c4")
-        repo.importarLancamentos(listOf(
+        repo.importacao.importarLancamentos(listOf(
             EscolhaDeImportacao(confiante, alim, false),
             EscolhaDeImportacao(fallback, outros, false),
             EscolhaDeImportacao(incerta, outros, false),
@@ -101,35 +102,35 @@ class ImportarLancamentosTest {
         assertEquals(mapOf(("padaria x" to TipoTransacao.DESPESA) to alim), memoria())
 
         // linha incerta alterada pelo usuário -> grava
-        repo.importarLancamentos(listOf(EscolhaDeImportacao(sugerir("Compra no débito - LOJA YY", -1000, "c5"), transp, true)))
+        repo.importacao.importarLancamentos(listOf(EscolhaDeImportacao(sugerir("Compra no débito - LOJA YY", -1000, "c5"), transp, true)))
         assertEquals(transp, memoria()[("loja yy" to TipoTransacao.DESPESA)])
 
         // memória existente: sem alteração não muda; com alteração muda
         val viaMemoria = sugerir("Compra no débito - PADARIA X", -4100, "c6")
-        repo.importarLancamentos(listOf(EscolhaDeImportacao(viaMemoria, outros, false)))
+        repo.importacao.importarLancamentos(listOf(EscolhaDeImportacao(viaMemoria, outros, false)))
         assertEquals(alim, memoria()[("padaria x" to TipoTransacao.DESPESA)])
         val outra = sugerir("Compra no débito - PADARIA X", -4200, "c7")
-        repo.importarLancamentos(listOf(EscolhaDeImportacao(outra, transp, true)))
+        repo.importacao.importarLancamentos(listOf(EscolhaDeImportacao(outra, transp, true)))
         assertEquals(transp, memoria()[("padaria x" to TipoTransacao.DESPESA)])
     }
 
     @Test fun minhaContaNaoGravaMemoria() = runBlocking {
         val outros = categoria("Outros")
-        repo.marcarContaPropria("fulano de tal", true)
+        repo.importacao.marcarContaPropria("fulano de tal", true)
         val s = sugerir(pessoa, -5000, "m1")
-        repo.importarLancamentos(listOf(EscolhaDeImportacao(s, outros, true)))
+        repo.importacao.importarLancamentos(listOf(EscolhaDeImportacao(s, outros, true)))
         assertEquals(1, transacoes().size)
         assertEquals(emptyMap<Pair<String, TipoTransacao>, Long>(), memoria())
-        repo.marcarContaPropria("fulano de tal", false)
-        assertFalse("fulano de tal" in repo.contextoDeImportacao().contasProprias)
+        repo.importacao.marcarContaPropria("fulano de tal", false)
+        assertFalse("fulano de tal" in repo.importacao.contextoDeImportacao().contasProprias)
     }
 
     @Test fun contextoTrazUsoEIdentificadores() = runBlocking {
         val sal = categoria("Salário", TipoTransacao.RECEITA)
         val s = sugerir("Transferência Recebida pelo Pix - BELTRANO SILVA - •••.222.333-•• - BANCO X", 10000, "r1")
         assertEquals(sal, s.categoriaId)
-        repo.importarLancamentos(listOf(EscolhaDeImportacao(s, sal, false)))
-        val c = repo.contextoDeImportacao()
+        repo.importacao.importarLancamentos(listOf(EscolhaDeImportacao(s, sal, false)))
+        val c = repo.importacao.contextoDeImportacao()
         assertEquals(1, c.usoPorCategoria[sal])
         assertEquals(setOf("r1"), c.identificadoresJaImportados)
         assertEquals(1, c.existentes.size)

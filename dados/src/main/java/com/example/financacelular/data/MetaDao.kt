@@ -16,6 +16,9 @@ interface MetaDao {
     @Update
     suspend fun atualizar(meta: Meta)
 
+    @Query("UPDATE metas SET valorAtualCentavos = valorAtualCentavos + :valorCentavos WHERE id = :id")
+    suspend fun somar(id: Long, valorCentavos: Long)
+
     @Delete
     suspend fun excluir(meta: Meta)
 

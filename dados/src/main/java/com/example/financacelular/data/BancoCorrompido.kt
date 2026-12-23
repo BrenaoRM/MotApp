@@ -24,7 +24,7 @@ object BancoCorrompido {
         ContaDrive.prefs(context).getBoolean(ContaDrive.BANCO_CORROMPIDO, false)
 
     @Synchronized
-    internal fun guardar(context: Context) {
+    fun guardar(context: Context) {
         val banco = context.getDatabasePath(AppDatabase.NOME_ARQUIVO_BANCO)
         val primeiro = context.getDatabasePath(NOME_ARQUIVO)
         // Marca ligada = estrago anterior ainda não resolvido: aquela cópia fica, e esta vai para outro arquivo

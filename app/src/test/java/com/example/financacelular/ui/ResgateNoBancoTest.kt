@@ -16,21 +16,21 @@ class ResgateNoBancoTest : TesteComBancoDoApp() {
     private val antigo = InvestimentoEntity(id = 1, nome = "CDB", categoria = "Renda Fixa", valorInvestidoCentavos = 10_000, data = LocalDate.of(2026, 11, 1))
     private val recente = InvestimentoEntity(id = 2, nome = "CDB", categoria = "Renda Fixa", valorInvestidoCentavos = 5_000, data = LocalDate.of(2026, 11, 5))
 
-    private suspend fun gravados() = repo.listarInvestimentos().first().sortedBy { it.id }
+    private suspend fun gravados() = repo.planejamento.listarInvestimentos().first().sortedBy { it.id }
 
     private suspend fun resgatar(aportes: List<InvestimentoEntity>, valor: Double) =
         avisoDe { aoErro, aoConcluir -> tela(InvestimentoViewModel::class.java).resgatarDoAtivo(aportes, valor, aoErro, aoConcluir) }
 
     @Test
     fun resgateConsomeDoAporteMaisRecenteParaOMaisAntigo() = runBlocking {
-        listOf(antigo, recente).forEach { repo.inserirInvestimento(it) }
+        listOf(antigo, recente).forEach { repo.planejamento.inserirInvestimento(it) }
         assertEquals("concluiu", resgatar(listOf(recente, antigo), 70.0))
         assertEquals(listOf(antigo.copy(valorInvestidoCentavos = 8_000)), gravados())
     }
 
     @Test
     fun falhaNoMeioDoResgateNaoAlteraNada() = runBlocking {
-        listOf(antigo, recente).forEach { repo.inserirInvestimento(it) }
+        listOf(antigo, recente).forEach { repo.planejamento.inserirInvestimento(it) }
         // O mais recente é apagado antes de o mais antigo ser reduzido
         falharAo(app, "UPDATE", "investimentos")
 
@@ -42,7 +42,7 @@ class ResgateNoBancoTest : TesteComBancoDoApp() {
 
     @Test
     fun resgateUsaOValorAtualDoAporte() = runBlocking {
-        repo.inserirInvestimento(antigo.copy(valorInvestidoCentavos = 6_000))
+        repo.planejamento.inserirInvestimento(antigo.copy(valorInvestidoCentavos = 6_000))
         // A tela ainda mostrava 100,00
         assertEquals("concluiu", resgatar(listOf(antigo), 20.0))
         assertEquals(listOf(antigo.copy(valorInvestidoCentavos = 4_000)), gravados())
@@ -50,14 +50,14 @@ class ResgateNoBancoTest : TesteComBancoDoApp() {
 
     @Test
     fun resgateMaiorQueOSaldoNaoAlteraNada() = runBlocking {
-        listOf(antigo, recente).forEach { repo.inserirInvestimento(it) }
+        listOf(antigo, recente).forEach { repo.planejamento.inserirInvestimento(it) }
         assertEquals("Não foi possível resgatar. Tente de novo", resgatar(listOf(recente, antigo), 150.01))
         assertEquals(listOf(antigo, recente), gravados())
     }
 
     @Test
     fun resgateDoSaldoInteiroApagaTodosOsAportes() = runBlocking {
-        listOf(antigo, recente).forEach { repo.inserirInvestimento(it) }
+        listOf(antigo, recente).forEach { repo.planejamento.inserirInvestimento(it) }
         assertEquals("concluiu", resgatar(listOf(recente, antigo), 150.0))
         assertEquals(emptyList<InvestimentoEntity>(), gravados())
     }

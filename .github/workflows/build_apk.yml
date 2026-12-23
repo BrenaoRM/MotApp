@@ -90,7 +90,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # NDK e CMake do llama.cpp (libmotor_llm.so), nas versões fixadas em app/build.gradle.kts.
+      # NDK e CMake do llama.cpp (libmotor_llm.so), nas versões fixadas em gradle/libs.versions.toml.
       # O CMake baixa o llama.cpp (tag de app/src/main/cpp/VERSAO_LLAMA_CPP) por FetchContent: precisa de rede.
       - name: Instalar NDK, CMake e ccache
         run: |
@@ -101,7 +101,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ccache
-          key: ccache-${{ runner.os }}-${{ hashFiles('app/src/main/cpp/**', 'app/build.gradle.kts') }}
+          key: ccache-${{ runner.os }}-${{ hashFiles('app/src/main/cpp/**', 'app/build.gradle.kts', 'gradle/libs.versions.toml') }}
           restore-keys: ccache-${{ runner.os }}-
 
       - name: Grant execute permission for gradlew

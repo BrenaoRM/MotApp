@@ -2,7 +2,6 @@ package com.example.financacelular.data
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.example.financacelular.dominio.regras.ID_CARTAO_PADRAO
 
 /**
  * 8 -> 9: adiciona transacoes.recorrenteId e vincula as transações antigas
@@ -122,7 +121,7 @@ private fun SupportSQLiteDatabase.recriarEmCentavos(
 /**
  * 15 -> 16: dinheiro em centavos (INTEGER) nas cinco tabelas com valor, e transacoes.pagaFaturaDoCartaoId,
  * que passa a identificar o pagamento de fatura. Os pagamentos antigos são reconhecidos pela descrição
- * ("Pagamento de Fatura - yyyy-MM" = cartão padrão; "... - yyyy-MM - id" = outro cartão), como antes.
+ * ("Pagamento de Fatura - yyyy-MM" = cartão padrão, de id 1; "... - yyyy-MM - id" = outro cartão), como antes.
  */
 val MIGRATION_15_16 = object : Migration(15, 16) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -150,7 +149,7 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
         // "Pagamento de Fatura - " tem 22 letras: o mês vai da 23ª à 29ª, e o id do cartão (se houver) começa na 33ª
         val mes = "'Pagamento de Fatura - [0-9][0-9][0-9][0-9]-[0-9][0-9]'"
         db.execSQL(
-            "UPDATE transacoes SET pagaFaturaDoCartaoId = $ID_CARTAO_PADRAO, anoMes = substr(descricao, 23, 7) " +
+            "UPDATE transacoes SET pagaFaturaDoCartaoId = 1, anoMes = substr(descricao, 23, 7) " +
                 "WHERE cartaoId IS NULL AND descricao GLOB $mes"
         )
         db.execSQL(

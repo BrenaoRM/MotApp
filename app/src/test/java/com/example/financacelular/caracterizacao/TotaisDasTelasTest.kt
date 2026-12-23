@@ -1,7 +1,6 @@
 package com.example.financacelular.caracterizacao
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.example.financacelular.dominio.modelo.Orcamento
 import com.example.financacelular.dominio.modelo.TipoTransacao
 import com.example.financacelular.dominio.regras.Periodo
 import com.example.financacelular.ia.calculos.RespondedorDePerguntas
@@ -175,8 +174,8 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
     fun limiteDoOrcamentoEHerdadoAteUmLimiteZeroDesligar() = runBlocking {
         val d = gravarDadosComuns()
         val mercado = d.t2Mercado.categoriaId
-        repo.definirOrcamento(Orcamento(categoriaId = mercado, anoMes = "2026-08", valorLimiteCentavos = 50_000))
-        repo.definirOrcamento(Orcamento(categoriaId = mercado, anoMes = "2026-10", valorLimiteCentavos = 0))
+        repo.planejamento.definirLimite(mercado, "2026-08", 50_000)
+        repo.planejamento.definirLimite(mercado, "2026-10", 0)
         MesGlobal.definir(YearMonth.of(2026, 8))
         val orcamento = tela(OrcamentoViewModel::class.java)
 
@@ -211,7 +210,7 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
         MesGlobal.definir(OUTUBRO)
 
         val doAssistente = RespondedorDePerguntas.rendaEGasto(
-            repo.listarTransacoes().first(), repo.listarCategorias().first(), OUTUBRO, LocalDate.now()
+            repo.lancamentos.listarTransacoes().first(), repo.categorias.listarCategorias().first(), OUTUBRO, LocalDate.now()
         )
 
         assertEquals(300_000L to 15_000L, doAssistente)
@@ -223,7 +222,7 @@ class TotaisDasTelasTest : TesteComBancoDoApp() {
     @Test
     fun lancamentoSemAnoMesContaNoInicioENaAnaliseMasSomeDoOrcamento() = runBlocking {
         val d = gravarDadosComuns()
-        repo.atualizarTransacao(d.t2Mercado.copy(anoMes = null))
+        repo.lancamentos.atualizarTransacao(d.t2Mercado.copy(anoMes = null))
         MesGlobal.definir(OUTUBRO)
 
         tela(DashboardViewModel::class.java).totalDespesas.esperarPor(170.0)

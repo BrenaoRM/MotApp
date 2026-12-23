@@ -13,7 +13,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.ui.BloqueioApp
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -40,14 +39,15 @@ class BloqueioNasFolhasTest {
 
     @Before fun preparar() {
         tela.mainClock.autoAdvance = false
-        // Agendamentos aceitos e nunca executados
-        WorkManager.initialize(app, Configuration.Builder().setExecutor { }.setTaskExecutor { }.build())
+        // Agendamentos aceitos e nunca executados; outro teste do mesmo processo pode ter iniciado antes
+        if (!WorkManager.isInitialized()) {
+            WorkManager.initialize(app, Configuration.Builder().setExecutor { }.setTaskExecutor { }.build())
+        }
         app.getSharedPreferences("financacelular_prefs", Context.MODE_PRIVATE).edit()
             .putBoolean("completou_boas_vindas", true).commit()
     }
 
     @After fun fechar() {
-        FinancaRepository.destruirInstancia()
         AppDatabase.destruirInstancia()
     }
 

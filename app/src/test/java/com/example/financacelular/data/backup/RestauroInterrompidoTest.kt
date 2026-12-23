@@ -7,7 +7,6 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.financacelular.caracterizacao.TesteComBancoDoApp
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.data.preferencias.ContaDrive
 import com.example.financacelular.dominio.modelo.Categoria
 import com.example.financacelular.dominio.modelo.TipoTransacao
@@ -38,7 +37,7 @@ class RestauroInterrompidoTest : TesteComBancoDoApp() {
     @Before
     fun preparar() {
         prefs.edit(commit = true) { putString(ContaDrive.EMAIL, antiga) }
-        runBlocking { repo.salvarCategoria(Categoria(nome = "SoNoAparelho", tipo = TipoTransacao.DESPESA)) }
+        runBlocking { repo.categorias.salvarCategoria(Categoria(nome = "SoNoAparelho", tipo = TipoTransacao.DESPESA)) }
     }
 
     @After
@@ -52,7 +51,6 @@ class RestauroInterrompidoTest : TesteComBancoDoApp() {
     }
 
     private fun fecharTudo() {
-        FinancaRepository.destruirInstancia()
         AppDatabase.destruirInstancia()
     }
 

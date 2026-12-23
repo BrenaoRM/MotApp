@@ -3,8 +3,7 @@ package com.example.financacelular.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.formato.reaisEmCentavos
 import com.example.financacelular.dominio.formato.somaEmReais
 import com.example.financacelular.dominio.modelo.InvestimentoEntity
@@ -24,10 +23,10 @@ data class InvestimentoAgrupado(
 )
 
 class InvestimentoViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository: FinancaRepository = FinancaRepository.getInstance(AppDatabase.getInstance(application))
+    private val dados = Repositorios.de(application)
 
     /** null = carregando. */
-    val investimentos: StateFlow<List<InvestimentoEntity>?> = repository.listarInvestimentos()
+    val investimentos: StateFlow<List<InvestimentoEntity>?> = dados.planejamento.listarInvestimentos()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // Agrupa os investimentos pelo nome somando os valores e calculando % da carteira
@@ -58,7 +57,7 @@ class InvestimentoViewModel(application: Application) : AndroidViewModel(applica
     ) {
         gravar(ERRO_AO_SALVAR, aoErro, aoConcluir) {
             val anoMesStr = String.format(Locale.ROOT, "%04d-%02d", dataAporte.year, dataAporte.monthValue)
-            repository.inserirInvestimento(
+            dados.planejamento.inserirInvestimento(
                 InvestimentoEntity(
                     nome = nome,
                     categoria = categoria,
@@ -72,7 +71,7 @@ class InvestimentoViewModel(application: Application) : AndroidViewModel(applica
 
     fun deletarAporte(investimento: InvestimentoEntity, aoErro: (String) -> Unit, aoConcluir: () -> Unit) {
         gravar(ERRO_AO_EXCLUIR, aoErro, aoConcluir) {
-            repository.deletarInvestimento(investimento)
+            dados.planejamento.deletarInvestimento(investimento)
         }
     }
 
@@ -84,7 +83,7 @@ class InvestimentoViewModel(application: Application) : AndroidViewModel(applica
         aoConcluir: () -> Unit
     ) {
         gravar("Não foi possível resgatar. Tente de novo", aoErro, aoConcluir) {
-            repository.resgatar(aportes.map { it.id }, valorResgate)
+            dados.planejamento.resgatar(aportes.map { it.id }, valorResgate)
         }
     }
 }

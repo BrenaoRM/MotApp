@@ -59,7 +59,7 @@ A IA avançada exige processador `arm64-v8a` com `dotprod` e `fp16` e memória s
 | Kotlin / KSP | 2.2.10 / 2.2.10-2.0.2 |
 | Android Gradle Plugin / Gradle | 9.3.2 / 9.5.0 |
 | Jetpack Compose (BOM) + Material 3 | 2026.02.01 |
-| Room | 2.8.5, schema versão 20 (`app/schemas/`) |
+| Room | 2.8.5, schema versão 20 (`dados/schemas/`) |
 | Navigation Compose / WorkManager | 2.9.8 / 2.9.0 |
 | llama.cpp (código nativo da IA avançada) | tag em `app/src/main/cpp/VERSAO_LLAMA_CPP` |
 | NDK / CMake | 27.1.12297006 / 3.22.1 |
@@ -69,7 +69,7 @@ A IA avançada exige processador `arm64-v8a` com `dotprod` e `fp16` e memória s
 
 Integrações Google: Sign-In e Credential Manager, Drive API (AppData) e Calendar.
 
-O classificador de texto é um TF-IDF com regressão logística, treinado com dados sintéticos e executado em Kotlin a partir de `app/src/main/assets/ia/extrato/modelo_extrato.json`. Os modelos da IA avançada são publicados nos Releases e listados num catálogo assinado, que o app confere antes de baixar.
+O classificador de texto é um TF-IDF com regressão logística, treinado com dados sintéticos e executado em Kotlin a partir de `dados/src/main/assets/ia/extrato/modelo_extrato.json`. Os modelos da IA avançada são publicados nos Releases e listados num catálogo assinado, que o app confere antes de baixar.
 
 O treino e a avaliação dos modelos ficam fora deste repositório.
 
@@ -108,7 +108,7 @@ cd MotApp
 
 No Windows use `gradlew.bat`. Dá para rodar em um aparelho ou emulador arm64 (o código nativo só é empacotado para `arm64-v8a`). O login com Google exige cadastrar o SHA-1 da chave de debug no projeto do Google Cloud.
 
-Ao subir a versão do banco, o build gera o novo `app/schemas/.../<versão>.json`; versione o arquivo e adicione a migração em `MigracaoBancoTest`.
+Ao subir a versão do banco, o build gera o novo `dados/schemas/.../<versão>.json`; versione o arquivo e adicione a migração em `MigracaoBancoTest`.
 
 ## Releases e CI
 

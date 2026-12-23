@@ -86,7 +86,7 @@ class FaturasTest : TesteComBancoDoApp() {
         concluir { tela(CartaoViewModel::class.java).excluirCartao(d.cartao1, it) }
 
         assertEquals(d.transacoes - d.t3CartaoFaturaPaga, transacoesGravadas())
-        assertEquals(listOf(d.cartao2), repo.listarTodosCartoesSync())
+        assertEquals(listOf(d.cartao2), repo.cartoes.listarTodosCartoesSync())
         inicio.totalDespesas.esperarPor(120.0)
     }
 }

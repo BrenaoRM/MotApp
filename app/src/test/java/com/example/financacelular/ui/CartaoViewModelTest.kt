@@ -71,7 +71,7 @@ class CartaoViewModelTest : TesteComBancoDoApp() {
         abrirNaFaturaDoCartao2()
         val feira = runBlocking { transacoesGravadas().single { it.id == 4L } }
         val compra = feira.copy(id = 0, valorCentavos = 1_200, cartaoId = 1, anoMes = "2026-11", data = LocalDate.of(2026, 11, 3))
-        runBlocking { repo.salvarTransacao(compra) }
+        runBlocking { repo.lancamentos.salvarTransacao(compra) }
 
         telaDoCartao.selecionarCartao(1)
         MesGlobal.definir(OUTUBRO.plusMonths(1))
@@ -96,9 +96,9 @@ class CartaoViewModelTest : TesteComBancoDoApp() {
     @Test
     fun faturaComEstornoQueZeraOTotalNaoEPaga() = runBlocking {
         val feira = gravarDadosComuns().t4CartaoFaturaAberta
-        repo.salvarTransacao(feira.copy(id = 0, valorCentavos = -7_000))
+        repo.lancamentos.salvarTransacao(feira.copy(id = 0, valorCentavos = -7_000))
 
-        assertEquals(false, repo.pagarFaturaCartao(2, "2026-10"))
+        assertEquals(false, repo.cartoes.pagarFaturaCartao(2, "2026-10"))
         assertEquals(emptyList<Transacao>(), pagamentosDe(2))
     }
 
@@ -141,7 +141,7 @@ class CartaoViewModelTest : TesteComBancoDoApp() {
     fun aPausaDeUmaFaturaNaoSeguraOBotaoDeOutra() {
         abrirNaFaturaDoCartao2()
         val feira = runBlocking { transacoesGravadas().single { it.id == 4L } }
-        runBlocking { repo.salvarTransacao(feira.copy(id = 0, anoMes = "2026-11", data = LocalDate.of(2026, 11, 3))) }
+        runBlocking { repo.lancamentos.salvarTransacao(feira.copy(id = 0, anoMes = "2026-11", data = LocalDate.of(2026, 11, 3))) }
         tocar(paga = false)
         correrAte("o primeiro pagamento") { avisos.isNotEmpty() }
 
@@ -196,7 +196,7 @@ class CartaoViewModelTest : TesteComBancoDoApp() {
         correrUmPouco()
 
         assertEquals(listOf("Cartão salvo"), avisos)
-        assertEquals(1, runBlocking { repo.listarTodosCartoesSync() }.size)
+        assertEquals(1, runBlocking { repo.cartoes.listarTodosCartoesSync() }.size)
     }
 
     // ---- 2.8 ----

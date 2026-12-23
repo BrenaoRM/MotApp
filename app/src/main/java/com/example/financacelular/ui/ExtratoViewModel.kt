@@ -3,8 +3,7 @@ package com.example.financacelular.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.modelo.CartaoEntity
 import com.example.financacelular.dominio.modelo.Categoria
 import com.example.financacelular.dominio.modelo.FormaPagamento
@@ -26,18 +25,18 @@ import java.time.YearMonth
 import java.util.Locale
 
 class ExtratoViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository: FinancaRepository = FinancaRepository.getInstance(AppDatabase.getInstance(application))
+    private val dados = Repositorios.de(application)
 
-    val categorias: StateFlow<List<Categoria>> = repository.listarCategorias()
+    val categorias: StateFlow<List<Categoria>> = dados.categorias.listarCategorias()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Cartões cadastrados (para mostrar o nome do cartão em cada lançamento)
-    val cartoes: StateFlow<List<CartaoEntity>> = repository.listarTodosCartoes()
+    val cartoes: StateFlow<List<CartaoEntity>> = dados.cartoes.listarTodosCartoes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // 1. LANÇAMENTOS REALIZADOS (Débito/Dinheiro com data <= hoje OU Crédito cuja fatura já foi PAGA)
     // null = ainda carregando (a tela não mostra o estado vazio enquanto isso)
-    val todasTransacoes: StateFlow<List<Transacao>?> = repository.listarTransacoes()
+    val todasTransacoes: StateFlow<List<Transacao>?> = dados.lancamentos.listarTransacoes()
         .map { transacoes ->
             val hoje = LocalDate.now()
             val faturasPagas = conjuntoFaturasPagas(transacoes)
@@ -48,9 +47,9 @@ class ExtratoViewModel(application: Application) : AndroidViewModel(application)
 
     // 2. FUTUROS LANÇAMENTOS / PENDENTES (Débito/Dinheiro futuro OU Crédito com Fatura PENDENTE)
     val futurosLancamentos: StateFlow<List<Transacao>> = combine(
-        repository.listarTransacoes(),
-        repository.listarRecorrentes(),
-        repository.listarTodosCartoes()
+        dados.lancamentos.listarTransacoes(),
+        dados.recorrentes.listarRecorrentes(),
+        dados.cartoes.listarTodosCartoes()
     ) { transacoes, recorrentes, cartoes ->
         val hoje = LocalDate.now()
         val mesAtualStr = String.format(Locale.ROOT, "%04d-%02d", hoje.year, hoje.monthValue)
@@ -114,11 +113,11 @@ class ExtratoViewModel(application: Application) : AndroidViewModel(application)
 
     fun atualizar(transacao: Transacao, aoErro: (String) -> Unit) {
         if (transacao.id < 0) return
-        gravar(ERRO_AO_SALVAR, aoErro) { repository.atualizarTransacao(transacao) }
+        gravar(ERRO_AO_SALVAR, aoErro) { dados.lancamentos.atualizarTransacao(transacao) }
     }
 
     fun excluir(transacao: Transacao, aoErro: (String) -> Unit) {
         if (transacao.id < 0) return
-        gravar(ERRO_AO_EXCLUIR, aoErro) { repository.excluirTransacao(transacao) }
+        gravar(ERRO_AO_EXCLUIR, aoErro) { dados.lancamentos.excluirTransacao(transacao) }
     }
 }

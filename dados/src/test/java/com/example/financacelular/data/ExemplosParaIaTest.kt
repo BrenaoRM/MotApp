@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.modelo.Categoria
 import com.example.financacelular.dominio.modelo.TipoTransacao
 import com.example.financacelular.dominio.modelo.Transacao
@@ -18,25 +19,25 @@ import java.time.LocalDate
 @RunWith(AndroidJUnit4::class)
 class ExemplosParaIaTest {
     private lateinit var banco: AppDatabase
-    private lateinit var repo: FinancaRepository
+    private lateinit var repo: Repositorios
 
     @Before
     fun abrir() {
         val contexto = ApplicationProvider.getApplicationContext<Context>()
         banco = Room.inMemoryDatabaseBuilder(contexto, AppDatabase::class.java).allowMainThreadQueries().build()
-        repo = FinancaRepository(banco)
+        repo = Repositorios(banco)
     }
 
     @After
     fun fechar() = banco.close()
 
     private suspend fun categoria(nome: String, tipo: TipoTransacao = TipoTransacao.DESPESA): Long =
-        repo.salvarCategoria(Categoria(nome = nome, tipo = tipo))
+        repo.categorias.salvarCategoria(Categoria(nome = nome, tipo = tipo))
 
     private suspend fun lancar(
         categoriaId: Long, descricao: String?, tipo: TipoTransacao = TipoTransacao.DESPESA,
         pagaFatura: Long? = null, grupo: String? = null,
-    ) = repo.salvarTransacao(
+    ) = repo.lancamentos.salvarTransacao(
         Transacao(
             valorCentavos = 1000, data = LocalDate.of(2026, 11, 1), categoriaId = categoriaId, tipo = tipo,
             descricao = descricao, anoMes = "2026-11", pagaFaturaDoCartaoId = pagaFatura, grupoParcelamentoId = grupo,
@@ -49,7 +50,7 @@ class ExemplosParaIaTest {
         lancar(alimentacao, "Alimentação")
         lancar(alimentacao, "alimentacao ")
         lancar(alimentacao, "Mercado Zé")
-        assertEquals(listOf("Mercado Zé" to alimentacao), repo.exemplosParaIa(TipoTransacao.DESPESA))
+        assertEquals(listOf("Mercado Zé" to alimentacao), repo.lancamentos.exemplosParaIa(TipoTransacao.DESPESA))
     }
 
     @Test
@@ -61,8 +62,8 @@ class ExemplosParaIaTest {
         lancar(fatura, "Fatura antiga")
         lancar(lazer, "Cinema")
         lancar(salario, "Empresa X", TipoTransacao.RECEITA)
-        assertEquals(listOf("Cinema" to lazer), repo.exemplosParaIa(TipoTransacao.DESPESA))
-        assertEquals(listOf("Empresa X" to salario), repo.exemplosParaIa(TipoTransacao.RECEITA))
+        assertEquals(listOf("Cinema" to lazer), repo.lancamentos.exemplosParaIa(TipoTransacao.DESPESA))
+        assertEquals(listOf("Empresa X" to salario), repo.lancamentos.exemplosParaIa(TipoTransacao.RECEITA))
     }
 
     @Test
@@ -72,7 +73,7 @@ class ExemplosParaIaTest {
         lancar(lazer, "")
         lancar(lazer, "   ")
         lancar(lazer, "Show")
-        assertEquals(listOf("Show" to lazer), repo.exemplosParaIa(TipoTransacao.DESPESA))
+        assertEquals(listOf("Show" to lazer), repo.lancamentos.exemplosParaIa(TipoTransacao.DESPESA))
     }
 
     @Test
@@ -83,7 +84,7 @@ class ExemplosParaIaTest {
         lancar(compras, "Loja B")
         assertEquals(
             listOf("Loja A" to compras, "TV 10x" to compras, "Loja B" to compras),
-            repo.exemplosParaIa(TipoTransacao.DESPESA),
+            repo.lancamentos.exemplosParaIa(TipoTransacao.DESPESA),
         )
     }
 }

@@ -3,8 +3,7 @@ package com.example.financacelular.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.modelo.Categoria
 import com.example.financacelular.dominio.modelo.TipoTransacao
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,13 +23,13 @@ data class ItemCategoria(
 }
 
 class CategoriasViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = FinancaRepository.getInstance(AppDatabase.getInstance(application))
+    private val dados = Repositorios.de(application)
 
     /** Em ordem alfabética; null = carregando. */
     val itens: StateFlow<List<ItemCategoria>?> = combine(
-        repository.listarCategorias(),
-        repository.contarTransacoesPorCategoria(),
-        repository.contarRecorrentesPorCategoria()
+        dados.categorias.listarCategorias(),
+        dados.lancamentos.contarTransacoesPorCategoria(),
+        dados.recorrentes.contarRecorrentesPorCategoria()
     ) { categorias, transacoes, recorrentes ->
         val lancamentosPorCategoria = transacoes.associate { it.categoriaId to it.total }
         val recorrenciasPorCategoria = recorrentes.associate { it.categoriaId to it.total }
@@ -52,23 +51,23 @@ class CategoriasViewModel(application: Application) : AndroidViewModel(applicati
         if (nomeTratado.isEmpty()) return
         gravar(ERRO_AO_SALVAR, aoErro, aoConcluir) {
             if (id == null) {
-                repository.salvarCategoria(Categoria(nome = nomeTratado, tipo = tipo, icone = icone))
+                dados.categorias.salvarCategoria(Categoria(nome = nomeTratado, tipo = tipo, icone = icone))
             } else {
-                repository.atualizarCategoria(Categoria(id = id, nome = nomeTratado, tipo = tipo, icone = icone))
+                dados.categorias.atualizarCategoria(Categoria(id = id, nome = nomeTratado, tipo = tipo, icone = icone))
             }
         }
     }
 
     /** Exclui a categoria e tudo que depende dela (lançamentos, recorrências e limites de orçamento). */
     fun excluir(categoria: Categoria, aoErro: (String) -> Unit, aoConcluir: () -> Unit) {
-        gravar(ERRO_AO_EXCLUIR, aoErro, aoConcluir) { repository.excluirCategoriaComDados(categoria) }
+        gravar(ERRO_AO_EXCLUIR, aoErro, aoConcluir) { dados.categorias.excluirCategoriaComDados(categoria) }
     }
 
     /** Move os lançamentos e as recorrências para [destino] (mesmo tipo) e exclui a categoria. */
     fun moverEExcluir(categoria: Categoria, destino: Categoria, aoErro: (String) -> Unit, aoConcluir: () -> Unit) {
         if (destino.id == categoria.id || destino.tipo != categoria.tipo) return
         gravar("Não foi possível mover os lançamentos. Tente de novo", aoErro, aoConcluir) {
-            repository.moverEExcluirCategoria(categoria, destino)
+            dados.categorias.moverEExcluirCategoria(categoria, destino)
         }
     }
 }

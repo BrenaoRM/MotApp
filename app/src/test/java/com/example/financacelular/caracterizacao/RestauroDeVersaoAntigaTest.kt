@@ -6,9 +6,9 @@ import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.data.backup.RestauroBanco
 import com.example.financacelular.data.preferencias.ContaDrive
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.modelo.Categoria
 import com.example.financacelular.dominio.modelo.FormaPagamento
 import com.example.financacelular.dominio.modelo.TipoTransacao
@@ -39,11 +39,11 @@ class RestauroDeVersaoAntigaTest : TesteComBancoDoApp() {
     }
 
     /** O repositório sobre o banco que estiver valendo agora (o de antes do restauro foi fechado). */
-    private fun repoAtual() = FinancaRepository.getInstance(AppDatabase.getInstance(app))
+    private fun repoAtual() = Repositorios.de(app)
 
     @Test
     fun backupDoSchema8ERestauradoEMigradoAteAVersaoAtual() = runBlocking {
-        repo.salvarCategoria(Categoria(nome = "SoNoAparelho", tipo = TipoTransacao.DESPESA))
+        repo.categorias.salvarCategoria(Categoria(nome = "SoNoAparelho", tipo = TipoTransacao.DESPESA))
         // Caminho completo pelo mesmo motivo de MigracaoBancoTest
         val antigo = app.getDatabasePath("backup-schema-8.db")
         helper.createDatabase(antigo.absolutePath, 8).apply {
@@ -69,12 +69,12 @@ class RestauroDeVersaoAntigaTest : TesteComBancoDoApp() {
                     tipo = TipoTransacao.DESPESA, descricao = "Pão", formaPagamento = FormaPagamento.DEBITO
                 )
             ),
-            repoAtual().listarTransacoes().first()
+            repoAtual().lancamentos.listarTransacoes().first()
         )
         // Mercado veio do backup; as outras três são criadas pela migração 18 -> 19
         assertEquals(
             setOf("Mercado", "Despesas médicas", "Assinaturas", "Vestuário"),
-            repoAtual().listarCategorias().first().map { it.nome }.toSet()
+            repoAtual().categorias.listarCategorias().first().map { it.nome }.toSet()
         )
         assertFalse(bak.exists())
         assertFalse(RestauroBanco.temPendente(app))
@@ -84,7 +84,7 @@ class RestauroDeVersaoAntigaTest : TesteComBancoDoApp() {
     @Test
     fun backupQueORoomRecusaDevolveOsDadosDoAparelhoEDesconectaAConta() = runBlocking {
         val doAparelho = gravarDadosComuns()
-        val categoriasAntes = repo.listarCategorias().first()
+        val categoriasAntes = repo.categorias.listarCategorias().first()
         val email = "pessoa.ficticia@example.com"
         ContaDrive.prefs(app).edit(commit = true) {
             putString(ContaDrive.EMAIL, email)
@@ -100,8 +100,8 @@ class RestauroDeVersaoAntigaTest : TesteComBancoDoApp() {
         assertEquals(RestauroBanco.Resultado.OK, RestauroBanco.restaurar(app, estranho))
         RestauroBanco.concluirPendente(app)
 
-        assertEquals(doAparelho.transacoes, repoAtual().listarTransacoes().first().sortedBy { it.id })
-        assertEquals(categoriasAntes, repoAtual().listarCategorias().first())
+        assertEquals(doAparelho.transacoes, repoAtual().lancamentos.listarTransacoes().first().sortedBy { it.id })
+        assertEquals(categoriasAntes, repoAtual().categorias.listarCategorias().first())
         val conta = ContaDrive.prefs(app)
         assertFalse(conta.contains(ContaDrive.EMAIL))
         assertFalse(conta.contains(ContaDrive.ULTIMA_DATA_BACKUP))

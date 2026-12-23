@@ -3,9 +3,8 @@ package com.example.financacelular.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.data.agenda.CalendarService
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.formato.LocalePtBr
 import com.example.financacelular.dominio.modelo.AfazerEntity
 import com.example.financacelular.dominio.modelo.CartaoEntity
@@ -145,22 +144,22 @@ private fun montarItensCalendario(
 }
 
 class CalendarioViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository: FinancaRepository = FinancaRepository.getInstance(AppDatabase.getInstance(application))
+    private val dados = Repositorios.de(application)
 
     val transacoesCalendario: StateFlow<List<ItemCalendario>?> = combine(
-        repository.listarTransacoes(),
-        repository.listarTodosCartoes(),
-        repository.listarCategorias()
+        dados.lancamentos.listarTransacoes(),
+        dados.cartoes.listarTodosCartoes(),
+        dados.categorias.listarCategorias()
     ) { transacoes, cartoes, categorias ->
         montarItensCalendario(transacoes, cartoes, categorias)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null) // null = carregando
 
-    val categorias = repository.listarCategorias()
+    val categorias = dados.categorias.listarCategorias()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val afazeres: StateFlow<List<AfazerEntity>?> = repository.listarAfazeres()
+    val afazeres: StateFlow<List<AfazerEntity>?> = dados.agenda.listarAfazeres()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null) // null = carregando
 
     private val _eventosGoogle = MutableStateFlow<List<EventoGoogleAgenda>>(emptyList())
@@ -232,7 +231,7 @@ class CalendarioViewModel(application: Application) : AndroidViewModel(applicati
     ) {
         viewModelScope.launch {
             if (!sincronizarGoogle) {
-                repository.salvarAfazer(AfazerEntity(data = data, titulo = titulo))
+                dados.agenda.salvarAfazer(AfazerEntity(data = data, titulo = titulo))
                 aoConcluir(null)
                 return@launch
             }
@@ -252,7 +251,7 @@ class CalendarioViewModel(application: Application) : AndroidViewModel(applicati
             if (resultado == ResultadoCalendario.SUCESSO) {
                 recarregarEventos()
             } else {
-                repository.salvarAfazer(AfazerEntity(data = data, titulo = titulo))
+                dados.agenda.salvarAfazer(AfazerEntity(data = data, titulo = titulo))
             }
             aoConcluir(resultado)
         }
@@ -292,19 +291,19 @@ class CalendarioViewModel(application: Application) : AndroidViewModel(applicati
 
     fun atualizarAfazer(afazer: AfazerEntity, titulo: String, data: LocalDate) {
         viewModelScope.launch {
-            repository.atualizarAfazer(afazer.copy(titulo = titulo, data = data))
+            dados.agenda.atualizarAfazer(afazer.copy(titulo = titulo, data = data))
         }
     }
 
     fun alternarConcluido(afazer: AfazerEntity) {
         viewModelScope.launch {
-            repository.atualizarAfazer(afazer.copy(concluido = !afazer.concluido))
+            dados.agenda.atualizarAfazer(afazer.copy(concluido = !afazer.concluido))
         }
     }
 
     fun excluirAfazer(afazer: AfazerEntity) {
         viewModelScope.launch {
-            repository.excluirAfazer(afazer)
+            dados.agenda.excluirAfazer(afazer)
         }
     }
 }

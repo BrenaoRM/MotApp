@@ -22,6 +22,9 @@ interface TransacaoDao {
     @Query("SELECT * FROM transacoes ORDER BY data DESC")
     fun listarTransacoes(): Flow<List<Transacao>>
 
+    @Query("SELECT * FROM transacoes ORDER BY data DESC")
+    suspend fun listarTransacoesSync(): List<Transacao>
+
     @Query("SELECT * FROM transacoes WHERE data = :data")
     suspend fun listarTransacoesDoDia(data: LocalDate): List<Transacao>
 

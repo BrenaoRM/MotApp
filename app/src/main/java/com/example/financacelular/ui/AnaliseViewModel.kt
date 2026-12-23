@@ -3,8 +3,7 @@ package com.example.financacelular.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.formato.somaEmReais
 import com.example.financacelular.dominio.modelo.Categoria
 import com.example.financacelular.dominio.modelo.TipoTransacao
@@ -37,7 +36,7 @@ data class TopDespesaItem(val descricao: String, val nomeCategoria: String, val 
 data class TotalMensalInvestimento(val anoMes: String, val total: Double)
 
 class AnaliseViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository: FinancaRepository = FinancaRepository.getInstance(AppDatabase.getInstance(application))
+    private val dados = Repositorios.de(application)
 
     /** Intervalo personalizado; `null` = a Análise segue o mês global do cabeçalho. */
     private val _personalizado = MutableStateFlow<Periodo?>(null)
@@ -73,15 +72,15 @@ class AnaliseViewModel(application: Application) : AndroidViewModel(application)
     @OptIn(ExperimentalCoroutinesApi::class)
     private val transacoesValidasDoPeriodo = combine(
         _periodo,
-        repository.listarTransacoes(),
-        repository.listarCategorias()
+        dados.lancamentos.listarTransacoes(),
+        dados.categorias.listarCategorias()
     ) { periodo, todas, categorias ->
         transacoesValidas(periodo, todas, categorias)
     }.flowOn(Dispatchers.Default)
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val despesasPorCategoria: StateFlow<List<ItemGastoCategoria>> = combine(transacoesValidasDoPeriodo, repository.listarCategorias()) { transacoes, categorias ->
+    val despesasPorCategoria: StateFlow<List<ItemGastoCategoria>> = combine(transacoesValidasDoPeriodo, dados.categorias.listarCategorias()) { transacoes, categorias ->
         transacoes.filter { it.tipo == TipoTransacao.DESPESA }
             .groupBy { it.categoriaId }
             .map { (catId, lista) ->
@@ -92,7 +91,7 @@ class AnaliseViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val receitasPorCategoria: StateFlow<List<ItemGastoCategoria>> = combine(transacoesValidasDoPeriodo, repository.listarCategorias()) { transacoes, categorias ->
+    val receitasPorCategoria: StateFlow<List<ItemGastoCategoria>> = combine(transacoesValidasDoPeriodo, dados.categorias.listarCategorias()) { transacoes, categorias ->
         transacoes.filter { it.tipo == TipoTransacao.RECEITA }
             .groupBy { it.categoriaId }
             .map { (catId, lista) ->
@@ -113,8 +112,8 @@ class AnaliseViewModel(application: Application) : AndroidViewModel(application)
     /** Fluxo de caixa do período escolhido na tela, com o período anterior do mesmo tamanho para a variação; `null` enquanto carrega. */
     val fluxo: StateFlow<FluxoDoPeriodo?> = combine(
         _periodo,
-        repository.listarTransacoes(),
-        repository.listarCategorias()
+        dados.lancamentos.listarTransacoes(),
+        dados.categorias.listarCategorias()
     ) { periodo, todas, categorias ->
         calcularFluxo(
             transacoes = transacoesValidas(periodo, todas, categorias),
@@ -125,7 +124,7 @@ class AnaliseViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val topDespesas: StateFlow<List<TopDespesaItem>> = combine(transacoesValidasDoPeriodo, repository.listarCategorias()) { transacoes, categorias ->
+    val topDespesas: StateFlow<List<TopDespesaItem>> = combine(transacoesValidasDoPeriodo, dados.categorias.listarCategorias()) { transacoes, categorias ->
         transacoes.filter { it.tipo == TipoTransacao.DESPESA }
             .sortedByDescending { it.valor }
             .take(5)
@@ -138,7 +137,7 @@ class AnaliseViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Aportes do período escolhido na tela; `null` enquanto carrega. */
-    val aportes: StateFlow<AportesDoPeriodo?> = combine(_periodo, repository.listarInvestimentos()) { periodo, lista ->
+    val aportes: StateFlow<AportesDoPeriodo?> = combine(_periodo, dados.planejamento.listarInvestimentos()) { periodo, lista ->
         calcularAportes(lista, periodo)
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)

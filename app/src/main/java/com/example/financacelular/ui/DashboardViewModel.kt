@@ -3,8 +3,7 @@ package com.example.financacelular.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.formato.FORMATO_ANO_MES
 import com.example.financacelular.dominio.formato.somaEmReais
 import com.example.financacelular.dominio.modelo.TipoTransacao
@@ -38,7 +37,7 @@ data class ResumoMovimentacao(
 )
 
 class DashboardViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = FinancaRepository.getInstance(AppDatabase.getInstance(application))
+    private val dados = Repositorios.de(application)
     private val _mesSelecionado: StateFlow<YearMonth> = MesGlobal.mes
     val mesSelecionado: StateFlow<YearMonth> = _mesSelecionado
 
@@ -51,8 +50,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     // Alerta se QUALQUER cartão tem fatura em aberto (com valor) vencendo em até 2 dias
     val alertaFaturaPendente: StateFlow<Boolean> = combine(
-        repository.listarTodosCartoes(),
-        repository.listarTransacoes(),
+        dados.cartoes.listarTodosCartoes(),
+        dados.lancamentos.listarTransacoes(),
         _triggerVerificacao
     ) { cartoes, transacoes, _ ->
         if (alertaJaExibidoNestaSessao) return@combine false
@@ -67,8 +66,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     @OptIn(ExperimentalCoroutinesApi::class)
     private val transacoesFiltradasDoMes: Flow<List<Transacao>> = combine(
         anoMesTexto,
-        repository.listarTransacoes(),
-        repository.listarCategorias()
+        dados.lancamentos.listarTransacoes(),
+        dados.categorias.listarCategorias()
     ) { anoMes, todas, categorias ->
         val hoje = LocalDate.now()
 
@@ -131,7 +130,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     /** Aportes dos 6 meses que terminam no mês selecionado (meses sem aporte valem 0); o último item é o mês exibido. */
     val aportesDosUltimosMeses: StateFlow<List<TotalMensalInvestimento>> = combine(
         _mesSelecionado,
-        repository.listarInvestimentos()
+        dados.planejamento.listarInvestimentos()
     ) { mes, investimentos ->
         val totaisPorMes = investimentos.groupBy { it.anoMes }.mapValues { (_, invs) -> invs.somaEmReais { it.valorInvestidoCentavos } }
         (5 downTo 0).map { atras ->
@@ -140,7 +139,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val categorias: StateFlow<List<com.example.financacelular.dominio.modelo.Categoria>> = repository.listarCategorias()
+    val categorias: StateFlow<List<com.example.financacelular.dominio.modelo.Categoria>> = dados.categorias.listarCategorias()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)

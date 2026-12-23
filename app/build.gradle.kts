@@ -1,7 +1,6 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.ksp)
 }
 
 /**
@@ -131,21 +130,15 @@ android {
             }
         }
     }
-    // Os schemas exportados do Room (schemas/) chegam ao teste de migração como assets do build debug
-    // (o Robolectric lê os assets do app; a release não leva os schemas)
     sourceSets {
-        getByName("debug").assets.directories.add("$projectDir/schemas")
         // Arquivos de exemplo dos testes também visíveis nos testes no aparelho
         getByName("androidTest").resources.directories.add("$projectDir/src/test/resources")
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-}
-
 dependencies {
     implementation(project(":dominio"))
+    implementation(project(":dados"))
     implementation(project(":design"))
 
     // Google Sign-In e Play Services
@@ -166,9 +159,6 @@ dependencies {
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

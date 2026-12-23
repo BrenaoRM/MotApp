@@ -7,12 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.financacelular.data.AppDatabase
 import com.example.financacelular.data.ClassificadorDoApp
-import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.data.sugerirPelaDescricao
 import com.example.financacelular.dominio.deteccao.TransacaoDetectada
 import com.example.financacelular.dominio.deteccao.valorParaCampo
+import com.example.financacelular.dominio.formato.FORMATO_ANO_MES
 import com.example.financacelular.dominio.formato.reaisEmCentavos
 import com.example.financacelular.dominio.importacao.chaveDoEstabelecimento
 import com.example.financacelular.dominio.importacao.escolherSugestao
@@ -31,24 +31,18 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
-import java.util.Locale
 
 /** Espera depois da última letra digitada antes de pedir a sugestão. */
 private const val ATRASO_SUGESTAO_MS = 400L
 private const val MINIMO_DE_LETRAS = 3
 
 class NovaTransacaoViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository: FinancaRepository
+    private val dados = Repositorios.de(application)
 
-    init {
-        val database = AppDatabase.getInstance(application)
-        repository = FinancaRepository.getInstance(database)
-    }
-
-    val categorias: StateFlow<List<Categoria>> = repository.listarCategorias()
+    val categorias: StateFlow<List<Categoria>> = dados.categorias.listarCategorias()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val listaCartoes = repository.listarTodosCartoes()
+    val listaCartoes = dados.cartoes.listarTodosCartoes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Armazena o ID do cartão selecionado no formulário
@@ -164,9 +158,9 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
             var memoria: Categoria? = null
             var ia: Long? = null
             coroutineScope {
-                if (usarMemoria) launch { memoria = repository.sugerirCategoria(texto, tipoAlvo) }
+                if (usarMemoria) launch { memoria = dados.categorias.sugerirCategoria(texto, tipoAlvo) }
                 if (comLetras) {
-                    launch { ia = sugerirPelaDescricao(repository, texto, tipoAlvo) { ClassificadorDoApp.abrir(getApplication()) } }
+                    launch { ia = sugerirPelaDescricao(dados, texto, tipoAlvo) { ClassificadorDoApp.abrir(getApplication()) } }
                 }
             }
             // A descrição ou o tipo mudou enquanto esperava: esta resposta é velha
@@ -268,80 +262,71 @@ class NovaTransacaoViewModel(application: Application) : AndroidViewModel(applic
             try {
                 // Compra no crédito sempre precisa de um cartão válido, senão ficaria fora de qualquer fatura
                 val cartaoIdAsLong = if (ehCredito) cartaoIdSelecionado else null
-                val cartao = if (cartaoIdAsLong != null) repository.obterCartaoSync(cartaoIdAsLong) else null
+                val cartao = if (cartaoIdAsLong != null) dados.cartoes.obterCartaoSync(cartaoIdAsLong) else null
                 if (ehCredito && cartao == null) {
                     aoErro("Cartão não encontrado")
                     return@launch
                 }
 
-                var catId = categoriaSelecionada?.id
-                if (catId == null && nomeCategoriaDigitada.isNotBlank()) {
-                    val nomeTratado = nomeCategoriaDigitada.trim()
-                    val novaCat = Categoria(nome = nomeTratado, tipo = tipo, icone = iconeNovaCategoria)
-                    catId = repository.salvarCategoria(novaCat)
-                }
-                if (catId == null) {
+                val nomeDaCategoriaNova = nomeCategoriaDigitada.trim()
+                if (categoriaSelecionada == null && nomeDaCategoriaNova.isEmpty()) {
                     aoErro("Escolha uma categoria")
                     return@launch
                 }
                 val nomeFinal = descricao.trim()
-
                 val diaFechamento = cartao?.diaFechamento ?: 31
-                val mesFatura = if (ehCredito) {
-                    mesDaFaturaDaCompra(data, diaFechamento)
-                } else {
-                    YearMonth.from(data)
-                }
-                val anoBase = mesFatura.year
-                val mesBase = mesFatura.monthValue
-                val anoMesFormatado = String.format(Locale.ROOT, "%04d-%02d", anoBase, mesBase)
+                val mesDoLancamento = if (ehCredito) mesDaFaturaDaCompra(data, diaFechamento) else YearMonth.from(data)
 
-                if (ehRecorrente) {
-                    repository.salvarAssinaturaCartao(
-                        nome = nomeFinal,
-                        valor = valorNumerico,
-                        categoriaId = catId,
-                        diaDoMes = data.dayOfMonth,
-                        cartaoId = cartaoIdAsLong,
-                        tipo = tipo,
-                        // A cobrança fica na data escolhida; o gerador põe na fatura pelo fechamento
-                        dataInicio = data,
-                        formaPagamento = formaPagamento
-                    )
-                } else if (formaPagamento == FormaPagamento.CARTAO_CREDITO && ehParcelado) {
-                    val totalParcelasInt = numeroParcelas.toIntOrNull() ?: 1
-                    repository.salvarCompraParcelada(
-                        descricaoBase = nomeFinal,
-                        valorTotalOuParcela = valorNumerico,
-                        tipoCalculo = "TOTAL",
-                        numeroParcelas = totalParcelasInt,
-                        categoriaId = catId,
-                        cartaoId = cartaoIdAsLong,
-                        diaVencimento = cartao?.diaVencimento ?: data.dayOfMonth,
-                        diaFechamento = diaFechamento,
-                        anoInicio = anoBase,
-                        mesInicio = mesBase,
-                        dataCompra = data
-                    )
-                } else {
-                    val transacao = Transacao(
-                        valorCentavos = reaisEmCentavos(valorNumerico),
-                        data = data,
-                        categoriaId = catId,
-                        tipo = tipo,
-                        descricao = nomeFinal,
-                        formaPagamento = formaPagamento,
-                        cartaoId = cartaoIdAsLong,
-                        anoMes = anoMesFormatado,
-                        numeroParcela = 1,
-                        totalParcelas = 1,
-                        grupoParcelamentoId = null
-                    )
-                    repository.salvarTransacao(transacao)
+                // Categoria nova e lançamento entram juntos: uma falha no meio não deixa categoria sem uso
+                val catId = dados.emTransacao {
+                    val id = categoriaSelecionada?.id
+                        ?: dados.categorias.salvarCategoria(Categoria(nome = nomeDaCategoriaNova, tipo = tipo, icone = iconeNovaCategoria))
+                    if (ehRecorrente) {
+                        dados.recorrentes.salvarAssinaturaCartao(
+                            nome = nomeFinal,
+                            valor = valorNumerico,
+                            categoriaId = id,
+                            diaDoMes = data.dayOfMonth,
+                            cartaoId = cartaoIdAsLong,
+                            tipo = tipo,
+                            // A cobrança fica na data escolhida; o gerador põe na fatura pelo fechamento
+                            dataInicio = data,
+                            formaPagamento = formaPagamento
+                        )
+                    } else if (ehCredito && ehParcelado) {
+                        dados.lancamentos.salvarCompraParcelada(
+                            descricaoBase = nomeFinal,
+                            valorTotal = valorNumerico,
+                            numeroParcelas = numeroParcelas.toIntOrNull() ?: 1,
+                            categoriaId = id,
+                            cartaoId = cartaoIdAsLong,
+                            diaVencimento = cartao?.diaVencimento ?: data.dayOfMonth,
+                            diaFechamento = diaFechamento,
+                            primeiraFatura = mesDoLancamento,
+                            dataCompra = data
+                        )
+                    } else {
+                        dados.lancamentos.salvarTransacao(
+                            Transacao(
+                                valorCentavos = reaisEmCentavos(valorNumerico),
+                                data = data,
+                                categoriaId = id,
+                                tipo = tipo,
+                                descricao = nomeFinal,
+                                formaPagamento = formaPagamento,
+                                cartaoId = cartaoIdAsLong,
+                                anoMes = mesDoLancamento.format(FORMATO_ANO_MES),
+                                numeroParcela = 1,
+                                totalParcelas = 1,
+                                grupoParcelamentoId = null
+                            )
+                        )
+                    }
+                    id
                 }
                 // O lançamento já entrou: se só a memória falhar, avisar erro levaria a pessoa a gravar em dobro
                 estabelecimentoDetectado?.let {
-                    tentarGravar("Falha ao lembrar a categoria", aoErro = {}) { repository.lembrarCategoria(it, tipo, catId) }
+                    tentarGravar("Falha ao lembrar a categoria", aoErro = {}) { dados.categorias.lembrarCategoria(it, tipo, catId) }
                 }
                 concluido = true
             } catch (e: CancellationException) {

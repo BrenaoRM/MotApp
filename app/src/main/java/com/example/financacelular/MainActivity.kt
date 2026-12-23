@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.util.Log
 import android.service.notification.NotificationListenerService
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -21,10 +22,9 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.data.backup.BackupManager
 import com.example.financacelular.data.backup.RestauroBanco
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.design.componentes.LocalAppBloqueado
 import com.example.financacelular.design.tema.FinanceAPPTheme
 import com.example.financacelular.design.tema.ProvideResponsiveDensity
@@ -39,6 +39,7 @@ import com.example.financacelular.ui.PreenchimentoPendente
 import com.example.financacelular.ui.TelaBloqueada
 import com.example.financacelular.worker.AutoBackupWorker
 import com.example.financacelular.worker.LembreteFaturaWorker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.time.YearMonth
@@ -92,9 +93,14 @@ class MainActivity : FragmentActivity() {
             RestauroBanco.concluirPendente(applicationContext)
             bancoPronto.value = true
             BackupManager.limparTemporariosEsquecidos(applicationContext)
-            FinancaRepository
-                .getInstance(AppDatabase.getInstance(applicationContext))
-                .gerarRecorrentesPendentes()
+            try {
+                Repositorios.de(applicationContext).recorrentes.gerarRecorrentesPendentes()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Roda em toda abertura: sem isto, uma falha aqui impediria a pessoa de ver os próprios dados
+                Log.e("MainActivity", "Falha ao gerar as cobranças recorrentes", e)
+            }
         }
 
         setContent {

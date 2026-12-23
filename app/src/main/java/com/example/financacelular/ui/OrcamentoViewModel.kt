@@ -3,8 +3,7 @@ package com.example.financacelular.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.formato.FORMATO_ANO_MES
 import com.example.financacelular.dominio.formato.reaisEmCentavos
 import com.example.financacelular.dominio.modelo.Categoria
@@ -30,7 +29,7 @@ data class ItemOrcamento(
 
 class OrcamentoViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository: FinancaRepository = FinancaRepository.getInstance(AppDatabase.getInstance(application))
+    private val dados = Repositorios.de(application)
 
     private val _mesSelecionado: StateFlow<YearMonth> = MesGlobal.mes
     val mesSelecionado: StateFlow<YearMonth> = _mesSelecionado
@@ -39,14 +38,14 @@ class OrcamentoViewModel(application: Application) : AndroidViewModel(applicatio
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val historicoOrcamentos: Flow<List<Orcamento>> =
-        anoMesTexto.flatMapLatest { repository.listarHistoricoOrcamentos(it) }
+        anoMesTexto.flatMapLatest { dados.planejamento.listarHistoricoOrcamentos(it) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val gastosDoMes: Flow<List<GastoCategoria>> =
-        anoMesTexto.flatMapLatest { repository.gastoPorCategoriaNoMes(it) }
+        anoMesTexto.flatMapLatest { dados.lancamentos.gastoPorCategoriaNoMes(it) }
 
     val itens: StateFlow<List<ItemOrcamento>> = combine(
-        repository.listarCategoriasPorTipo(TipoTransacao.DESPESA),
+        dados.categorias.listarCategoriasPorTipo(TipoTransacao.DESPESA),
         historicoOrcamentos,
         gastosDoMes,
         anoMesTexto
@@ -89,17 +88,7 @@ class OrcamentoViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun definirLimite(categoria: Categoria, valor: Double, aoErro: (String) -> Unit) {
         gravar(ERRO_AO_SALVAR, aoErro) {
-            val anoMesAtual = _mesSelecionado.value.format(FORMATO_ANO_MES)
-            val existente = repository.buscarOrcamentoDoMes(categoria.id, anoMesAtual)
-
-            repository.definirOrcamento(
-                Orcamento(
-                    id = existente?.id ?: 0,
-                    categoriaId = categoria.id,
-                    anoMes = anoMesAtual,
-                    valorLimiteCentavos = reaisEmCentavos(valor)
-                )
-            )
+            dados.planejamento.definirLimite(categoria.id, _mesSelecionado.value.format(FORMATO_ANO_MES), reaisEmCentavos(valor))
         }
     }
 }

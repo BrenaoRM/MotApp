@@ -26,6 +26,7 @@ import com.example.financacelular.data.backup.GoogleDriveService
 import com.example.financacelular.data.backup.RestauroBanco
 import com.example.financacelular.data.preferencias.BancosAtivos
 import com.example.financacelular.data.preferencias.ContaDrive
+import com.example.financacelular.data.temDadosLocais
 import com.example.financacelular.dominio.modelo.TemaPreferencia
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
@@ -154,7 +155,7 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
         val context = application.applicationContext
         contaPrefs.registerOnSharedPreferenceChangeListener(ouvinteDoBancoDanificado)
         val emailSalvo = contaPrefs.getString(ContaDrive.EMAIL, "") ?: ""
-        val dbExiste = context.getDatabasePath(AppDatabase.NOME_ARQUIVO_BANCO).exists()
+        val dbExiste = AppDatabase.existe(context)
         val nomeSalvo = prefs.getString("nome_utilizador", "") ?: ""
         nomeUtilizador = nomeSalvo
 
@@ -374,31 +375,10 @@ class ConfiguracoesViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
-    /**
-     * O banco existe desde a primeira abertura; "tem dados" é qualquer tabela do usuário com linhas.
-     * `categorias` fica de fora porque o app semeia as padrão sozinho.
-     */
-    private suspend fun temDadosLocais(context: Context): Boolean = withContext(Dispatchers.IO) {
-        val dbFile = context.getDatabasePath(AppDatabase.NOME_ARQUIVO_BANCO)
-        if (!dbFile.exists()) return@withContext false
-        try {
-            val db = AppDatabase.getInstance(context).openHelper.readableDatabase
-            val tabelas = db.query(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' " +
-                    "AND name NOT IN ('android_metadata', 'room_master_table', 'categorias')"
-            ).use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList() }
-            tabelas.any { tabela ->
-                db.query("SELECT COUNT(*) FROM `$tabela`").use { it.moveToFirst() && it.getInt(0) > 0 }
-            }
-        } catch (_: Exception) {
-            true // na dúvida, pergunta em vez de sobrescrever
-        }
-    }
-
     private suspend fun conectarEnviandoDadosDoAparelho(accessToken: String, conta: String, aceitaCorrompido: Boolean) {
         val context = getApplication<Application>()
         status("A configurar backup automático...")
-        val bancoExiste = context.getDatabasePath(AppDatabase.NOME_ARQUIVO_BANCO).exists()
+        val bancoExiste = AppDatabase.existe(context)
         val mesmaConta = conta.equals(emailUtilizador, ignoreCase = true)
         val envio = BackupManager.prepararEnvio(context, emailUtilizador, aceitaCorrompido)
         val ficheiroBackup = (envio as? BackupManager.Envio.Pronto)?.copia

@@ -27,7 +27,7 @@ import java.util.Locale
 class NovaTransacaoViewModelTest : TesteComBancoDoApp() {
     private val nova by lazy { tela(NovaTransacaoViewModel::class.java) }
 
-    private suspend fun categoria(nome: String): Categoria = repo.listarCategorias().first().single { it.nome == nome }
+    private suspend fun categoria(nome: String): Categoria = repo.categorias.listarCategorias().first().single { it.nome == nome }
 
     private fun preencher(categoria: Categoria?, data: LocalDate = LocalDate.of(2026, 10, 5)) {
         nova.onValorChange("100,00")
@@ -101,7 +101,7 @@ class NovaTransacaoViewModelTest : TesteComBancoDoApp() {
         nova.onCategoriaChange(categoria("Lazer"))
         assertEquals("concluiu", salvar())
         assertEquals(listOf(3_590L), transacoesGravadas().map { it.valorCentavos })
-        assertEquals(0, repo.listarRecorrentes().first().size)
+        assertEquals(0, repo.recorrentes.listarRecorrentes().first().size)
     }
 
     @Test
@@ -116,7 +116,7 @@ class NovaTransacaoViewModelTest : TesteComBancoDoApp() {
     // ---- 2.4: data das parcelas ----
 
     private suspend fun salvarEm3xNoCartaoQueVenceAntesDeFechar(data: LocalDate): List<Pair<String, String?>> {
-        repo.salvarCartao(CartaoEntity(id = 2, nome = "Cartão 2", diaFechamento = 25, diaVencimento = 5))
+        repo.cartoes.salvarCartao(CartaoEntity(id = 2, nome = "Cartão 2", diaFechamento = 25, diaVencimento = 5))
         preencher(categoria("Lazer"), data)
         nova.onFormaPagamentoChange(FormaPagamento.CARTAO_CREDITO)
         nova.onCartaoSelecionado(2)
@@ -169,7 +169,7 @@ class NovaTransacaoViewModelTest : TesteComBancoDoApp() {
         val excluida = categoria("Lazer")
         nova.aplicarDetectada(TransacaoDetectada(35.9, TipoTransacao.DESPESA, "Mercado X", FormaPagamento.DEBITO))
         nova.onCategoriaChange(excluida)
-        repo.excluirCategoriaComDados(excluida)
+        repo.categorias.excluirCategoriaComDados(excluida)
 
         assertEquals("Não foi possível salvar. Tente de novo", salvar())
 
@@ -179,6 +179,23 @@ class NovaTransacaoViewModelTest : TesteComBancoDoApp() {
         nova.onCategoriaChange(categoria("Alimentação"))
         assertEquals("concluiu", salvar())
         assertEquals(1, transacoesGravadas().size)
+    }
+
+    @Test
+    fun falhaAoSalvarNaoDeixaACategoriaNovaSemUso() = runBlocking {
+        suspend fun salvarComCategoriaNova() =
+            avisoDe { aoErro, aoConcluir -> nova.salvar(" Pets ", aoErro = aoErro, aoSalvarComSucesso = aoConcluir) }
+        preencher(null)
+        val antes = repo.categorias.listarCategorias().first()
+
+        falharAo(app, "INSERT", "transacoes")
+        assertEquals("Não foi possível salvar. Tente de novo", salvarComCategoriaNova())
+        assertEquals(antes, repo.categorias.listarCategorias().first())
+        esperarGravacaoTerminar()
+        pararDeFalhar(app)
+
+        assertEquals("concluiu", salvarComCategoriaNova())
+        assertEquals(categoria("Pets").id, repo.lancamentos.listarTransacoes().first().single().categoriaId)
     }
 
     @Test

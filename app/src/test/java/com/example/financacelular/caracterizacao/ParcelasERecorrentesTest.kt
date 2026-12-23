@@ -27,7 +27,7 @@ class ParcelasERecorrentesTest : TesteComBancoDoApp() {
 
     /** Preenche a tela e salva; o erro que a tela mostraria vira falha do teste. */
     private suspend fun salvarPelaTela(descricao: String, data: LocalDate, preencher: NovaTransacaoViewModel.() -> Unit): Categoria {
-        val lazer = repo.listarCategorias().first().single { it.nome == "Lazer" }
+        val lazer = repo.categorias.listarCategorias().first().single { it.nome == "Lazer" }
         val nova = tela(NovaTransacaoViewModel::class.java)
         nova.onValorChange("100,00")
         nova.onDescricaoChange(descricao)
@@ -54,7 +54,7 @@ class ParcelasERecorrentesTest : TesteComBancoDoApp() {
 
     @Test
     fun compraParceladaNoDiaDoFechamentoComecaNaFaturaSeguinte() = runBlocking {
-        repo.salvarCartao(cartao1)
+        repo.cartoes.salvarCartao(cartao1)
         val compra = LocalDate.of(2026, 11, 10)
 
         val lazer = salvarPelaTela("Fone", compra) { parcelarEm3x(cartaoId = 1) }
@@ -79,7 +79,7 @@ class ParcelasERecorrentesTest : TesteComBancoDoApp() {
 
     @Test
     fun compraParceladaNaVesperaDoFechamentoComecaNaFaturaDoMes() = runBlocking {
-        repo.salvarCartao(cartao1)
+        repo.cartoes.salvarCartao(cartao1)
 
         salvarPelaTela("Fone", LocalDate.of(2026, 11, 9)) { parcelarEm3x(cartaoId = 1) }
 
@@ -90,7 +90,7 @@ class ParcelasERecorrentesTest : TesteComBancoDoApp() {
 
     @Test
     fun parcelaDeCartaoQueVenceDia31CaiNoUltimoDiaDeFevereiro() = runBlocking {
-        repo.salvarCartao(CartaoEntity(id = 3, nome = "Cartão 3", diaFechamento = 10, diaVencimento = 31))
+        repo.cartoes.salvarCartao(CartaoEntity(id = 3, nome = "Cartão 3", diaFechamento = 10, diaVencimento = 31))
 
         salvarPelaTela("Fone", LocalDate.of(2027, 1, 5)) { parcelarEm3x(cartaoId = 3) }
 
@@ -105,7 +105,7 @@ class ParcelasERecorrentesTest : TesteComBancoDoApp() {
     private val meses = (0L..12L).map { YearMonth.of(2099, 1).plusMonths(it) }
 
     private suspend fun salvarRecorrenteNoCartao(): Categoria {
-        repo.salvarCartao(cartao1)
+        repo.cartoes.salvarCartao(cartao1)
         return salvarPelaTela("Academia", inicio) {
             onFormaPagamentoChange(FormaPagamento.CARTAO_CREDITO)
             onCartaoSelecionado(1)
@@ -117,7 +117,7 @@ class ParcelasERecorrentesTest : TesteComBancoDoApp() {
     fun recorrenteNoCartaoGera13CobrancasNaFaturaPeloFechamento() = runBlocking {
         val lazer = salvarRecorrenteNoCartao()
 
-        val recorrente = repo.listarRecorrentes().first().single()
+        val recorrente = repo.recorrentes.listarRecorrentes().first().single()
         assertEquals(
             DespesaRecorrente(
                 id = recorrente.id, nome = "Academia", valorCentavos = 10_000, categoriaId = lazer.id, diaDoMes = 31,
@@ -150,14 +150,14 @@ class ParcelasERecorrentesTest : TesteComBancoDoApp() {
         val antes = transacoesGravadas()
         assertEquals(13, antes.size)
 
-        repo.gerarRecorrentesPendentes()
+        repo.recorrentes.gerarRecorrentesPendentes()
 
         assertEquals(antes, transacoesGravadas())
     }
 
     @Test
     fun recorrenteNoDebitoFicaNoMesDaDataESemCartao() = runBlocking {
-        repo.salvarCartao(cartao1)
+        repo.cartoes.salvarCartao(cartao1)
 
         salvarPelaTela("Academia", inicio) {
             onFormaPagamentoChange(FormaPagamento.DEBITO)
@@ -175,19 +175,19 @@ class ParcelasERecorrentesTest : TesteComBancoDoApp() {
     @Test
     fun excluirARecorrenteApagaAsCobrancasFuturasEMantemAPassada() = runBlocking {
         val lazer = salvarRecorrenteNoCartao()
-        val recorrente = repo.listarRecorrentes().first().single()
+        val recorrente = repo.recorrentes.listarRecorrentes().first().single()
         val passada = Transacao(
             id = 50, valorCentavos = 10_000, data = LocalDate.of(2026, 10, 5), anoMes = "2026-10", categoriaId = lazer.id,
             tipo = TipoTransacao.DESPESA, descricao = "Academia (Assinatura)",
             formaPagamento = FormaPagamento.CARTAO_CREDITO, cartaoId = 1, recorrenteId = recorrente.id
         )
-        repo.salvarTransacao(passada)
+        repo.lancamentos.salvarTransacao(passada)
         assertEquals(14, transacoesGravadas().size)
 
         tela(RecorrenteViewModel::class.java).excluir(recorrente)
 
         // Cobranças e recorrente saem na mesma transação do banco
-        repo.listarRecorrentes().esperarPor(emptyList())
+        repo.recorrentes.listarRecorrentes().esperarPor(emptyList())
         assertEquals(listOf(passada), transacoesGravadas())
     }
 }

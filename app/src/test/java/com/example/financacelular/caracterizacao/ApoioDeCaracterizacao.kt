@@ -6,7 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.modelo.CartaoEntity
 import com.example.financacelular.dominio.modelo.Categoria
 import com.example.financacelular.dominio.modelo.FormaPagamento
@@ -105,7 +105,7 @@ internal suspend fun <T> Flow<T>.esperarPor(esperado: T) {
 @OptIn(ExperimentalCoroutinesApi::class)
 abstract class TesteComBancoDoApp {
     protected lateinit var app: Application
-    protected lateinit var repo: FinancaRepository
+    protected lateinit var repo: Repositorios
     private val mesOriginal = MesGlobal.mes.value
     private val telas = ViewModelStore()
     private val coletas = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -114,12 +114,11 @@ abstract class TesteComBancoDoApp {
     fun abrirBanco() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         app = ApplicationProvider.getApplicationContext()
-        FinancaRepository.destruirInstancia()
         AppDatabase.destruirInstancia()
         app.getDatabasePath(AppDatabase.NOME_ARQUIVO_BANCO).parentFile?.listFiles()?.forEach { it.delete() }
-        repo = FinancaRepository.getInstance(AppDatabase.getInstance(app))
+        repo = Repositorios.de(app)
         // A carga das categorias padrão roda solta em segundo plano: sem esperar, ela disputa com o teste
-        runBlocking { repo.listarCategorias().map { it.size }.esperarPor(9) }
+        runBlocking { repo.categorias.listarCategorias().map { it.size }.esperarPor(9) }
     }
 
     @After
@@ -128,7 +127,6 @@ abstract class TesteComBancoDoApp {
             coletas.cancel()
             telas.clear()
         } finally {
-            FinancaRepository.destruirInstancia()
             AppDatabase.destruirInstancia()
             MesGlobal.definir(mesOriginal)
             Dispatchers.resetMain()
@@ -144,22 +142,22 @@ abstract class TesteComBancoDoApp {
         coletas.launch { fluxo.collect {} }
     }
 
-    protected suspend fun transacoesGravadas(): List<Transacao> = repo.listarTransacoes().first().sortedBy { it.id }
+    protected suspend fun transacoesGravadas(): List<Transacao> = repo.lancamentos.listarTransacoes().first().sortedBy { it.id }
 
     /** Grava os dados comuns. Lazer e Salário já existem no banco novo; Mercado e Fatura são criadas aqui. */
     internal suspend fun gravarDadosComuns(): DadosComuns {
-        val mercado = repo.salvarCategoria(Categoria(nome = "Mercado", tipo = TipoTransacao.DESPESA))
-        val fatura = repo.salvarCategoria(Categoria(nome = "Fatura", tipo = TipoTransacao.DESPESA))
-        val categorias = repo.listarCategorias().first()
+        val mercado = repo.categorias.salvarCategoria(Categoria(nome = "Mercado", tipo = TipoTransacao.DESPESA))
+        val fatura = repo.categorias.salvarCategoria(Categoria(nome = "Fatura", tipo = TipoTransacao.DESPESA))
+        val categorias = repo.categorias.listarCategorias().first()
         val dados = DadosComuns(
             mercado = mercado,
             lazer = categorias.single { it.nome == "Lazer" }.id,
             fatura = fatura,
             salario = categorias.single { it.nome == "Salário" }.id
         )
-        repo.salvarCartao(dados.cartao1)
-        repo.salvarCartao(dados.cartao2)
-        dados.transacoes.forEach { repo.salvarTransacao(it) }
+        repo.cartoes.salvarCartao(dados.cartao1)
+        repo.cartoes.salvarCartao(dados.cartao2)
+        dados.transacoes.forEach { repo.lancamentos.salvarTransacao(it) }
         return dados
     }
 }

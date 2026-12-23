@@ -5,10 +5,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.data.backup.RestauroBanco
 import com.example.financacelular.data.preferencias.BancosAtivos
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.deteccao.BancosMonitorados
 import com.example.financacelular.dominio.deteccao.FiltroDeRepeticao
 import com.example.financacelular.dominio.deteccao.chaveDeRepeticao
@@ -29,13 +28,13 @@ class NotificacaoListener : NotificationListenerService() {
     private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val filtro = FiltroDeRepeticao()
 
-    private fun repositorio() = FinancaRepository.getInstance(AppDatabase.getInstance(applicationContext))
+    private fun dados() = Repositorios.de(applicationContext)
 
     // Abre o banco e monta o popup escondido já na conexão do serviço: o primeiro aviso não espera nada carregar
     override fun onListenerConnected() {
         // Restauro pendente: não abre o banco antes da troca do arquivo
         if (RestauroBanco.temPendente(applicationContext)) return
-        escopo.launch { runCatching { repositorio().listarTransacoesDoDia(LocalDate.now()) } }
+        escopo.launch { runCatching { dados().lancamentos.listarTransacoesDoDia(LocalDate.now()) } }
         PopupDeTransacao.aquecer(applicationContext)
     }
 
@@ -62,7 +61,7 @@ class NotificacaoListener : NotificationListenerService() {
             runCatching {
                 // Só os lançamentos de hoje: jaLancada não olha outros dias, e ler tudo atrasava o popup
                 val hoje = LocalDate.now()
-                if (!jaLancada(detectada, hoje, repositorio().listarTransacoesDoDia(hoje))) {
+                if (!jaLancada(detectada, hoje, dados().lancamentos.listarTransacoesDoDia(hoje))) {
                     avisarTransacao(applicationContext, detectada, banco.nome)
                 }
             }

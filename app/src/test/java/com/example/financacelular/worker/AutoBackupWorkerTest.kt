@@ -15,7 +15,6 @@ import androidx.work.WorkerParameters
 import androidx.work.impl.utils.taskexecutor.WorkManagerTaskExecutor
 import com.example.financacelular.caracterizacao.TesteComBancoDoApp
 import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.data.preferencias.ContaDrive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -38,7 +37,6 @@ class AutoBackupWorkerTest : TesteComBancoDoApp() {
     fun preparar() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         ContaDrive.prefs(app).edit(commit = true) { putString(ContaDrive.EMAIL, "a@example.com") }
-        FinancaRepository.destruirInstancia()
         AppDatabase.destruirInstancia()
         app.getDatabasePath(AppDatabase.NOME_ARQUIVO_BANCO).writeText("danificado ".repeat(400))
     }

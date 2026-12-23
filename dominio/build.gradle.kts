@@ -8,15 +8,15 @@ plugins {
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget = JvmTarget.JVM_11
-        // Barra API do Java que não existe no Android mais antigo que o app aceita
-        freeCompilerArgs.add("-Xjdk-release=11")
+        jvmTarget = JvmTarget.JVM_1_8
+        // Barra API do Java que o Android 8 não tem: a partir do Java 9 quase nada existe lá, e o lint não olha este módulo
+        freeCompilerArgs.add("-Xjdk-release=8")
     }
 }
 
@@ -30,7 +30,7 @@ dependencies {
     testImplementation(libs.org.json)
 }
 
-val modeloDeExtrato = rootProject.file("app/src/main/assets/ia/extrato/modelo_extrato.json")
+val modeloDeExtrato = rootProject.file("dados/src/main/assets/ia/extrato/modelo_extrato.json")
 
 tasks.test {
     testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

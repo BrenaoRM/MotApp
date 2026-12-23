@@ -24,7 +24,7 @@ class ErroAoGravarTest : TesteComBancoDoApp() {
     private val naoSalvou = "Não foi possível salvar. Tente de novo"
     private val naoExcluiu = "Não foi possível excluir. Tente de novo"
 
-    private suspend fun lazer(): Categoria = repo.listarCategorias().first().single { it.nome == "Lazer" }
+    private suspend fun lazer(): Categoria = repo.categorias.listarCategorias().first().single { it.nome == "Lazer" }
 
     @Test
     fun cancelamentoSegueAdianteSemVirarAviso() {
@@ -38,7 +38,7 @@ class ErroAoGravarTest : TesteComBancoDoApp() {
     @Test
     fun extrato() = runBlocking {
         val extrato = tela(ExtratoViewModel::class.java)
-        repo.salvarTransacao(
+        repo.lancamentos.salvarTransacao(
             Transacao(id = 1, valorCentavos = 1_000, data = LocalDate.of(2026, 10, 5), anoMes = "2026-10", categoriaId = lazer().id, tipo = TipoTransacao.DESPESA)
         )
         val gravada = transacoesGravadas().single()
@@ -55,7 +55,7 @@ class ErroAoGravarTest : TesteComBancoDoApp() {
     @Test
     fun categorias() = runBlocking {
         val categorias = tela(CategoriasViewModel::class.java)
-        val antes = repo.listarCategorias().first()
+        val antes = repo.categorias.listarCategorias().first()
         val (origem, destino) = antes.filter { it.tipo == TipoTransacao.DESPESA }
 
         falharAo(app, "INSERT", "categorias")
@@ -71,7 +71,7 @@ class ErroAoGravarTest : TesteComBancoDoApp() {
             avisoDe { e, ok -> categorias.moverEExcluir(origem, destino, e, ok) }
         )
 
-        assertEquals(antes, repo.listarCategorias().first())
+        assertEquals(antes, repo.categorias.listarCategorias().first())
     }
 
     @Test
@@ -80,7 +80,7 @@ class ErroAoGravarTest : TesteComBancoDoApp() {
         var gravadaNoAviso = false
         avisoDe { e, ok ->
             categorias.salvar(null, "Pets", TipoTransacao.DESPESA, null, e) {
-                gravadaNoAviso = runBlocking { repo.listarCategorias().first() }.any { it.nome == "Pets" }
+                gravadaNoAviso = runBlocking { repo.categorias.listarCategorias().first() }.any { it.nome == "Pets" }
                 ok()
             }
         }
@@ -93,7 +93,7 @@ class ErroAoGravarTest : TesteComBancoDoApp() {
             id = 1, valorCentavos = 1_000, data = LocalDate.of(2026, 10, 17), anoMes = "2026-10", categoriaId = lazer().id,
             tipo = TipoTransacao.DESPESA, formaPagamento = FormaPagamento.CARTAO_CREDITO, totalParcelas = 2
         )
-        repo.salvarTransacao(parcela)
+        repo.lancamentos.salvarTransacao(parcela)
         falharAo(app, "DELETE", "transacoes")
 
         assertEquals(
@@ -105,8 +105,8 @@ class ErroAoGravarTest : TesteComBancoDoApp() {
 
     @Test
     fun recorrentes() = runBlocking {
-        repo.salvarAssinaturaCartao("Academia", 100.0, lazer().id, 5, null, TipoTransacao.DESPESA, formaPagamento = FormaPagamento.DEBITO)
-        val recorrente: DespesaRecorrente = repo.listarRecorrentes().first().single()
+        repo.recorrentes.salvarAssinaturaCartao("Academia", 100.0, lazer().id, 5, null, TipoTransacao.DESPESA, formaPagamento = FormaPagamento.DEBITO)
+        val recorrente: DespesaRecorrente = repo.recorrentes.listarRecorrentes().first().single()
         val cobrancas = transacoesGravadas()
         falharAo(app, "DELETE", "despesas_recorrentes")
 
@@ -120,8 +120,8 @@ class ErroAoGravarTest : TesteComBancoDoApp() {
     @Test
     fun metas() = runBlocking {
         val metas = tela(MetaViewModel::class.java)
-        repo.salvarMeta(Meta(id = 1, nome = "Viagem", valorAlvoCentavos = 100_000))
-        val meta = repo.listarMetas().first().single()
+        repo.planejamento.salvarMeta(Meta(id = 1, nome = "Viagem", valorAlvoCentavos = 100_000))
+        val meta = repo.planejamento.listarMetas().first().single()
 
         falharAo(app, "INSERT", "metas")
         assertEquals(naoSalvou, avisoDe { aoErro, _ -> metas.criar("Carro", 10.0, aoErro) })
@@ -133,7 +133,7 @@ class ErroAoGravarTest : TesteComBancoDoApp() {
         falharAo(app, "DELETE", "metas")
         assertEquals(naoExcluiu, avisoDe { aoErro, _ -> metas.excluir(meta, aoErro) })
 
-        assertEquals(listOf(meta), repo.listarMetas().first())
+        assertEquals(listOf(meta), repo.planejamento.listarMetas().first())
     }
 
     @Test
@@ -146,8 +146,8 @@ class ErroAoGravarTest : TesteComBancoDoApp() {
     @Test
     fun investimentos() = runBlocking {
         val investimentos = tela(InvestimentoViewModel::class.java)
-        repo.inserirInvestimento(InvestimentoEntity(id = 1, nome = "Tesouro", categoria = "Renda Fixa", valorInvestidoCentavos = 100, data = LocalDate.of(2026, 10, 1)))
-        val aporte = repo.listarInvestimentos().first().single()
+        repo.planejamento.inserirInvestimento(InvestimentoEntity(id = 1, nome = "Tesouro", categoria = "Renda Fixa", valorInvestidoCentavos = 100, data = LocalDate.of(2026, 10, 1)))
+        val aporte = repo.planejamento.listarInvestimentos().first().single()
 
         falharAo(app, "INSERT", "investimentos")
         assertEquals(naoSalvou, avisoDe { e, ok -> investimentos.inserirAporte("CDB", "Renda Fixa", 10.0, LocalDate.of(2026, 10, 2), e, ok) })
@@ -155,6 +155,6 @@ class ErroAoGravarTest : TesteComBancoDoApp() {
         falharAo(app, "DELETE", "investimentos")
         assertEquals(naoExcluiu, avisoDe { e, ok -> investimentos.deletarAporte(aporte, e, ok) })
 
-        assertEquals(listOf(aporte), repo.listarInvestimentos().first())
+        assertEquals(listOf(aporte), repo.planejamento.listarInvestimentos().first())
     }
 }

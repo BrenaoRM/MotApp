@@ -50,9 +50,7 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
             if (email.isBlank()) {
                 return@withContext Result.success()
             }
-            if (!BancoCorrompido.marcado(applicationContext) &&
-                !applicationContext.getDatabasePath(AppDatabase.NOME_ARQUIVO_BANCO).exists()
-            ) {
+            if (!BancoCorrompido.marcado(applicationContext) && !AppDatabase.existe(applicationContext)) {
                 return@withContext Result.success() // nada para guardar ainda
             }
             // A cópia vem antes da autorização: banco e conta são lidos juntos, com a trava dos fluxos de conta

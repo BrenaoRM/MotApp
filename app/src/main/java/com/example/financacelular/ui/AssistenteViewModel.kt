@@ -8,12 +8,10 @@ import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.financacelular.BuildConfig
-import com.example.financacelular.data.AppDatabase
 import com.example.financacelular.data.ClassificadorDoApp
-import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.data.sugerirPelaDescricao
 import com.example.financacelular.dominio.importacao.escolherSugestao
-import com.example.financacelular.dominio.modelo.AlertaDispensado
 import com.example.financacelular.dominio.modelo.CartaoEntity
 import com.example.financacelular.dominio.modelo.Categoria
 import com.example.financacelular.dominio.modelo.DespesaRecorrente
@@ -65,9 +63,7 @@ import java.util.Locale
  * A conversa fica só em memória: só é gravado, no aparelho, o que a pessoa marca com "Não era isso" ([ErrosDaIa]).
  */
 class AssistenteViewModel(application: Application) : AndroidViewModel(application) {
-    private val banco = AppDatabase.getInstance(application)
-    private val repository = FinancaRepository.getInstance(banco)
-    private val alertas = banco.alertaDispensadoDao()
+    private val dados = Repositorios.de(application)
 
     private class Entradas(
         val transacoes: List<Transacao>,
@@ -81,25 +77,25 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
     /** Entradas e análise da mesma rodada, trocadas juntas para o chat nunca ler um par misturado. */
     @Volatile private var ultima: Pair<Entradas, AnaliseCompleta>? = null
 
-    private val categoriasCompartilhadas = repository.listarCategorias().distinctUntilChanged()
+    private val categoriasCompartilhadas = dados.categorias.listarCategorias().distinctUntilChanged()
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
 
     val categorias: StateFlow<List<Categoria>> = categoriasCompartilhadas
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val cartoes: StateFlow<List<CartaoEntity>> = repository.listarTodosCartoes()
+    val cartoes: StateFlow<List<CartaoEntity>> = dados.cartoes.listarTodosCartoes()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     // só a IA lê, pelo valor atual: precisam estar carregados mesmo sem tela coletando
-    private val metas = repository.listarMetas().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    private val investimentos = repository.listarInvestimentos().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    private val afazeres = repository.listarAfazeres().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val metas = dados.planejamento.listarMetas().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val investimentos = dados.planejamento.listarInvestimentos().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val afazeres = dados.agenda.listarAfazeres().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val estado: StateFlow<EstadoAssistente> = combine(
-        repository.listarTransacoes().distinctUntilChanged(),
+        dados.lancamentos.listarTransacoes().distinctUntilChanged(),
         categoriasCompartilhadas,
-        repository.listarRecorrentes().distinctUntilChanged(),
-        repository.listarHistoricoOrcamentos("9999-12").distinctUntilChanged(),
-        alertas.listarIds().distinctUntilChanged(),
+        dados.recorrentes.listarRecorrentes().distinctUntilChanged(),
+        dados.planejamento.listarHistoricoOrcamentos("9999-12").distinctUntilChanged(),
+        dados.lancamentos.listarAlertasDispensados().distinctUntilChanged(),
         MesGlobal.mes,
     ) { valores ->
         @Suppress("UNCHECKED_CAST")
@@ -119,19 +115,19 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
 
     /** "Está certo": o alerta não volta (fica gravado no banco). */
     fun dispensar(transacaoId: Long) {
-        viewModelScope.launch(Dispatchers.IO) { alertas.dispensar(AlertaDispensado(transacaoId, System.currentTimeMillis())) }
+        viewModelScope.launch(Dispatchers.IO) { dados.lancamentos.dispensarAlerta(transacaoId) }
     }
 
     fun transacao(id: Long): Transacao? = ultima?.first?.transacoes?.firstOrNull { it.id == id }
 
     fun atualizar(transacao: Transacao) {
         if (transacao.id < 0) return
-        viewModelScope.launch { repository.atualizarTransacao(transacao) }
+        viewModelScope.launch { dados.lancamentos.atualizarTransacao(transacao) }
     }
 
     fun excluir(transacao: Transacao) {
         if (transacao.id < 0) return
-        viewModelScope.launch { repository.excluirTransacao(transacao) }
+        viewModelScope.launch { dados.lancamentos.excluirTransacao(transacao) }
     }
 
     // ---------------------------------------------------------------- perguntas
@@ -176,8 +172,8 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
     /** Categoria para um gasto anotado no chat: a usada antes nessa descrição ou, sem ela, a da IA. */
     suspend fun categoriaDoGasto(descricao: String): Categoria? {
         if (descricao.isBlank()) return null
-        val memoria = repository.sugerirCategoria(descricao, TipoTransacao.DESPESA)
-        val pelaDescricao = sugerirPelaDescricao(repository, descricao, TipoTransacao.DESPESA) { ClassificadorDoApp.abrir(getApplication()) }
+        val memoria = dados.categorias.sugerirCategoria(descricao, TipoTransacao.DESPESA)
+        val pelaDescricao = sugerirPelaDescricao(dados, descricao, TipoTransacao.DESPESA) { ClassificadorDoApp.abrir(getApplication()) }
         return escolherSugestao(memoria, pelaDescricao, categorias.value, null)
     }
 
@@ -187,7 +183,7 @@ class AssistenteViewModel(application: Application) : AndroidViewModel(applicati
         if (!conversaDoAssistente.marcarRegistrado(indice, gravado)) return
         val mes = String.format(Locale.ROOT, "%04d-%02d", transacao.data.year, transacao.data.monthValue)
         viewModelScope.launch {
-            repository.salvarTransacao(transacao.copy(anoMes = transacao.anoMes ?: mes))
+            dados.lancamentos.salvarTransacao(transacao.copy(anoMes = transacao.anoMes ?: mes))
         }
     }
 

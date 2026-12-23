@@ -18,9 +18,6 @@ import com.example.financacelular.dominio.modelo.Meta
 import com.example.financacelular.dominio.modelo.Orcamento
 import com.example.financacelular.dominio.modelo.TipoTransacao
 import com.example.financacelular.dominio.modelo.Transacao
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 @Database(
     entities = [
@@ -85,9 +82,9 @@ abstract class AppDatabase : RoomDatabase() {
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)
-                            CoroutineScope(Dispatchers.IO).launch {
-                                val categoriaDao = INSTANCE?.categoriaDao() ?: return@launch
-                                CATEGORIAS_PADRAO.forEach { categoriaDao.inserir(it) }
+                            // Dentro da criação do banco: ou nasce com todas as categorias ou não nasce
+                            CATEGORIAS_PADRAO.forEach {
+                                db.execSQL("INSERT INTO categorias (nome, tipo) VALUES (?, ?)", arrayOf<Any>(it.nome, it.tipo.name))
                             }
                         }
                     })
@@ -95,6 +92,9 @@ abstract class AppDatabase : RoomDatabase() {
                     .also { INSTANCE = it }
             }
         }
+
+        /** O arquivo do banco já foi criado neste aparelho. */
+        fun existe(context: Context): Boolean = context.getDatabasePath(NOME_ARQUIVO_BANCO).exists()
 
         fun destruirInstancia() {
             synchronized(this) {
@@ -109,7 +109,6 @@ abstract class AppDatabase : RoomDatabase() {
          * (nem um repositório sobre ele) enquanto o arquivo é trocado; quem chamar espera e recebe o novo.
          */
         fun <T> comBancoFechado(bloco: () -> T): T = synchronized(this) {
-            FinancaRepository.destruirInstancia()
             destruirInstancia()
             bloco()
         }

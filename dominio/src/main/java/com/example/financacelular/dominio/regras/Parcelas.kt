@@ -1,6 +1,11 @@
 package com.example.financacelular.dominio.regras
 
+import com.example.financacelular.dominio.formato.FORMATO_ANO_MES
+import com.example.financacelular.dominio.formato.reaisEmCentavos
 import com.example.financacelular.dominio.modelo.CartaoEntity
+import com.example.financacelular.dominio.modelo.FormaPagamento
+import com.example.financacelular.dominio.modelo.TipoTransacao
+import com.example.financacelular.dominio.modelo.Transacao
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -29,4 +34,37 @@ fun dividirEmParcelas(total: Double, n: Int): List<Double> {
     val base = centavos / n
     val resto = centavos % n
     return List(n) { i -> (if (i == 0) base + resto else base) / 100.0 }
+}
+
+/**
+ * As parcelas de uma compra no cartão, uma por fatura a partir de [primeiraFatura]. Cada uma leva a data do vencimento
+ * da sua fatura; o dia da compra fica em [dataCompra].
+ */
+fun montarCompraParcelada(
+    descricaoBase: String,
+    valorTotal: Double,
+    numeroParcelas: Int,
+    categoriaId: Long,
+    cartaoId: Long?,
+    diaVencimento: Int,
+    diaFechamento: Int,
+    primeiraFatura: YearMonth,
+    dataCompra: LocalDate,
+    grupoId: String,
+): List<Transacao> = dividirEmParcelas(valorTotal, numeroParcelas).mapIndexed { i, valor ->
+    val fatura = primeiraFatura.plusMonths(i.toLong())
+    Transacao(
+        valorCentavos = reaisEmCentavos(valor),
+        data = calcularVencimentoFatura(fatura, diaVencimento, diaFechamento),
+        categoriaId = categoriaId,
+        tipo = TipoTransacao.DESPESA,
+        descricao = "$descricaoBase (${i + 1}/$numeroParcelas)",
+        formaPagamento = FormaPagamento.CARTAO_CREDITO,
+        cartaoId = cartaoId,
+        anoMes = fatura.format(FORMATO_ANO_MES),
+        numeroParcela = i + 1,
+        totalParcelas = numeroParcelas,
+        grupoParcelamentoId = grupoId,
+        dataCompra = dataCompra
+    )
 }

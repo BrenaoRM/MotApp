@@ -15,9 +15,8 @@ import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.financacelular.MainActivity
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.data.backup.RestauroBanco
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.formato.FORMATO_DIA_MES
 import com.example.financacelular.dominio.regras.FaturaAVencer
 import com.example.financacelular.dominio.regras.faturasProximasDoVencimento
@@ -29,13 +28,13 @@ class LembreteFaturaWorker(context: Context, params: WorkerParameters) : Corouti
         // Restauro de backup pendente: abrir o banco agora o abriria antes da troca do arquivo; tenta de novo mais tarde
         if (RestauroBanco.temPendente(applicationContext)) return Result.retry()
 
-        val repository = FinancaRepository.getInstance(AppDatabase.getInstance(applicationContext))
+        val dados = Repositorios.de(applicationContext)
 
-        val cartoes = repository.listarTodosCartoesSync()
+        val cartoes = dados.cartoes.listarTodosCartoesSync()
         if (cartoes.isEmpty()) return Result.success()
 
         // Avalia cada cartão separadamente: fatura em aberto, com valor, vencendo em até 2 dias
-        val transacoes = repository.listarTransacoes().first()
+        val transacoes = dados.lancamentos.listarTransacoes().first()
         faturasProximasDoVencimento(cartoes, transacoes).forEach { dispararNotificacao(it) }
 
         return Result.success()

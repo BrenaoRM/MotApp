@@ -5,9 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.example.financacelular.data.AppDatabase
 import com.example.financacelular.data.ClassificadorDoApp
-import com.example.financacelular.data.FinancaRepository
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.dominio.importacao.ContextoDeImportacao
 import com.example.financacelular.dominio.importacao.EscolhaDeImportacao
 import com.example.financacelular.dominio.importacao.FormatoInvalido
@@ -58,21 +57,19 @@ sealed interface EstadoImportacao {
 
 /**
  * Lê o extrato escolhido (a Uri fica no [SavedStateHandle] para a tela se refazer após recriação),
- * sugere categorias e grava os lançamentos marcados. [repositorioFornecido] e [modeloFornecido] existem para os testes.
+ * sugere categorias e grava os lançamentos marcados. [dadosFornecidos] e [modeloFornecido] existem para os testes.
  */
 class ImportarExtratoViewModel @JvmOverloads constructor(
     app: Application,
     private val salvo: SavedStateHandle,
-    private val repositorioFornecido: FinancaRepository? = null,
+    private val dadosFornecidos: Repositorios? = null,
     private val modeloFornecido: (suspend () -> ModeloDeExtrato)? = null,
 ) : AndroidViewModel(app) {
 
     private val _estado = MutableStateFlow<EstadoImportacao>(EstadoImportacao.Carregando)
     val estado: StateFlow<EstadoImportacao> = _estado.asStateFlow()
 
-    private val repo: FinancaRepository by lazy {
-        repositorioFornecido ?: FinancaRepository.getInstance(AppDatabase.getInstance(app))
-    }
+    private val dados: Repositorios by lazy { dadosFornecidos ?: Repositorios.de(app) }
     private var importador: ImportadorDeExtrato? = null
     private var linhas: List<LinhaDoExtrato> = emptyList()
     private var contexto: ContextoDeImportacao? = null
@@ -99,7 +96,7 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
                     val leitura = LeitorDeExtrato.ler(bytes)
                     val modelo = modeloFornecido?.invoke() ?: ClassificadorDoApp.abrir(getApplication())
                     val novoImportador = ImportadorDeExtrato(modelo)
-                    val novoContexto = repo.contextoDeImportacao()
+                    val novoContexto = dados.importacao.contextoDeImportacao()
                     // Identificador repetido: fica a primeira linha, as outras contam como ignoradas.
                     val vistos = HashSet<String>()
                     val unicas = leitura.linhas.filter { vistos.add(it.identificador) }
@@ -168,7 +165,7 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
         val identificador = item.sugestao.linha.identificador
         viewModelScope.launch {
             try {
-                val id = withContext(Dispatchers.IO) { repo.salvarCategoria(Categoria(nome = nomeTratado, tipo = tipo, icone = icone)) }
+                val id = withContext(Dispatchers.IO) { dados.categorias.salvarCategoria(Categoria(nome = nomeTratado, tipo = tipo, icone = icone)) }
                 val nova = Categoria(id = id, nome = nomeTratado, tipo = tipo, icone = icone)
                 categoriasEscolhidas[identificador] = id
                 val atual = revisao() ?: return@launch
@@ -200,8 +197,8 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
             try {
                 // Só o cálculo das sugestões roda fora da Main; os mapas de edição são lidos na Main.
                 val (novoContexto, sugestoes) = withContext(Dispatchers.Default) {
-                    repo.marcarContaPropria(chave, propria)
-                    val c = repo.contextoDeImportacao()
+                    dados.importacao.marcarContaPropria(chave, propria)
+                    val c = dados.importacao.contextoDeImportacao()
                     c to importador!!.sugerir(linhas, c)
                 }
                 contexto = novoContexto
@@ -224,7 +221,7 @@ class ImportarExtratoViewModel @JvmOverloads constructor(
         }
         viewModelScope.launch {
             try {
-                val n = withContext(Dispatchers.IO) { repo.importarLancamentos(escolhas) }
+                val n = withContext(Dispatchers.IO) { dados.importacao.importarLancamentos(escolhas) }
                 _estado.value = EstadoImportacao.Concluido(n)
             } catch (e: CancellationException) {
                 throw e

@@ -71,9 +71,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.financacelular.data.repositorios.Repositorios
 import com.example.financacelular.design.R
-import com.example.financacelular.data.AppDatabase
-import com.example.financacelular.data.FinancaRepository
 import com.example.financacelular.design.componentes.BlocoDeEscolha
 import com.example.financacelular.design.componentes.BotaoPrincipal
 import com.example.financacelular.design.componentes.BotaoSecundario
@@ -126,10 +125,8 @@ fun PopupDeTransacaoConteudo(
     }
     val categorias by viewModel.categorias.collectAsStateWithLifecycle()
     val cartoes by viewModel.listaCartoes.collectAsStateWithLifecycle()
-    val repositorio = remember {
-        FinancaRepository.getInstance(AppDatabase.getInstance(context.applicationContext))
-    }
-    val contagens by remember { repositorio.contarTransacoesPorCategoria() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val dados = remember { Repositorios.de(context.applicationContext) }
+    val contagens by remember { dados.lancamentos.contarTransacoesPorCategoria() }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     var etapa by remember { mutableIntStateOf(0) }
     var corrigindoValor by remember { mutableStateOf(false) }
@@ -202,7 +199,7 @@ fun PopupDeTransacaoConteudo(
 
     // Crédito sem nenhum cartão cadastrado não teria como salvar (e a transação se perderia): lança no débito
     LaunchedEffect(Unit) {
-        if (detectada.formaPagamento == FormaPagamento.CARTAO_CREDITO && repositorio.listarTodosCartoesSync().isEmpty()) {
+        if (detectada.formaPagamento == FormaPagamento.CARTAO_CREDITO && dados.cartoes.listarTodosCartoesSync().isEmpty()) {
             viewModel.onFormaPagamentoChange(FormaPagamento.DEBITO)
         }
     }
