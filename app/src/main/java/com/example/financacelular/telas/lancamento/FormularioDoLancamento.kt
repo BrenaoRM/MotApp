@@ -29,6 +29,7 @@ import com.example.financacelular.design.componentes.CampoValor
 import com.example.financacelular.design.componentes.LocalMensagem
 import com.example.financacelular.design.tema.Espaco
 import com.example.financacelular.design.tema.cores
+import com.example.financacelular.dominio.formato.valorDoTexto
 import com.example.financacelular.dominio.modelo.Categoria
 import com.example.financacelular.dominio.modelo.TipoTransacao
 import java.time.LocalDate
@@ -96,8 +97,11 @@ internal fun FormularioDoLancamento(
             BotaoPrincipal(
                 texto = "Salvar",
                 onClick = {
-                    if (descricao.isBlank()) {
-                        // Com o teclado aberto a folha cobre o aviso do topo
+                    // Com o teclado aberto a folha cobre o aviso do topo
+                    if (valorDoTexto(valor) <= 0) {
+                        focusManager.clearFocus()
+                        mensagem("Informe o valor", erro = true)
+                    } else if (descricao.isBlank()) {
                         focusManager.clearFocus()
                         mensagem("Informe a descrição", erro = true)
                     } else {
